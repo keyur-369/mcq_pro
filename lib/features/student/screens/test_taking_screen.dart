@@ -31,6 +31,7 @@ class _TestTakingScreenState extends State<TestTakingScreen>
   final Map<String, String> _selectedAnswers = {};
   List<Question> _questions = [];
   bool _isLoading = true;
+  String? _questionsLoadError;
   StreamSubscription<PhoneState>? _phoneStateSubscription;
 
   // --- Secure Anti-Cheating: One-Time Ignore Counter ---
@@ -104,24 +105,27 @@ class _TestTakingScreenState extends State<TestTakingScreen>
   }
 
   void _loadQuestions() async {
+    setState(() => _isLoading = true);
     try {
       final questions = await SupabaseService().getTestQuestions(widget.test.id);
       if (mounted) {
         setState(() {
           _questions = questions;
           _isLoading = false;
+          _questionsLoadError = null;
         });
-        _startTimer();
+        if (questions.isNotEmpty && _timer == null) {
+          _startTimer();
+        }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to load questions: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
-        Navigator.pop(context);
+        debugPrint('Failed to load questions for test ${widget.test.id}: $e');
+        setState(() {
+          _questions = [];
+          _isLoading = false;
+          _questionsLoadError = e.toString();
+        });
       }
     }
   }
@@ -159,6 +163,7 @@ class _TestTakingScreenState extends State<TestTakingScreen>
         return;
       }
 
+      if (_questions.isEmpty) return;
       _submitTest();
     }
   }
@@ -233,7 +238,7 @@ class _TestTakingScreenState extends State<TestTakingScreen>
         : (_currentQuestionIndex + 1) / _questions.length;
 
     return PopScope(
-      canPop: false,
+      canPop: _questions.isEmpty,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -248,9 +253,14 @@ class _TestTakingScreenState extends State<TestTakingScreen>
       child: Scaffold(
         extendBodyBehindAppBar: true,
         appBar: AppBar(
-          automaticallyImplyLeading: false,
+          automaticallyImplyLeading: _questions.isEmpty,
           title: Text(
-              'Question ${_currentQuestionIndex + 1} of ${_questions.length}'),
+            _isLoading
+                ? 'Loading Test...'
+                : _questions.isEmpty
+                    ? 'Test Unavailable'
+                    : 'Question ${_currentQuestionIndex + 1} of ${_questions.length}',
+          ),
           actions: [
             Container(
               margin: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
@@ -295,7 +305,81 @@ class _TestTakingScreenState extends State<TestTakingScreen>
         body: AppGradientBackground(
           child: _isLoading && _questions.isEmpty
               ? const Center(child: CircularProgressIndicator())
-              : SafeArea(
+              : !_isLoading && _questions.isEmpty
+                  ? SafeArea(
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warning.withOpacity(0.12),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.quiz_outlined,
+                                    size: 48,
+                                    color: AppColors.warning,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  _questionsLoadError == null
+                                      ? 'No Questions Found'
+                                      : 'Could Not Load Questions',
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _questionsLoadError == null
+                                      ? 'This test does not have any questions yet. Please ask your teacher to check that the test was published with questions.'
+                                      : 'The questions could not be reached. Check your internet connection and retry. If this continues, ask your teacher to verify the test access settings.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: AppColors.textSecondary,
+                                    height: 1.4,
+                                  ),
+                                ),
+                                const SizedBox(height: 24),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: () => Navigator.pop(context),
+                                        child: const Text('Go Back'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: ElevatedButton(
+                                        onPressed: _loadQuestions,
+                                        child: const Text('Retry'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  : SafeArea(
             child: AnimatedPage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -377,7 +461,9 @@ class _TestTakingScreenState extends State<TestTakingScreen>
             ),
           ),
         ),
-        bottomNavigationBar: Container(
+        bottomNavigationBar: (_isLoading || _questions.isEmpty)
+            ? null
+            : Container(
           padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
             color: AppColors.surface,

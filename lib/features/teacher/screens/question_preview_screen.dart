@@ -47,6 +47,16 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   // ── Save ──────────────────────────────────────────────────────────────────
 
   void _saveTest(TestStatus status) async {
+    if (_questions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cannot save or publish a test with 0 questions.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
       final supabase = SupabaseService();
@@ -58,6 +68,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         await supabase.updateTest(testId, status);
         savedTest = widget.test.copyWith(status: status);
       } else {
+        // Create as draft first so a failed question insert never leaves
+        // an empty published test visible to students.
         final testToSave = Test(
           title: widget.test.title,
           teacherId: widget.test.teacherId,
@@ -69,10 +81,9 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
           level: widget.test.level,
           duration: widget.test.duration,
           testCode: widget.test.testCode,
-          status: status,
+          status: TestStatus.draft,
         );
         testId = await supabase.createTest(testToSave);
-        savedTest = testToSave.copyWith(id: testId);
 
         final finalQuestions = _questions
             .map((q) => Question(
@@ -87,7 +98,20 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
           explanation: q.explanation,
         ))
             .toList();
-        await supabase.saveQuestions(finalQuestions);
+
+        try {
+          await supabase.saveQuestions(finalQuestions);
+        } catch (e) {
+          try {
+            await supabase.supabase.from('tests').delete().eq('id', testId);
+          } catch (_) {}
+          rethrow;
+        }
+
+        if (status == TestStatus.published) {
+          await supabase.updateTest(testId, TestStatus.published);
+        }
+        savedTest = testToSave.copyWith(id: testId, status: status);
       }
 
       if (mounted) {
