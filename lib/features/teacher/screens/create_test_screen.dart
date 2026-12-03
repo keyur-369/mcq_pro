@@ -198,6 +198,7 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
   final _durationController = TextEditingController(text: '30');
 
   bool _isLoading = false;
+  bool _shuffleQuestions = true;
 
   // ── Real progress state ──────────────────────────────────────────────────
   int _generatedCount = 0; // actual questions generated so far
@@ -350,6 +351,7 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
         level: selectedLevel?.split(' / ').first.toLowerCase() ?? 'boards',
         duration: duration,
         status: TestStatus.draft,
+        shuffleQuestions: _shuffleQuestions,
       );
 
       final selectedKey = ref.read(selectedApiKeyProvider);
@@ -438,11 +440,13 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        final messenger = ScaffoldMessenger.of(context);
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
           SnackBar(
             content: Text('Generation error: $e'),
             backgroundColor: AppColors.error,
-            duration: const Duration(seconds: 8),
+            duration: const Duration(seconds: 5),
             action: SnackBarAction(
               label: 'Retry',
               textColor: Colors.white,
@@ -450,6 +454,12 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
             ),
           ),
         );
+        // Ensure auto-dismiss after 5 seconds even on Flutter Web when an action is present
+        Future.delayed(const Duration(seconds: 5), () {
+          if (mounted) {
+            messenger.hideCurrentSnackBar();
+          }
+        });
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -1123,6 +1133,28 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.75),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: SwitchListTile(
+                  value: _shuffleQuestions,
+                  onChanged: (val) => setState(() => _shuffleQuestions = val),
+                  activeColor: AppColors.primary,
+                  secondary: const Icon(Icons.shuffle_rounded, color: AppColors.primary),
+                  title: const Text(
+                    'Shuffle Questions & Options',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+                  ),
+                  subtitle: const Text(
+                    'Each student gets a different MCQ & option order',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ),
               ),
               const SizedBox(height: 22),
               _buildLabel('AI Engine'),

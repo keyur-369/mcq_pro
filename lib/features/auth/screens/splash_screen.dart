@@ -99,12 +99,14 @@ class _SplashScreenState extends State<SplashScreen>
 
   void _checkAuth() async {
     await Future.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
 
-    final user = SupabaseService().currentUser;
+    try {
+      final user = SupabaseService().currentUser;
 
-    if (user != null) {
-      final profile = await SupabaseService().getUserProfile(user.id);
-      if (mounted) {
+      if (user != null) {
+        final profile = await SupabaseService().getUserProfile(user.id);
+        if (!mounted) return;
         if (profile == null) {
           await SupabaseService().logout();
           if (mounted) {
@@ -183,8 +185,16 @@ class _SplashScreenState extends State<SplashScreen>
             );
           }
         }
+      } else {
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => const LoginScreen()),
+          );
+        }
       }
-    } else {
+    } catch (e) {
+      debugPrint('Splash auth check failed: $e');
       if (mounted) {
         Navigator.pushReplacement(
           context,

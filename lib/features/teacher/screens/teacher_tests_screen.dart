@@ -6,16 +6,22 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test.dart';
 import 'package:mcq_test_app/features/teacher/screens/question_preview_screen.dart';
 import 'package:mcq_test_app/core/services/pdf_export_service.dart';
 
-class TeacherTestsScreen extends StatelessWidget {
+class TeacherTestsScreen extends StatefulWidget {
   final String status; // 'draft' or 'published'
   const TeacherTestsScreen({super.key, required this.status});
 
+  @override
+  State<TeacherTestsScreen> createState() => _TeacherTestsScreenState();
+}
+
+class _TeacherTestsScreenState extends State<TeacherTestsScreen> {
   @override
   Widget build(BuildContext context) {
     final supabase = SupabaseService();
@@ -24,7 +30,7 @@ class TeacherTestsScreen extends StatelessWidget {
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text(status == 'draft' ? 'Draft Tests' : 'Published Tests'),
+        title: Text(widget.status == 'draft' ? 'Draft Tests' : 'Published Tests'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Navigator.pop(context),
@@ -44,7 +50,7 @@ class TeacherTestsScreen extends StatelessWidget {
                   }
 
                   final allTests = snapshot.data ?? [];
-                  final tests = allTests.where((t) => t.status.name == status).toList();
+                  final tests = allTests.where((t) => t.status.name == widget.status).toList();
 
                   if (tests.isEmpty) {
                     return Center(
@@ -52,13 +58,13 @@ class TeacherTestsScreen extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
-                            status == 'draft' ? Icons.edit_document : Icons.rocket_launch_rounded,
+                            widget.status == 'draft' ? Icons.edit_document : Icons.rocket_launch_rounded,
                             size: 80,
                             color: AppColors.textMuted.withOpacity(0.2),
                           ),
                           const SizedBox(height: 24),
                           Text(
-                            'No ${status} tests found',
+                            'No ${widget.status} tests found',
                             style: TextStyle(color: AppColors.textMuted, fontSize: 18, fontWeight: FontWeight.w500),
                           ),
                         ],
@@ -83,8 +89,40 @@ class TeacherTestsScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _changeSchedule(BuildContext context, Test test, SupabaseService supabase) async {
+    final choice = await TestSendModeDialog.show(
+      context,
+      initialSchedule: test.scheduledAt,
+    );
+    if (choice == null || !context.mounted) return;
+
+    try {
+      final newSchedule = choice.isInstant ? null : choice.scheduledAt;
+      await supabase.updateTestSchedule(test.id, newSchedule);
+      if (mounted) {
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              newSchedule == null
+                  ? 'Test is now Live (Instant)'
+                  : 'Schedule updated to ${TestScheduleHelper.formatDateTime(newSchedule)}',
+            ),
+            backgroundColor: AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update schedule: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
+  }
+
   Widget _buildTestCard(BuildContext context, Test test, SupabaseService supabase) {
-    final accentColor = status == 'draft' ? AppColors.secondary : AppColors.success;
+    final accentColor = widget.status == 'draft' ? AppColors.secondary : AppColors.success;
 
     return AppCard(
       onTap: () async {
@@ -127,7 +165,7 @@ class TeacherTestsScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  status == 'draft' ? Icons.edit_note_rounded : Icons.check_circle_rounded,
+                  widget.status == 'draft' ? Icons.edit_note_rounded : Icons.check_circle_rounded,
                   color: accentColor,
                   size: 24,
                 ),
@@ -189,7 +227,47 @@ class TeacherTestsScreen extends StatelessWidget {
               ),
             ),
           ],
-          if (status == 'published') ...[
+          if (widget.status == 'published') ...[
+            if (test.scheduledAt != null) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: test.isScheduledInFuture
+                      ? AppColors.secondary.withOpacity(0.1)
+                      : AppColors.success.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: test.isScheduledInFuture
+                        ? AppColors.secondary.withOpacity(0.35)
+                        : AppColors.success.withOpacity(0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 14,
+                      color: test.isScheduledInFuture ? AppColors.secondary : AppColors.success,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        test.isScheduledInFuture
+                            ? 'Scheduled: ${TestScheduleHelper.formatDateTime(test.scheduledAt!)}'
+                            : 'Started: ${TestScheduleHelper.formatDateTime(test.scheduledAt!)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: test.isScheduledInFuture ? AppColors.secondary : AppColors.success,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Row(
               children: [
@@ -248,6 +326,24 @@ class TeacherTestsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.secondary,
+                  side: const BorderSide(color: AppColors.secondary),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () => _changeSchedule(context, test, supabase),
+                icon: const Icon(Icons.schedule_rounded, size: 16),
+                label: Text(
+                  test.scheduledAt != null ? 'Change Schedule / Make Instant' : 'Schedule Test Time',
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+              ),
             ),
           ],
         ],
@@ -331,11 +427,23 @@ class _TeacherShareTestBottomSheetState extends State<_TeacherShareTestBottomShe
   }
 
   Future<void> _broadcastToClass() async {
+    final choice = await TestSendModeDialog.show(
+      context,
+      initialSchedule: widget.test.scheduledAt,
+    );
+    if (choice == null || !mounted) return;
+
     setState(() => _isBroadcasting = true);
     try {
+      final DateTime? scheduledAt = choice.isInstant ? null : choice.scheduledAt;
+      await widget.supabase.updateTestSchedule(widget.test.id, scheduledAt);
+      final testToSend = choice.isInstant
+          ? widget.test.copyWith(clearScheduledAt: true)
+          : widget.test.copyWith(scheduledAt: scheduledAt);
+
       final targetDivs = _selectedDivisions.isEmpty ? null : _selectedDivisions.toList();
       final count = await widget.supabase.broadcastTestToClass(
-        test: widget.test,
+        test: testToSend,
         targetDivisions: targetDivs,
       );
       if (mounted) {
@@ -736,7 +844,9 @@ class _TeacherStudentPickerModal extends StatefulWidget {
 
 class _TeacherStudentPickerModalState extends State<_TeacherStudentPickerModal> {
   List<AppUser> _students = [];
+  final Set<String> _selectedStudentIds = {};
   bool _isLoading = true;
+  bool _isSending = false;
   String _query = '';
 
   @override
@@ -759,45 +869,64 @@ class _TeacherStudentPickerModalState extends State<_TeacherStudentPickerModal> 
     }
   }
 
-  Future<void> _sendToStudent(AppUser student) async {
+  Future<void> _sendToSelectedStudents() async {
+    if (_selectedStudentIds.isEmpty || _isSending) return;
+
+    final choice = await TestSendModeDialog.show(
+      context,
+      initialSchedule: widget.test.scheduledAt,
+    );
+    if (choice == null || !mounted) return;
+
+    setState(() => _isSending = true);
     final teacherId = widget.supabase.currentUser?.id ?? '';
-    Navigator.pop(context);
 
     try {
-      final convId = await widget.supabase.getOrCreateConversation(
-        teacherId: teacherId,
-        studentId: student.id,
-      );
-      await widget.supabase.shareTestToConversation(
-        conversationId: convId,
-        test: widget.test,
-      );
+      final DateTime? scheduledAt = choice.isInstant ? null : choice.scheduledAt;
+      await widget.supabase.updateTestSchedule(widget.test.id, scheduledAt);
+      final testToSend = choice.isInstant
+          ? widget.test.copyWith(clearScheduledAt: true)
+          : widget.test.copyWith(scheduledAt: scheduledAt);
 
-      final subtitle = [
-        if (student.studentClass != null) 'Std ${student.studentClass}-${student.division ?? "A"}',
-        if (student.institution != null) student.institution!,
-      ].join(' • ');
+      final selectedStudents = _students
+          .where((s) => _selectedStudentIds.contains(s.id))
+          .toList();
+
+      int sentCount = 0;
+      for (final student in selectedStudents) {
+        final convId = await widget.supabase.getOrCreateConversation(
+          teacherId: teacherId,
+          studentId: student.id,
+        );
+        await widget.supabase.shareTestToConversation(
+          conversationId: convId,
+          test: testToSend,
+        );
+        sentCount++;
+      }
 
       if (mounted) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatScreen(
-              conversationId: convId,
-              teacherId: teacherId,
-              studentId: student.id,
-              otherUserName: student.name ?? student.email.split('@').first,
-              otherUserRole: 'student',
-              otherUserSubtitle: subtitle.isNotEmpty ? subtitle : 'Student',
-              otherUserEmail: student.email,
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.pop(context);
+        final scheduleNote = scheduledAt != null
+            ? ' (Scheduled for ${TestScheduleHelper.formatDateTime(scheduledAt)})'
+            : '';
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              '🎉 Test sent to $sentCount selected student${sentCount == 1 ? '' : 's'}$scheduleNote!',
             ),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
+        setState(() => _isSending = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Failed to send: $e'), backgroundColor: AppColors.error),
         );
       }
     }
@@ -812,11 +941,14 @@ class _TeacherStudentPickerModalState extends State<_TeacherStudentPickerModal> 
       return name.contains(q) || email.contains(q);
     }).toList();
 
+    final allFilteredSelected =
+        filtered.isNotEmpty && filtered.every((s) => _selectedStudentIds.contains(s.id));
+
     return Container(
-      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.75),
-      decoration: BoxDecoration(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.82),
+      decoration: const BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       child: Column(
         children: [
@@ -833,14 +965,50 @@ class _TeacherStudentPickerModalState extends State<_TeacherStudentPickerModal> 
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Row(
               children: [
-                const Text(
-                  'Select Student',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Select Students',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900),
+                    ),
+                    Text(
+                      _selectedStudentIds.isEmpty
+                          ? 'Tap students to select multiple'
+                          : '${_selectedStudentIds.length} student${_selectedStudentIds.length == 1 ? '' : 's'} selected',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _selectedStudentIds.isEmpty
+                            ? AppColors.textSecondary
+                            : AppColors.primary,
+                      ),
+                    ),
+                  ],
                 ),
                 const Spacer(),
+                if (filtered.isNotEmpty)
+                  TextButton(
+                    onPressed: _isSending
+                        ? null
+                        : () {
+                            setState(() {
+                              if (allFilteredSelected) {
+                                for (final s in filtered) {
+                                  _selectedStudentIds.remove(s.id);
+                                }
+                              } else {
+                                for (final s in filtered) {
+                                  _selectedStudentIds.add(s.id);
+                                }
+                              }
+                            });
+                          },
+                    child: Text(allFilteredSelected ? 'Clear' : 'Select All'),
+                  ),
                 IconButton(
                   icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _isSending ? null : () => Navigator.pop(context),
                 ),
               ],
             ),
@@ -869,16 +1037,32 @@ class _TeacherStudentPickerModalState extends State<_TeacherStudentPickerModal> 
                 : filtered.isEmpty
                     ? const Center(child: Text('No students found'))
                     : ListView.separated(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                         itemCount: filtered.length,
                         separatorBuilder: (_, __) => const Divider(height: 1),
                         itemBuilder: (ctx, i) {
                           final student = filtered[i];
-                          return ListTile(
-                            onTap: () => _sendToStudent(student),
-                            leading: CircleAvatar(
-                              backgroundColor: AppColors.primary.withOpacity(0.12),
-                              foregroundColor: AppColors.primary,
+                          final isSelected = _selectedStudentIds.contains(student.id);
+                          return CheckboxListTile(
+                            value: isSelected,
+                            onChanged: _isSending
+                                ? null
+                                : (val) {
+                                    setState(() {
+                                      if (val == true) {
+                                        _selectedStudentIds.add(student.id);
+                                      } else {
+                                        _selectedStudentIds.remove(student.id);
+                                      }
+                                    });
+                                  },
+                            activeColor: AppColors.primary,
+                            controlAffinity: ListTileControlAffinity.trailing,
+                            secondary: CircleAvatar(
+                              backgroundColor: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.primary.withOpacity(0.12),
+                              foregroundColor: isSelected ? Colors.white : AppColors.primary,
                               child: Text((student.name ?? 'S')[0].toUpperCase()),
                             ),
                             title: Text(
@@ -889,10 +1073,44 @@ class _TeacherStudentPickerModalState extends State<_TeacherStudentPickerModal> 
                               'Std ${student.studentClass ?? "11"}-${student.division ?? "A"}',
                               style: const TextStyle(fontSize: 12),
                             ),
-                            trailing: const Icon(Icons.send_rounded, size: 16, color: AppColors.primary),
                           );
                         },
                       ),
+          ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton.icon(
+                  onPressed: (_selectedStudentIds.isEmpty || _isSending)
+                      ? null
+                      : _sendToSelectedStudents,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  icon: _isSending
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.send_rounded, size: 18),
+                  label: Text(
+                    _isSending
+                        ? 'Sending...'
+                        : _selectedStudentIds.isEmpty
+                            ? 'Select Students to Send'
+                            : 'Send Test to ${_selectedStudentIds.length} Student${_selectedStudentIds.length == 1 ? '' : 's'}',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

@@ -289,6 +289,18 @@ class _StudentDashboardState extends State<StudentDashboard> {
         }
       }
 
+      if (test.isScheduledInFuture) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '⏳ This test is scheduled for ${test.scheduledAt!.toLocal().toString().substring(0, 16)}. You can start it then.',
+            ),
+            backgroundColor: AppColors.secondary,
+          ),
+        );
+        return;
+      }
+
       final alreadyAttempted = await _supabase.hasAttemptedTest(test.id);
       if (!mounted) return;
       if (alreadyAttempted) {

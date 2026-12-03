@@ -165,7 +165,7 @@ class _TestInstructionsDialogState extends State<TestInstructionsDialog> {
 
                   // ── Rules Section ────────────────────────────────────────
                   const Text(
-                    'STRICT EXAM RULES & ANTI-CHEAT POLICY:',
+                    'TEST INSTRUCTIONS:',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
@@ -175,40 +175,7 @@ class _TestInstructionsDialogState extends State<TestInstructionsDialog> {
                   ),
                   const SizedBox(height: 10),
 
-                  // Rule 1: No screenshots
-                  _buildRuleTile(
-                    icon: Icons.no_photography_rounded,
-                    iconColor: AppColors.error,
-                    title: 'No Screenshots or Screen Recording',
-                    description:
-                        'Taking screenshots or screen recordings is strictly prohibited and blocked by the system.',
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Rule 2: Do not switch apps or leave screen
-                  _buildRuleTile(
-                    icon: Icons.app_blocking_rounded,
-                    iconColor: AppColors.error,
-                    title: 'Do Not Switch Apps or Leave Screen',
-                    description:
-                        'If you minimize the app, switch to another app, or navigate back, your test will be AUTOMATICALLY SUBMITTED immediately.',
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Rule 3: No back navigation
-                  _buildRuleTile(
-                    icon: Icons.lock_clock_rounded,
-                    iconColor: AppColors.secondary,
-                    title: 'No Back Navigation Once Started',
-                    description:
-                        'You cannot exit or go back after starting. You must complete and submit your answers.',
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Rule 4: Timer & Auto-submission
+                  // Timer & Auto-submission
                   _buildRuleTile(
                     icon: Icons.timer_outlined,
                     iconColor: AppColors.primary,
@@ -250,7 +217,7 @@ class _TestInstructionsDialogState extends State<TestInstructionsDialog> {
                           ),
                           const Expanded(
                             child: Text(
-                              'I have read, understood, and agree to strictly follow all the exam instructions and anti-cheating rules.',
+                              'I have read and understood the test timer instructions.',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,

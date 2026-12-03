@@ -13,6 +13,7 @@ class ChatTestCardData {
   final String medium;
   final String level;
   final String teacherId;
+  final DateTime? scheduledAt;
 
   const ChatTestCardData({
     required this.testId,
@@ -25,6 +26,7 @@ class ChatTestCardData {
     this.medium = 'English',
     this.level = 'Medium',
     this.teacherId = '',
+    this.scheduledAt,
   });
 
   static const String prefix = '[TEST_CARD:';
@@ -63,6 +65,9 @@ class ChatTestCardData {
       medium: map['medium']?.toString() ?? 'English',
       level: map['level']?.toString() ?? 'Medium',
       teacherId: map['teacherId']?.toString() ?? '',
+      scheduledAt: map['scheduledAt'] != null
+          ? DateTime.tryParse(map['scheduledAt'].toString())?.toLocal()
+          : null,
     );
   }
 
@@ -78,6 +83,7 @@ class ChatTestCardData {
       'medium': medium,
       'level': level,
       'teacherId': teacherId,
+      if (scheduledAt != null) 'scheduledAt': scheduledAt!.toUtc().toIso8601String(),
     };
   }
 
@@ -93,6 +99,7 @@ class ChatTestCardData {
       medium: test.medium,
       level: test.level,
       teacherId: test.teacherId,
+      scheduledAt: test.scheduledAt,
     );
   }
 
@@ -109,6 +116,7 @@ class ChatTestCardData {
       level: level,
       duration: duration,
       status: TestStatus.published,
+      scheduledAt: scheduledAt,
     );
   }
 

@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
@@ -11,9 +11,6 @@ import 'package:mcq_test_app/core/widgets/formula_text.dart';
 import 'package:mcq_test_app/models/test.dart';
 import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
-import 'package:phone_state/phone_state.dart';
-import 'package:permission_handler/permission_handler.dart';
-import 'package:flutter_windowmanager_plus/flutter_windowmanager_plus.dart';
 
 class TestTakingScreen extends StatefulWidget {
   final Test test;
@@ -23,8 +20,7 @@ class TestTakingScreen extends StatefulWidget {
   State<TestTakingScreen> createState() => _TestTakingScreenState();
 }
 
-class _TestTakingScreenState extends State<TestTakingScreen>
-    with WidgetsBindingObserver {
+class _TestTakingScreenState extends State<TestTakingScreen> {
   late int _remainingSeconds;
   Timer? _timer;
   int _currentQuestionIndex = 0;
@@ -32,82 +28,32 @@ class _TestTakingScreenState extends State<TestTakingScreen>
   List<Question> _questions = [];
   bool _isLoading = true;
   String? _questionsLoadError;
-  StreamSubscription<PhoneState>? _phoneStateSubscription;
-
-  // --- Secure Anti-Cheating: One-Time Ignore Counter ---
-  // Tracks how many lifecycle transitions are pre-authorized to be ignored.
-  // This is set to exactly 1 when a phone call arrives, so ONLY the single
-  // lifecycle event caused by the call UI appearing is ignored.
-  // Once consumed, it resets to 0 immediately, so any subsequent
-  // app-switching (Home, WhatsApp, etc.) still triggers _submitTest().
-  int _pendingPhoneIgnores = 0;
-  bool _isRequestingPermission = false;
 
   @override
   void initState() {
     super.initState();
     _remainingSeconds = widget.test.duration * 60;
-    WidgetsBinding.instance.addObserver(this);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _enableSecureMode();   // Block screenshots & screen recording
-    _initPhoneStateHandling();
     _loadQuestions();
   }
 
-  /// Enables Android FLAG_SECURE on this window.
-  /// Effect:
-  ///   • Screenshots show a pure-black image — exam content is never captured.
-  ///   • Screen recorders record black frames.
-  ///   • The Recent Apps thumbnail is blacked out.
-  ///   • The flag is window-scoped: it is automatically cleared when the
-  ///     Activity is destroyed, but we also clear it explicitly in dispose()
-  ///     so navigation back to other screens is not affected.
-  Future<void> _enableSecureMode() async {
-    await FlutterWindowManagerPlus.addFlags(FlutterWindowManagerPlus.FLAG_SECURE);
-  }
-
-  Future<void> _disableSecureMode() async {
-    await FlutterWindowManagerPlus.clearFlags(FlutterWindowManagerPlus.FLAG_SECURE);
-  }
-
-  Future<void> _initPhoneStateHandling() async {
-    setState(() => _isRequestingPermission = true);
-    
-    await Permission.phone.request();
-    
-    if (mounted) setState(() => _isRequestingPermission = false);
-    
-    _phoneStateSubscription = PhoneState.stream.listen((event) {
-      if (!mounted) return;
-
-      if (event.status == PhoneStateStatus.CALL_INCOMING) {
-        // A call is arriving. Authorize exactly ONE lifecycle ignore.
-        // This allows the system call UI to push our app to inactive/paused
-        // without triggering auto-submit.
-        // No more than 1 ignore is ever granted at a time.
-        setState(() => _pendingPhoneIgnores = 1);
-      } else if (event.status == PhoneStateStatus.CALL_STARTED) {
-        // The call was accepted. No additional ignore tokens needed — the
-        // app is already in the background. Keep _pendingPhoneIgnores as-is
-        // (still 0 after the CALL_INCOMING event consumed its token).
-        // We grant ONE more token here to handle the resume transition
-        // when the student comes back after ending the call.
-        setState(() => _pendingPhoneIgnores = 1);
-      } else if (event.status == PhoneStateStatus.CALL_ENDED ||
-                 event.status == PhoneStateStatus.NOTHING) {
-        // Call is over. Grant ONE final ignore token so the app can
-        // resume to foreground without falsely submitting.
-        // This token is consumed immediately on the very next lifecycle
-        // event (the resume), then protection is fully restored.
-        setState(() => _pendingPhoneIgnores = 1);
-      }
-    });
+  int _deterministicHash(String input) {
+    int hash = 0x811c9dc5;
+    for (int i = 0; i < input.length; i++) {
+      hash ^= input.codeUnitAt(i);
+      hash = (hash * 0x01000193) & 0x7fffffff;
+    }
+    return hash;
   }
 
   void _loadQuestions() async {
     setState(() => _isLoading = true);
     try {
       final questions = await SupabaseService().getTestQuestions(widget.test.id);
+      if (widget.test.shuffleQuestions && questions.length > 1) {
+        final studentId = SupabaseService().currentUser?.id ?? '';
+        final seed = _deterministicHash('${widget.test.id}_$studentId');
+        questions.shuffle(Random(seed));
+      }
       if (mounted) {
         setState(() {
           _questions = questions;
@@ -132,40 +78,8 @@ class _TestTakingScreenState extends State<TestTakingScreen>
 
   @override
   void dispose() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    _disableSecureMode(); // Restore screenshots for the rest of the app
-    _phoneStateSubscription?.cancel();
     _timer?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      // Re-assert immersive sticky mode when coming back into focus
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      return;
-    }
-
-    // Only auto-submit when the user actually switches away / backgrounds the app (AppLifecycleState.paused)
-    // On Android, pulling down the notification panel fires AppLifecycleState.inactive while remaining in foreground.
-    if (state == AppLifecycleState.paused) {
-      // Allow the permission dialog to briefly change lifecycle without submitting.
-      if (_isRequestingPermission) return;
-
-      if (_pendingPhoneIgnores > 0) {
-        // Consume exactly ONE pre-authorized ignore token and return.
-        // After this, _pendingPhoneIgnores is 0 again, so any further
-        // lifecycle change (e.g., pressing Home, opening WhatsApp) will
-        // immediately call _submitTest() as normal.
-        _pendingPhoneIgnores--;
-        return;
-      }
-
-      if (_questions.isEmpty) return;
-      _submitTest();
-    }
   }
 
   void _startTimer() {
@@ -238,22 +152,11 @@ class _TestTakingScreenState extends State<TestTakingScreen>
         : (_currentQuestionIndex + 1) / _questions.length;
 
     return PopScope(
-      canPop: _questions.isEmpty,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('⚠️ Cannot exit test once started! Leaving this screen will automatically submit your exam.'),
-              backgroundColor: AppColors.error,
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-        }
-      },
+      canPop: true,
       child: Scaffold(
         extendBodyBehindAppBar: true,
         appBar: AppBar(
-          automaticallyImplyLeading: _questions.isEmpty,
+          automaticallyImplyLeading: true,
           title: Text(
             _isLoading
                 ? 'Loading Test...'
@@ -534,14 +437,24 @@ class _TestTakingScreenState extends State<TestTakingScreen>
   }
 
   List<Widget> _buildOptions(Question question) {
-    final options = {
-      'A': question.optionA,
-      'B': question.optionB,
-      'C': question.optionC,
-      'D': question.optionD,
-    };
+    final entries = [
+      MapEntry('A', question.optionA),
+      MapEntry('B', question.optionB),
+      MapEntry('C', question.optionC),
+      MapEntry('D', question.optionD),
+    ];
 
-    return options.entries.map((entry) {
+    if (widget.test.shuffleQuestions) {
+      final studentId = SupabaseService().currentUser?.id ?? '';
+      final optSeed = _deterministicHash('${widget.test.id}_${studentId}_${question.id}');
+      entries.shuffle(Random(optSeed));
+    }
+
+    const displayLabels = ['A', 'B', 'C', 'D'];
+
+    return List.generate(entries.length, (index) {
+      final entry = entries[index];
+      final displayLabel = displayLabels[index];
       final isSelected = _selectedAnswers[question.id] == entry.key;
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
@@ -590,7 +503,7 @@ class _TestTakingScreenState extends State<TestTakingScreen>
                   ),
                   child: Center(
                     child: Text(
-                      entry.key,
+                      displayLabel,
                       style: TextStyle(
                         color: isSelected
                             ? Colors.white
@@ -624,7 +537,7 @@ class _TestTakingScreenState extends State<TestTakingScreen>
           ),
         ),
       );
-    }).toList();
+    });
   }
 
   Widget _buildQuestionImage(String? imageSource) {

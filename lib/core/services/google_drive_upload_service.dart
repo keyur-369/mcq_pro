@@ -19,7 +19,8 @@ class DriveUploadResult {
 class GoogleDriveUploadService {
   /// Paste your deployed Google Apps Script Web App URL here.
   /// See `supabase/google_drive_upload_script.gs` for setup instructions.
-  static const String scriptWebAppUrl = 'YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL';
+  static const String scriptWebAppUrl =
+      'https://script.google.com/macros/s/AKfycbwVrA2r-HWeFmeZGV_NmUMJVBxBnMkUpUIOQlt60Rqcn9lQg7fCZpl8wxcbSoK15lhCmA/exec';
 
   /// Apps Script `doPost` has a ~50 MB request payload limit.
   /// Since Base64 adds ~33% overhead, keep raw file size <= 35 MB.
@@ -110,11 +111,14 @@ class GoogleDriveUploadService {
     }
 
     if (data['success'] != true) {
-      throw Exception(data['error']?.toString() ?? 'Google Drive upload failed.');
+      throw Exception(
+        data['error']?.toString() ?? 'Google Drive upload failed.',
+      );
     }
 
     final fileId = data['fileId']?.toString() ?? '';
-    final webViewLink = data['webViewLink']?.toString() ??
+    final webViewLink =
+        data['webViewLink']?.toString() ??
         (fileId.isNotEmpty
             ? 'https://drive.google.com/file/d/$fileId/view'
             : data['url']?.toString() ?? '');

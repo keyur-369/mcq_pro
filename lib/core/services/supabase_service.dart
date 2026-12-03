@@ -1141,13 +1141,28 @@ class SupabaseService {
       final response = await supabase.from('tests').insert(test.toMap()).select().single();
       return response['id'];
     } catch (e) {
-      // If 'title' column does not exist on remote table yet, pack title in topic
+      // If optional columns ('title', 'scheduled_at', 'shuffle_questions') do not exist
+      // on remote table yet, pack them safely into 'topic'.
       final errStr = e.toString().toLowerCase();
-      if (errStr.contains('title')) {
-        final fallbackMap = Map<String, dynamic>.from(test.toMap())..remove('title');
-        if (test.title != null && test.title!.trim().isNotEmpty) {
-          fallbackMap['topic'] = '${test.topic}:::title:${test.title!.trim()}';
+      if (errStr.contains('title') ||
+          errStr.contains('scheduled_at') ||
+          errStr.contains('shuffle_questions') ||
+          errStr.contains('pgrst204')) {
+        final fallbackMap = Map<String, dynamic>.from(test.toMap())
+          ..remove('title')
+          ..remove('scheduled_at')
+          ..remove('shuffle_questions');
+        var topicStr = test.topic;
+        if (!test.shuffleQuestions) {
+          topicStr = '$topicStr:::no_shuffle';
         }
+        if (test.scheduledAt != null) {
+          topicStr = '$topicStr:::scheduled_at:${test.scheduledAt!.toUtc().toIso8601String()}';
+        }
+        if (test.title != null && test.title!.trim().isNotEmpty) {
+          topicStr = '$topicStr:::title:${test.title!.trim()}';
+        }
+        fallbackMap['topic'] = topicStr;
         final response = await supabase.from('tests').insert(fallbackMap).select().single();
         return response['id'];
       }
@@ -1163,6 +1178,33 @@ class SupabaseService {
     // If published, trigger background Drive backup
     if (status == TestStatus.published) {
       triggerTestBackup(testId);
+    }
+  }
+
+  Future<void> updateTestSchedule(String testId, DateTime? scheduledAt) async {
+    try {
+      await supabase.from('tests').update({
+        'scheduled_at': scheduledAt?.toUtc().toIso8601String(),
+      }).eq('id', testId);
+    } catch (e) {
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('scheduled_at') || errStr.contains('pgrst204')) {
+        // Fallback when remote 'tests' table does not have 'scheduled_at' column yet:
+        // pack/unpack schedule metadata inside 'topic' (same pattern as 'title').
+        final row = await supabase
+            .from('tests')
+            .select('topic')
+            .eq('id', testId)
+            .single();
+        var topic = (row['topic'] ?? '').toString();
+        topic = topic.replaceAll(RegExp(r':::scheduled_at:[^\s]+'), '').trim();
+        if (scheduledAt != null) {
+          topic = '$topic:::scheduled_at:${scheduledAt.toUtc().toIso8601String()}';
+        }
+        await supabase.from('tests').update({'topic': topic}).eq('id', testId);
+      } else {
+        rethrow;
+      }
     }
   }
 
