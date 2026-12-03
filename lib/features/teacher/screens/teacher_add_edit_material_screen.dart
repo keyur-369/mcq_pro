@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/core/services/google_drive_upload_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
@@ -24,11 +27,17 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
   final _supabase = SupabaseService();
 
   late TextEditingController _titleController;
-  late TextEditingController _urlController;
   late TextEditingController _descriptionController;
+
+  // Selected local file to upload to Google Drive
+  Uint8List? _selectedFileBytes;
+  String? _selectedFileName;
+  int? _selectedFileSize;
+  String? _existingDriveUrl;
 
   bool _isLoadingAssignments = true;
   bool _isSaving = false;
+  bool _isUploadingToDrive = false;
   List<TeacherAssignment> _assignments = [];
 
   // Strictly assigned selections
@@ -50,10 +59,10 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     super.initState();
     final m = widget.material;
     _titleController = TextEditingController(text: m?.title ?? '');
-    _urlController = TextEditingController(text: m?.url ?? '');
     _descriptionController = TextEditingController(text: m?.description ?? '');
 
     if (m != null) {
+      _existingDriveUrl = m.url;
       _selectedSubject = m.subject;
       _selectedStandard = m.standard;
       _selectedDivision = m.division;
@@ -66,17 +75,12 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       }
     }
 
-    _urlController.addListener(() {
-      setState(() {});
-    });
-
     _loadTeacherAssignments();
   }
 
   @override
   void dispose() {
     _titleController.dispose();
-    _urlController.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
@@ -363,25 +367,75 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     );
   }
 
-  String _detectUrlType(String url) {
-    final lower = url.trim().toLowerCase();
-    if (lower.contains('youtube.com') || lower.contains('youtu.be')) {
-      return 'youtube';
+  Future<void> _pickFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.any,
+        withData: true,
+        allowMultiple: false,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not read the selected file. Please try another file.'),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+        return;
+      }
+
+      if (bytes.length > GoogleDriveUploadService.maxFileSizeBytes) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'File is too large (${GoogleDriveUploadService.formatFileSize(bytes.length)}). Maximum allowed size is 35 MB.',
+              ),
+              backgroundColor: AppColors.error,
+            ),
+          );
+        }
+        return;
+      }
+
+      setState(() {
+        _selectedFileBytes = bytes;
+        _selectedFileName = file.name;
+        _selectedFileSize = bytes.length;
+      });
+
+      // Auto-fill title if empty
+      if (_titleController.text.trim().isEmpty) {
+        final dotIdx = file.name.lastIndexOf('.');
+        final baseName = dotIdx > 0 ? file.name.substring(0, dotIdx) : file.name;
+        _titleController.text = baseName.replaceAll('_', ' ');
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to pick file: $e'), backgroundColor: AppColors.error),
+        );
+      }
     }
-    if (lower.contains('drive.google.com') || lower.contains('docs.google.com')) {
-      return 'drive';
-    }
-    return 'link';
   }
 
-  Future<void> _testLaunchUrl() async {
-    final rawUrl = _urlController.text.trim();
-    if (rawUrl.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a link first')),
-      );
-      return;
-    }
+  void _clearSelectedFile() {
+    setState(() {
+      _selectedFileBytes = null;
+      _selectedFileName = null;
+      _selectedFileSize = null;
+    });
+  }
+
+  Future<void> _openExistingDriveFile() async {
+    final rawUrl = _existingDriveUrl?.trim() ?? '';
+    if (rawUrl.isEmpty) return;
 
     var normalized = rawUrl;
     if (!normalized.startsWith('http://') && !normalized.startsWith('https://')) {
@@ -391,7 +445,7 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     final uri = Uri.tryParse(normalized);
     if (uri == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid URL format'), backgroundColor: AppColors.error),
+        const SnackBar(content: Text('Invalid Drive URL'), backgroundColor: AppColors.error),
       );
       return;
     }
@@ -400,13 +454,13 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the link in browser'), backgroundColor: AppColors.error),
+          const SnackBar(content: Text('Could not open the file in browser'), backgroundColor: AppColors.error),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not launch link: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Could not open file: $e'), backgroundColor: AppColors.error),
         );
       }
     }
@@ -414,6 +468,19 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final hasNewFile = _selectedFileBytes != null && _selectedFileName != null;
+    final hasExistingFile = _isEditing && _existingDriveUrl != null && _existingDriveUrl!.trim().isNotEmpty;
+
+    if (!hasNewFile && !hasExistingFile) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select a file (PDF, DOC, Image, etc.) to upload to Google Drive'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
     if (_selectedSubject == null ||
         _selectedStandard == null ||
@@ -438,11 +505,6 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       return;
     }
 
-    var rawUrl = _urlController.text.trim();
-    if (!rawUrl.startsWith('http://') && !rawUrl.startsWith('https://')) {
-      rawUrl = 'https://$rawUrl';
-    }
-
     final user = _supabase.currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -451,22 +513,39 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _isUploadingToDrive = hasNewFile;
+    });
 
     try {
+      String finalDriveUrl;
+      if (hasNewFile) {
+        final driveResult = await GoogleDriveUploadService.uploadFile(
+          bytes: _selectedFileBytes!,
+          fileName: _selectedFileName!,
+          folderName: '$_selectedSubject - Std $_selectedStandard',
+        );
+        finalDriveUrl = driveResult.webViewLink;
+        if (mounted) {
+          setState(() => _isUploadingToDrive = false);
+        }
+      } else {
+        finalDriveUrl = _existingDriveUrl!.trim();
+      }
+
       final teacherName = user.userMetadata?['name'] as String? ??
           user.userMetadata?['full_name'] as String? ??
           'Teacher';
 
-      final detectedType = _detectUrlType(rawUrl);
       final assignedList = _targetSpecificStudents ? _selectedStudentIds.toList() : null;
 
       if (_isEditing) {
         final updated = widget.material!.copyWith(
           title: _titleController.text.trim(),
           description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
-          url: rawUrl,
-          materialType: detectedType,
+          url: finalDriveUrl,
+          materialType: 'drive',
           subject: _selectedSubject!,
           standard: _selectedStandard!,
           medium: _selectedMedium!,
@@ -482,8 +561,8 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
           id: '',
           title: _titleController.text.trim(),
           description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
-          url: rawUrl,
-          materialType: detectedType,
+          url: finalDriveUrl,
+          materialType: 'drive',
           subject: _selectedSubject!,
           teacherId: user.id,
           teacherName: teacherName,
@@ -501,7 +580,11 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(_isEditing ? 'Material updated successfully' : 'Study material shared successfully!'),
+            content: Text(
+              _isEditing
+                  ? 'Material updated successfully'
+                  : 'File uploaded to Google Drive & shared with students!',
+            ),
             backgroundColor: AppColors.success,
           ),
         );
@@ -510,18 +593,21 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Failed to upload/save: $e'), backgroundColor: AppColors.error),
         );
       }
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _isUploadingToDrive = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final detectedType = _detectUrlType(_urlController.text);
-
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit Study Material' : 'Upload Study Material'),
@@ -547,8 +633,8 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Material URL Card
-                            _buildUrlCard(detectedType),
+                            // File Upload to Google Drive Card
+                            _buildFileUploadCard(),
 
                             const SizedBox(height: 16),
 
@@ -579,9 +665,23 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                                 ),
                                 child: _isSaving
-                                    ? const SpinKitThreeBounce(color: Colors.white, size: 24)
+                                    ? Row(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          const SpinKitThreeBounce(color: Colors.white, size: 18),
+                                          const SizedBox(width: 12),
+                                          Text(
+                                            _isUploadingToDrive
+                                                ? 'Uploading to Google Drive...'
+                                                : 'Saving material...',
+                                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                                          ),
+                                        ],
+                                      )
                                     : Text(
-                                        _isEditing ? 'Update Study Material' : 'Share with Assigned Students',
+                                        _isEditing
+                                            ? 'Update Study Material'
+                                            : 'Upload to Drive & Share',
                                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                                       ),
                               ),
@@ -636,7 +736,38 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     );
   }
 
-  Widget _buildUrlCard(String detectedType) {
+  IconData _fileIconForName(String fileName) {
+    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+    if (ext == 'pdf') return Icons.picture_as_pdf_rounded;
+    if (ext == 'doc' || ext == 'docx' || ext == 'txt' || ext == 'rtf') {
+      return Icons.description_rounded;
+    }
+    if (ext == 'ppt' || ext == 'pptx') return Icons.slideshow_rounded;
+    if (ext == 'xls' || ext == 'xlsx' || ext == 'csv') return Icons.table_chart_rounded;
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].contains(ext)) {
+      return Icons.image_rounded;
+    }
+    if (ext == 'mp4' || ext == 'mov' || ext == 'avi') return Icons.video_file_rounded;
+    return Icons.insert_drive_file_rounded;
+  }
+
+  Color _fileColorForName(String fileName) {
+    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+    if (ext == 'pdf') return Colors.red;
+    if (ext == 'doc' || ext == 'docx') return Colors.blue;
+    if (ext == 'ppt' || ext == 'pptx') return Colors.deepOrange;
+    if (ext == 'xls' || ext == 'xlsx' || ext == 'csv') return Colors.teal;
+    if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].contains(ext)) {
+      return Colors.green;
+    }
+    return AppColors.primary;
+  }
+
+  Widget _buildFileUploadCard() {
+    final hasNewFile = _selectedFileBytes != null && _selectedFileName != null;
+    final hasExistingFile =
+        _isEditing && _existingDriveUrl != null && _existingDriveUrl!.trim().isNotEmpty;
+
     return AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -650,83 +781,230 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                   color: AppColors.primary.withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.link_rounded, color: AppColors.primary),
+                child: const Icon(Icons.cloud_upload_rounded, color: AppColors.primary),
               ),
               const SizedBox(width: 12),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Resource URL / Link', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text('Paste Google Drive document or YouTube video link', style: TextStyle(color: AppColors.textSecondary, fontSize: 12)),
+                    Text(
+                      'Upload Study File',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                    ),
+                    Text(
+                      'Upload PDF, DOC, Image, PPT, etc. to Google Drive',
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                    ),
                   ],
                 ),
               ),
-              if (detectedType == 'youtube')
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.red),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.play_circle_fill_rounded, color: Colors.red, size: 14),
-                      SizedBox(width: 4),
-                      Text('YouTube', style: TextStyle(color: Colors.red, fontSize: 11, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                )
-              else if (detectedType == 'drive')
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.blue),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.cloud_done_rounded, color: Colors.blue, size: 14),
-                      SizedBox(width: 4),
-                      Text('Google Drive', style: TextStyle(color: Colors.blue, fontSize: 11, fontWeight: FontWeight.bold)),
-                    ],
-                  ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: Colors.blue),
                 ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add_to_drive_rounded, color: Colors.blue, size: 14),
+                    SizedBox(width: 4),
+                    Text(
+                      'Google Drive',
+                      style: TextStyle(color: Colors.blue, fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _urlController,
-            decoration: InputDecoration(
-              labelText: 'Link URL *',
-              hintText: 'https://youtube.com/watch?v=... or https://drive.google.com/...',
-              prefixIcon: const Icon(Icons.link_rounded),
-              suffixIcon: _urlController.text.trim().isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.open_in_new_rounded, size: 20),
-                      tooltip: 'Test Link',
-                      onPressed: _testLaunchUrl,
-                    )
-                  : null,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          if (!GoogleDriveUploadService.isConfigured) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.warning.withOpacity(0.5)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Google Drive Web App URL is not configured yet. Deploy supabase/google_drive_upload_script.gs and paste its URL into GoogleDriveUploadService.scriptWebAppUrl.',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            keyboardType: TextInputType.url,
-            validator: (val) {
-              if (val == null || val.trim().isEmpty) return 'Please enter a URL';
-              if (!val.trim().contains('.')) return 'Please enter a valid URL';
-              return null;
-            },
-          ),
+          ],
+          const SizedBox(height: 16),
+          if (hasNewFile) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _fileColorForName(_selectedFileName!).withOpacity(0.06),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _fileColorForName(_selectedFileName!).withOpacity(0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: _fileColorForName(_selectedFileName!).withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      _fileIconForName(_selectedFileName!),
+                      color: _fileColorForName(_selectedFileName!),
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _selectedFileName!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${GoogleDriveUploadService.formatFileSize(_selectedFileSize ?? 0)} • Ready to upload to Drive',
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.swap_horiz_rounded, color: AppColors.primary),
+                    tooltip: 'Change File',
+                    onPressed: _isSaving ? null : _pickFile,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, color: AppColors.error),
+                    tooltip: 'Remove File',
+                    onPressed: _isSaving ? null : _clearSelectedFile,
+                  ),
+                ],
+              ),
+            ),
+          ] else if (hasExistingFile) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.blue.withOpacity(0.3)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(Icons.cloud_done_rounded, color: Colors.blue, size: 24),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'File uploaded to Google Drive',
+                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'Keep current file or tap Replace to upload a new one',
+                          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.open_in_new_rounded, color: Colors.blue),
+                    tooltip: 'Open in Google Drive',
+                    onPressed: _openExistingDriveFile,
+                  ),
+                  TextButton(
+                    onPressed: _isSaving ? null : _pickFile,
+                    child: const Text('Replace'),
+                  ),
+                ],
+              ),
+            ),
+          ] else ...[
+            InkWell(
+              onTap: _isSaving ? null : _pickFile,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.04),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: AppColors.primary.withOpacity(0.35),
+                    width: 1.5,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.upload_file_rounded,
+                        color: AppColors.primary,
+                        size: 32,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Tap to Choose File',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'PDF, DOC, DOCX, PPT, XLS, Images (JPG, PNG) • Max 35 MB',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
-          Text(
-            detectedType == 'drive'
-                ? 'Note: Ensure Google Drive file sharing is set to "Anyone with the link can view".'
-                : 'Tip: You can share PDFs, revision notes, homework sheets, or video lectures.',
-            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          const Text(
+            'Tip: Selected files are uploaded directly to Google Drive and shared with your students.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ],
       ),

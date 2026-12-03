@@ -11,6 +11,7 @@ import 'package:mcq_test_app/features/student/screens/student_materials_screen.d
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/features/student/screens/student_chat_list_screen.dart';
 import 'package:mcq_test_app/features/student/screens/test_taking_screen.dart';
+import 'package:mcq_test_app/features/student/widgets/test_instructions_dialog.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/assigned_teacher.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
@@ -274,13 +275,27 @@ class _StudentDashboardState extends State<StudentDashboard> {
       final studentDivClean = studentDivision.trim().toUpperCase();
       if (testDiv.isNotEmpty &&
           testDiv != 'ALL' &&
-          testDiv != 'BOTH' &&
-          testDiv != studentDivClean) {
+          testDiv != 'BOTH') {
+        final allowedDivs = testDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+        if (studentDivClean.isNotEmpty && !allowedDivs.contains(studentDivClean)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'This test is for Division $testDiv, but you are in Division $studentDivision',
+              ),
+            ),
+          );
+          return;
+        }
+      }
+
+      if (test.isScheduledInFuture) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'This test is for Division $testDiv, but you are in Division $studentDivision',
+              '⏳ This test is scheduled for ${test.scheduledAt!.toLocal().toString().substring(0, 16)}. You can start it then.',
             ),
+            backgroundColor: AppColors.secondary,
           ),
         );
         return;
@@ -296,6 +311,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
         );
         return;
       }
+
+      final shouldStart = await TestInstructionsDialog.show(context, test);
+      if (!shouldStart || !mounted) return;
 
       await Navigator.push(
         context,

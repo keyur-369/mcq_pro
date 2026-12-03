@@ -16,6 +16,7 @@ import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:mcq_test_app/models/chat_message.dart';
 import 'package:mcq_test_app/models/chat_test_card.dart';
 import 'package:mcq_test_app/models/study_material.dart';
+import 'package:mcq_test_app/core/services/ai_generator_service.dart';
 
 class SupabaseService {
   static final SupabaseService _instance = SupabaseService._internal();
@@ -1136,8 +1137,37 @@ class SupabaseService {
 
   // ── Tests & Question Management ───────────────────────────────────────────
   Future<String> createTest(Test test) async {
-    final response = await supabase.from('tests').insert(test.toMap()).select().single();
-    return response['id'];
+    try {
+      final response = await supabase.from('tests').insert(test.toMap()).select().single();
+      return response['id'];
+    } catch (e) {
+      // If optional columns ('title', 'scheduled_at', 'shuffle_questions') do not exist
+      // on remote table yet, pack them safely into 'topic'.
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('title') ||
+          errStr.contains('scheduled_at') ||
+          errStr.contains('shuffle_questions') ||
+          errStr.contains('pgrst204')) {
+        final fallbackMap = Map<String, dynamic>.from(test.toMap())
+          ..remove('title')
+          ..remove('scheduled_at')
+          ..remove('shuffle_questions');
+        var topicStr = test.topic;
+        if (!test.shuffleQuestions) {
+          topicStr = '$topicStr:::no_shuffle';
+        }
+        if (test.scheduledAt != null) {
+          topicStr = '$topicStr:::scheduled_at:${test.scheduledAt!.toUtc().toIso8601String()}';
+        }
+        if (test.title != null && test.title!.trim().isNotEmpty) {
+          topicStr = '$topicStr:::title:${test.title!.trim()}';
+        }
+        fallbackMap['topic'] = topicStr;
+        final response = await supabase.from('tests').insert(fallbackMap).select().single();
+        return response['id'];
+      }
+      rethrow;
+    }
   }
 
   Future<void> updateTest(String testId, TestStatus status) async {
@@ -1151,8 +1181,44 @@ class SupabaseService {
     }
   }
 
+  Future<void> updateTestSchedule(String testId, DateTime? scheduledAt) async {
+    try {
+      await supabase.from('tests').update({
+        'scheduled_at': scheduledAt?.toUtc().toIso8601String(),
+      }).eq('id', testId);
+    } catch (e) {
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('scheduled_at') || errStr.contains('pgrst204')) {
+        // Fallback when remote 'tests' table does not have 'scheduled_at' column yet:
+        // pack/unpack schedule metadata inside 'topic' (same pattern as 'title').
+        final row = await supabase
+            .from('tests')
+            .select('topic')
+            .eq('id', testId)
+            .single();
+        var topic = (row['topic'] ?? '').toString();
+        topic = topic.replaceAll(RegExp(r':::scheduled_at:[^\s]+'), '').trim();
+        if (scheduledAt != null) {
+          topic = '$topic:::scheduled_at:${scheduledAt.toUtc().toIso8601String()}';
+        }
+        await supabase.from('tests').update({'topic': topic}).eq('id', testId);
+      } else {
+        rethrow;
+      }
+    }
+  }
+
   Future<void> saveQuestions(List<Question> questions) async {
-    final maps = questions.map((q) => q.toMap()).toList();
+    if (questions.isEmpty) return;
+    final seen = <String>{};
+    final uniqueQuestions = <Question>[];
+    for (final q in questions) {
+      final norm = AiGeneratorService.normalizeQuestionText(q.questionText);
+      if (norm.isEmpty || seen.add(norm)) {
+        uniqueQuestions.add(q);
+      }
+    }
+    final maps = uniqueQuestions.map((q) => q.toMap()).toList();
     await supabase.from('questions').insert(maps);
   }
 
@@ -1250,11 +1316,14 @@ class SupabaseService {
           if (tMed != sMedClean) return false;
         }
 
-        // Match Division if specified ('All' or 'Both' applies to all divisions)
+        // Match Division if specified ('All' or 'Both' applies to all divisions, or comma-separated e.g. 'A, B')
         if (test.division != null && test.division!.trim().isNotEmpty) {
           final tDiv = test.division!.trim().toUpperCase();
-          if (tDiv != 'ALL' && tDiv != 'BOTH' && sDivClean.isNotEmpty && tDiv != sDivClean) {
-            return false;
+          if (tDiv != 'ALL' && tDiv != 'BOTH' && sDivClean.isNotEmpty) {
+            final allowedDivs = tDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+            if (!allowedDivs.contains(sDivClean)) {
+              return false;
+            }
           }
         }
 
@@ -1622,11 +1691,14 @@ class SupabaseService {
           if (tMed != sMedClean) return false;
         }
 
-        // Match Division if specified ('All' or 'Both' applies to all divisions)
+        // Match Division if specified ('All' or 'Both' applies to all divisions, or comma-separated e.g. 'A, B')
         if (test.division != null && test.division!.trim().isNotEmpty) {
           final tDiv = test.division!.trim().toUpperCase();
-          if (tDiv != 'ALL' && tDiv != 'BOTH' && sDivClean.isNotEmpty && tDiv != sDivClean) {
-            return false;
+          if (tDiv != 'ALL' && tDiv != 'BOTH' && sDivClean.isNotEmpty) {
+            final allowedDivs = tDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+            if (!allowedDivs.contains(sDivClean)) {
+              return false;
+            }
           }
         }
 
@@ -2184,6 +2256,7 @@ class SupabaseService {
   /// Broadcasts an interactive test card to all authorized students matching the test's class and division
   Future<int> broadcastTestToClass({
     required Test test,
+    List<String>? targetDivisions,
   }) async {
     final user = currentUser;
     if (user == null) throw 'User session expired. Please log in.';
@@ -2192,12 +2265,16 @@ class SupabaseService {
     if (authorizedStudents.isEmpty) return 0;
 
     final testStd = test.studentClass.trim();
-    final testDiv = test.division?.trim().toUpperCase() ?? '';
+    final effectiveDiv = (targetDivisions != null && targetDivisions.isNotEmpty)
+        ? targetDivisions.join(', ')
+        : (test.division ?? '');
+    final testDiv = effectiveDiv.trim().toUpperCase();
 
     // Filter students matching the target standard & division
     final matchingStudents = authorizedStudents.where((student) {
       final sStd = (student.studentClass ?? '').trim();
-      final sDiv = (student.division ?? '').trim().toUpperCase();
+      var sDiv = (student.division ?? '').trim().toUpperCase();
+      if (sDiv.startsWith('DIV ')) sDiv = sDiv.substring(4).trim();
 
       // Standard match (comparing digits or exact string)
       final testDigit = RegExp(r'\d+').firstMatch(testStd)?.group(0);
@@ -2208,9 +2285,10 @@ class SupabaseService {
 
       if (!isClassMatch) return false;
 
-      // Division match (if test specifies a division that is not ALL/BOTH)
+      // Division match (if test specifies a division that is not ALL/BOTH, supports comma-separated e.g. 'A, B')
       if (testDiv.isNotEmpty && testDiv != 'ALL' && testDiv != 'BOTH') {
-        if (sDiv.isNotEmpty && sDiv != testDiv) {
+        final allowedDivs = testDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+        if (sDiv.isNotEmpty && !allowedDivs.contains(sDiv)) {
           return false;
         }
       }
@@ -2240,6 +2318,69 @@ class SupabaseService {
       }
     }
 
+    return sentCount;
+  }
+
+  /// Broadcasts a text announcement message to all authorized students matching the target standard & division(s)
+  Future<int> broadcastMessageToClass({
+    required String standard,
+    required List<String> divisions, // empty or ['All'] means all assigned divisions; or ['A'], ['A', 'B']
+    required String messageText,
+  }) async {
+    final user = currentUser;
+    if (user == null) throw 'User session expired. Please log in.';
+
+    final authorizedStudents = await getAuthorizedStudentsForCurrentTeacher();
+    if (authorizedStudents.isEmpty) return 0;
+
+    final targetStd = standard.trim();
+    final allowedDivs = divisions
+        .map((d) => d.trim().toUpperCase())
+        .where((d) => d.isNotEmpty && d != 'ALL')
+        .toSet();
+
+    final matchingStudents = authorizedStudents.where((student) {
+      final sStd = (student.studentClass ?? '').trim();
+      var sDiv = (student.division ?? '').trim().toUpperCase();
+      if (sDiv.startsWith('DIV ')) sDiv = sDiv.substring(4).trim();
+
+      // Standard match
+      final testDigit = RegExp(r'\d+').firstMatch(targetStd)?.group(0);
+      final studentDigit = RegExp(r'\d+').firstMatch(sStd)?.group(0);
+      final isClassMatch = (testDigit != null && studentDigit != null)
+          ? (testDigit == studentDigit)
+          : (targetStd.toLowerCase() == sStd.toLowerCase());
+
+      if (!isClassMatch) return false;
+
+      // Division match (if specific divisions are specified)
+      if (allowedDivs.isNotEmpty) {
+        if (sDiv.isNotEmpty && !allowedDivs.contains(sDiv)) {
+          return false;
+        }
+      }
+
+      return true;
+    }).toList();
+
+    if (matchingStudents.isEmpty) return 0;
+
+    int sentCount = 0;
+    for (final student in matchingStudents) {
+      try {
+        final conversationId = await getOrCreateConversation(
+          teacherId: user.id,
+          studentId: student.id,
+        );
+        await sendMessage(
+          conversationId: conversationId,
+          messageText: messageText,
+        );
+        sentCount++;
+      } catch (e) {
+        debugPrint('Failed to send broadcast message to student ${student.id}: $e');
+      }
+    }
     return sentCount;
   }
 
