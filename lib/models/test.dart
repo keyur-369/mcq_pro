@@ -67,7 +67,9 @@ class Test {
         : null;
 
     if (topic.contains(':::scheduled_at:')) {
-      final schedMatch = RegExp(r':::scheduled_at:([^\s:]+(?::[^\s:]+)*)').firstMatch(topic);
+      final schedMatch = RegExp(
+        r':::scheduled_at:([^\s:]+(?::[^\s:]+)*)',
+      ).firstMatch(topic);
       if (schedMatch != null) {
         scheduledAt ??= DateTime.tryParse(schedMatch.group(1)!)?.toLocal();
         topic = topic.replaceFirst(schedMatch.group(0)!, '');
@@ -93,7 +95,9 @@ class Test {
       level: map['level']?.toString() ?? 'Medium',
       duration: parseDuration(map['duration']),
       status: parseStatus(map['status']),
-      createdAt: map['created_at'] != null ? DateTime.tryParse(map['created_at'].toString()) : null,
+      createdAt: map['created_at'] != null
+          ? DateTime.tryParse(map['created_at'].toString())
+          : null,
       scheduledAt: scheduledAt,
       shuffleQuestions: shuffleQuestions,
     );

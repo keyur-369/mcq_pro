@@ -34,7 +34,9 @@ class StudentEnrollment {
       medium: map['medium'] ?? 'English',
       studentGroup: map['student_group'],
       rollNo: map['roll_no']?.toString() ?? '',
-      enrolledAt: map['enrolled_at'] != null ? DateTime.parse(map['enrolled_at']) : null,
+      enrolledAt: map['enrolled_at'] != null
+          ? DateTime.parse(map['enrolled_at'])
+          : null,
     );
   }
 

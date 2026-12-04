@@ -8,6 +8,9 @@ import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_add_edit_material_screen.dart';
 import 'package:mcq_test_app/models/study_material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class TeacherMaterialsScreen extends StatefulWidget {
   const TeacherMaterialsScreen({super.key});
@@ -22,7 +25,8 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
 
   List<StudyMaterial> _materials = [];
   bool _isLoading = true;
-  String _selectedSubject = 'all'; // 'all', 'Physics', 'Chemistry', 'Biology', 'Math'
+  String _selectedSubject =
+      'all'; // 'all', 'Physics', 'Chemistry', 'Biology', 'Math'
   String _selectedType = 'all'; // 'all', 'youtube', 'drive'
 
   @override
@@ -58,7 +62,8 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
     final query = _searchController.text.trim().toLowerCase();
     return _materials.where((m) {
       // Subject filter
-      if (_selectedSubject != 'all' && m.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
+      if (_selectedSubject != 'all' &&
+          m.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
         return false;
       }
 
@@ -72,7 +77,10 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
         final desc = (m.description ?? '').toLowerCase();
         final sub = m.subject.toLowerCase();
         final scope = m.scopeDisplay.toLowerCase();
-        return title.contains(query) || desc.contains(query) || sub.contains(query) || scope.contains(query);
+        return title.contains(query) ||
+            desc.contains(query) ||
+            sub.contains(query) ||
+            scope.contains(query);
       }
       return true;
     }).toList();
@@ -84,13 +92,19 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
     final uri = Uri.tryParse(cleanUrl);
     if (uri == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid link URL'), backgroundColor: AppColors.error),
+        const SnackBar(
+          content: Text('Invalid link URL'),
+          backgroundColor: AppColors.error,
+        ),
       );
       return;
     }
 
     try {
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched && mounted) {
         // Fallback to platform default
         await launchUrl(uri);
@@ -98,7 +112,10 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open link: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Could not open link: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -109,11 +126,19 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Study Material?'),
-        content: Text('Are you sure you want to remove "${material.title}"? Students will no longer have access to this link.'),
+        content: Text(
+          'Are you sure you want to remove "${material.title}"? Students will no longer have access to this link.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete'),
           ),
@@ -126,14 +151,20 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
         await _supabase.deleteStudyMaterial(material.id);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Material removed successfully'), backgroundColor: AppColors.success),
+            const SnackBar(
+              content: Text('Material removed successfully'),
+              backgroundColor: AppColors.success,
+            ),
           );
         }
         _loadMaterials();
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to delete: $e'), backgroundColor: AppColors.error),
+            SnackBar(
+              content: Text('Failed to delete: $e'),
+              backgroundColor: AppColors.error,
+            ),
           );
         }
       }
@@ -161,7 +192,7 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
         title: const Text('Study Materials & Links'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
             tooltip: 'Refresh',
             onPressed: _loadMaterials,
           ),
@@ -171,8 +202,11 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
         onPressed: () => _navigateAddEdit(),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Material', style: TextStyle(fontWeight: FontWeight.bold)),
+        icon: const Icon(AppIcons.add),
+        label: const Text(
+          'Add Material',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
       ),
       body: AppGradientBackground(
         child: AnimatedPage(
@@ -188,14 +222,14 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                   child: _isLoading
                       ? const Center(child: CircularProgressIndicator())
                       : filtered.isEmpty
-                          ? _buildEmptyState()
-                          : ListView.builder(
-                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                              itemCount: filtered.length,
-                              itemBuilder: (context, index) {
-                                return _buildMaterialCard(filtered[index]);
-                              },
-                            ),
+                      ? _buildEmptyState()
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) {
+                            return _buildMaterialCard(filtered[index]);
+                          },
+                        ),
                 ),
               ],
             ),
@@ -216,18 +250,23 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: 'Search material title, subject, standard...',
-              prefixIcon: const Icon(Icons.search_rounded),
+              prefixIcon: const Icon(AppIcons.search),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      icon: const Icon(AppIcons.clear, size: 18),
                       onPressed: () {
                         _searchController.clear();
                         setState(() {});
                       },
                     )
                   : null,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 12,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -238,25 +277,64 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
             child: Row(
               children: [
                 // Type filters
-                _filterChip(label: 'All Types', selected: _selectedType == 'all', onSelected: () => setState(() => _selectedType = 'all')),
+                _filterChip(
+                  label: 'All Types',
+                  selected: _selectedType == 'all',
+                  onSelected: () => setState(() => _selectedType = 'all'),
+                ),
                 const SizedBox(width: 6),
-                _filterChip(label: 'YouTube', icon: Icons.play_circle_fill_rounded, color: const Color(0xFFFF0000), selected: _selectedType == 'youtube', onSelected: () => setState(() => _selectedType = 'youtube')),
+                _filterChip(
+                  label: 'YouTube',
+                  icon: AppIcons.playCircleFill,
+                  color: const Color(0xFFFF0000),
+                  selected: _selectedType == 'youtube',
+                  onSelected: () => setState(() => _selectedType = 'youtube'),
+                ),
                 const SizedBox(width: 6),
-                _filterChip(label: 'Google Drive', icon: Icons.add_to_drive_rounded, color: const Color(0xFF0F9D58), selected: _selectedType == 'drive', onSelected: () => setState(() => _selectedType = 'drive')),
+                _filterChip(
+                  label: 'Google Drive',
+                  icon: AppIcons.addToDrive,
+                  color: const Color(0xFF0F9D58),
+                  selected: _selectedType == 'drive',
+                  onSelected: () => setState(() => _selectedType = 'drive'),
+                ),
                 const SizedBox(width: 12),
                 Container(width: 1, height: 24, color: AppColors.border),
                 const SizedBox(width: 12),
 
                 // Subject filters
-                _filterChip(label: 'All Subjects', selected: _selectedSubject == 'all', onSelected: () => setState(() => _selectedSubject = 'all')),
+                _filterChip(
+                  label: 'All Subjects',
+                  selected: _selectedSubject == 'all',
+                  onSelected: () => setState(() => _selectedSubject = 'all'),
+                ),
                 const SizedBox(width: 6),
-                _filterChip(label: 'Physics', selected: _selectedSubject == 'Physics', onSelected: () => setState(() => _selectedSubject = 'Physics')),
+                _filterChip(
+                  label: 'Physics',
+                  selected: _selectedSubject == 'Physics',
+                  onSelected: () =>
+                      setState(() => _selectedSubject = 'Physics'),
+                ),
                 const SizedBox(width: 6),
-                _filterChip(label: 'Chemistry', selected: _selectedSubject == 'Chemistry', onSelected: () => setState(() => _selectedSubject = 'Chemistry')),
+                _filterChip(
+                  label: 'Chemistry',
+                  selected: _selectedSubject == 'Chemistry',
+                  onSelected: () =>
+                      setState(() => _selectedSubject = 'Chemistry'),
+                ),
                 const SizedBox(width: 6),
-                _filterChip(label: 'Biology', selected: _selectedSubject == 'Biology', onSelected: () => setState(() => _selectedSubject = 'Biology')),
+                _filterChip(
+                  label: 'Biology',
+                  selected: _selectedSubject == 'Biology',
+                  onSelected: () =>
+                      setState(() => _selectedSubject = 'Biology'),
+                ),
                 const SizedBox(width: 6),
-                _filterChip(label: 'Math', selected: _selectedSubject == 'Math', onSelected: () => setState(() => _selectedSubject = 'Math')),
+                _filterChip(
+                  label: 'Math',
+                  selected: _selectedSubject == 'Math',
+                  onSelected: () => setState(() => _selectedSubject = 'Math'),
+                ),
               ],
             ),
           ),
@@ -273,7 +351,13 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
     Color? color,
   }) {
     return ChoiceChip(
-      avatar: icon != null ? Icon(icon, size: 16, color: selected ? Colors.white : (color ?? AppColors.primary)) : null,
+      avatar: icon != null
+          ? Icon(
+              icon,
+              size: 16,
+              color: selected ? Colors.white : (color ?? AppColors.primary),
+            )
+          : null,
       label: Text(label),
       selected: selected,
       onSelected: (_) => onSelected(),
@@ -290,14 +374,14 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
 
   Widget _buildMaterialCard(StudyMaterial material) {
     Color typeColor = AppColors.primary;
-    IconData typeIcon = Icons.link_rounded;
+    IconData typeIcon = AppIcons.link;
 
     if (material.isYouTube) {
       typeColor = const Color(0xFFFF0000);
-      typeIcon = Icons.play_circle_fill_rounded;
+      typeIcon = AppIcons.playCircleFill;
     } else if (material.isDrive) {
       typeColor = const Color(0xFF0F9D58);
-      typeIcon = Icons.add_to_drive_rounded;
+      typeIcon = AppIcons.addToDrive;
     }
 
     return Padding(
@@ -311,11 +395,14 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: typeColor.withOpacity(0.12),
+                    color: typeColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: typeColor.withOpacity(0.3)),
+                    border: Border.all(color: typeColor.withValues(alpha: 0.3)),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -335,7 +422,10 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                 ),
                 const SizedBox(width: 8),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primarySoft,
                     borderRadius: BorderRadius.circular(8),
@@ -351,8 +441,14 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                 ),
                 const Spacer(),
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert_rounded, size: 20, color: AppColors.textSecondary),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  icon: const Icon(
+                    AppIcons.moreVert,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   onSelected: (val) {
                     if (val == 'edit') {
                       _navigateAddEdit(material);
@@ -365,7 +461,7 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                       value: 'edit',
                       child: Row(
                         children: [
-                          Icon(Icons.edit_outlined, size: 18),
+                          Icon(AppIcons.editOutline, size: 18),
                           SizedBox(width: 8),
                           Text('Edit Details'),
                         ],
@@ -375,9 +471,16 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                       value: 'delete',
                       child: Row(
                         children: [
-                          Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error),
+                          Icon(
+                            AppIcons.deleteOutline,
+                            size: 18,
+                            color: AppColors.error,
+                          ),
                           SizedBox(width: 8),
-                          Text('Delete Material', style: TextStyle(color: AppColors.error)),
+                          Text(
+                            'Delete Material',
+                            style: TextStyle(color: AppColors.error),
+                          ),
                         ],
                       ),
                     ),
@@ -388,17 +491,11 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
             const SizedBox(height: 10),
 
             // Material Title
-            Text(
-              material.title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
+            Text(material.title, style: AppTextStyles.cardTitle),
 
             // Description / Notes
-            if (material.description != null && material.description!.trim().isNotEmpty) ...[
+            if (material.description != null &&
+                material.description!.trim().isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
                 material.description!.trim(),
@@ -415,7 +512,11 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
             // Target Scope Badge
             Row(
               children: [
-                const Icon(Icons.school_outlined, size: 14, color: AppColors.textMuted),
+                const Icon(
+                  AppIcons.schoolOutline,
+                  size: 14,
+                  color: AppColors.textMuted,
+                ),
                 const SizedBox(width: 5),
                 Expanded(
                   child: Text(
@@ -444,15 +545,25 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                     onTap: () {
                       Clipboard.setData(ClipboardData(text: material.url));
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Link copied to clipboard!'), duration: Duration(seconds: 2)),
+                        const SnackBar(
+                          content: Text('Link copied to clipboard!'),
+                          duration: Duration(seconds: 2),
+                        ),
                       );
                     },
                     borderRadius: BorderRadius.circular(8),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 6,
+                        horizontal: 4,
+                      ),
                       child: Row(
                         children: [
-                          const Icon(Icons.copy_rounded, size: 14, color: AppColors.textSecondary),
+                          const Icon(
+                            AppIcons.copy,
+                            size: 14,
+                            color: AppColors.textSecondary,
+                          ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -474,14 +585,19 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
                 const SizedBox(width: 8),
                 ElevatedButton.icon(
                   onPressed: () => _openLink(material.url),
-                  icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                  icon: const Icon(AppIcons.openInNew, size: 14),
                   label: const Text('Open'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: typeColor,
                     foregroundColor: Colors.white,
                     minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
               ],
@@ -494,47 +610,16 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
 
   Widget _buildEmptyState() {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.video_library_outlined, size: 48, color: AppColors.primary),
-            ),
-            const SizedBox(height: 18),
-            const Text(
-              'No Study Materials Yet',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Share Google Drive documents, question banks, or YouTube lecture videos with your assigned students.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () => _navigateAddEdit(),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Study Material'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
-            ),
-          ],
+      child: AppEmptyState(
+        icon: AppIcons.videoLibraryOutline,
+        title: 'No study materials yet',
+        message:
+            'Share Drive documents, question banks or YouTube lectures '
+            'with your assigned students.',
+        action: FilledButton.icon(
+          onPressed: () => _navigateAddEdit(),
+          icon: const Icon(AppIcons.add),
+          label: const Text('Add Study Material'),
         ),
       ),
     );

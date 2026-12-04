@@ -20,8 +20,12 @@ class AcademicYearUtils {
     final now = DateTime.now();
     final currentStart = now.month >= 5 ? now.year : now.year - 1;
     final baseStart = currentStart < 2026 ? 2026 : currentStart;
-    final minYear = (baseStart - pastYears) < 2024 ? 2024 : (baseStart - pastYears);
-    final maxYear = (baseStart + futureYears) < 2035 ? 2035 : (baseStart + futureYears);
+    final minYear = (baseStart - pastYears) < 2024
+        ? 2024
+        : (baseStart - pastYears);
+    final maxYear = (baseStart + futureYears) < 2035
+        ? 2035
+        : (baseStart + futureYears);
 
     final set = <String>{};
     for (int y = minYear; y <= maxYear; y++) {

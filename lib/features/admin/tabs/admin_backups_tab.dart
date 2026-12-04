@@ -3,6 +3,8 @@ import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminBackupsTab extends StatefulWidget {
   final List<TestBackup> backups;
@@ -71,7 +73,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                 const Row(
                   children: [
                     Icon(
-                      Icons.add_to_drive_rounded,
+                      AppIcons.addToDrive,
                       color: AppColors.primary,
                       size: 24,
                     ),
@@ -103,7 +105,10 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(10),
                     ),
@@ -118,8 +123,10 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                             color: Colors.white,
                           ),
                         )
-                      : const Icon(Icons.sync_rounded, size: 18),
-                  label: Text(_isSyncing ? 'Syncing...' : 'Sync All Backups Now'),
+                      : const Icon(AppIcons.sync, size: 18),
+                  label: Text(
+                    _isSyncing ? 'Syncing...' : 'Sync All Backups Now',
+                  ),
                 ),
               ],
             ),
@@ -132,10 +139,13 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
             children: [
               Text(
                 'Recent Backups (${widget.backups.length})',
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
               ),
               IconButton(
-                icon: const Icon(Icons.refresh_rounded, size: 20),
+                icon: const Icon(AppIcons.refresh, size: 20),
                 tooltip: 'Refresh Backups',
                 onPressed: widget.onRefresh,
               ),
@@ -149,17 +159,24 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
               child: Center(
                 child: Column(
                   children: [
-                    Icon(Icons.cloud_done_outlined, size: 48, color: AppColors.textMuted),
+                    Icon(
+                      AppIcons.cloudDoneOutline,
+                      size: 48,
+                      color: AppColors.textMuted,
+                    ),
                     SizedBox(height: 12),
                     Text(
                       'No backup records found yet',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
                     SizedBox(height: 4),
                     Text(
                       'Newly published tests and solution PDFs will appear here automatically.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                      style: AppTextStyles.caption,
                     ),
                   ],
                 ),
@@ -179,20 +196,26 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                   side: const BorderSide(color: AppColors.border),
                 ),
                 child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   leading: CircleAvatar(
-                    backgroundColor: statusColor.withOpacity(0.12),
+                    backgroundColor: statusColor.withValues(alpha: 0.12),
                     child: Icon(
                       b.isCompleted
-                          ? Icons.check_circle_rounded
-                          : (b.isFailed ? Icons.error_rounded : Icons.pending_rounded),
+                          ? AppIcons.checkCircle
+                          : (b.isFailed ? AppIcons.error : AppIcons.pending),
                       color: statusColor,
                       size: 20,
                     ),
                   ),
                   title: Text(
                     b.filename,
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -204,7 +227,10 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                   ),
                   trailing: b.isFailed || b.needsConfig
                       ? IconButton(
-                          icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
+                          icon: const Icon(
+                            AppIcons.refresh,
+                            color: AppColors.primary,
+                          ),
                           tooltip: 'Retry Backup',
                           onPressed: () => _retryBackup(b),
                         )

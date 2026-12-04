@@ -12,6 +12,7 @@ import 'package:mcq_test_app/features/student/screens/student_dashboard.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   final AppUser user;
@@ -69,10 +70,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           const SnackBar(
             content: Row(
               children: [
-                Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 20),
+                Icon(
+                  AppIcons.checkCircleOutline,
+                  color: Colors.white,
+                  size: 20,
+                ),
                 SizedBox(width: 8),
                 Expanded(
-                  child: Text('Password updated successfully! Welcome to MCQ Pro.'),
+                  child: Text(
+                    'Password updated successfully! Welcome to MCQ Pro.',
+                  ),
                 ),
               ],
             ),
@@ -114,7 +121,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+                const Icon(
+                  AppIcons.errorOutline,
+                  color: Colors.white,
+                  size: 20,
+                ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(msg)),
               ],
@@ -140,7 +151,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   }
 
   Widget _buildUserIdentityCard() {
-    final displayId = widget.user.email.isNotEmpty ? widget.user.email : widget.user.id;
+    final displayId = widget.user.email.isNotEmpty
+        ? widget.user.email
+        : widget.user.id;
     final userName = widget.user.name?.trim();
     final role = widget.user.role.toUpperCase();
 
@@ -149,13 +162,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     if (widget.user.rollNo != null && widget.user.rollNo!.trim().isNotEmpty) {
       details.add('Roll No: ${widget.user.rollNo}');
     }
-    if (widget.user.studentClass != null && widget.user.studentClass!.trim().isNotEmpty) {
-      final div = widget.user.division != null && widget.user.division!.trim().isNotEmpty
+    if (widget.user.studentClass != null &&
+        widget.user.studentClass!.trim().isNotEmpty) {
+      final div =
+          widget.user.division != null &&
+              widget.user.division!.trim().isNotEmpty
           ? ' (${widget.user.division})'
           : '';
       details.add('Class ${widget.user.studentClass}$div');
     }
-    if (widget.user.institution != null && widget.user.institution!.trim().isNotEmpty) {
+    if (widget.user.institution != null &&
+        widget.user.institution!.trim().isNotEmpty) {
       details.add(widget.user.institution!);
     }
 
@@ -166,12 +183,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: AppColors.primary.withOpacity(0.20),
+          color: AppColors.primary.withValues(alpha: 0.20),
           width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.08),
+            color: AppColors.primary.withValues(alpha: 0.08),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -194,17 +211,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: AppColors.primary.withOpacity(0.28),
+                  color: AppColors.primary.withValues(alpha: 0.28),
                   blurRadius: 8,
                   offset: const Offset(0, 3),
                 ),
               ],
             ),
-            child: const Icon(
-              Icons.badge_rounded,
-              color: Colors.white,
-              size: 24,
-            ),
+            child: const Icon(AppIcons.badge, color: Colors.white, size: 24),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -223,16 +236,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.7,
-                        color: AppColors.primary.withOpacity(0.9),
+                        color: AppColors.primary.withValues(alpha: 0.9),
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 1.5,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
                         borderRadius: BorderRadius.circular(5),
                         border: Border.all(
-                          color: AppColors.primary.withOpacity(0.25),
+                          color: AppColors.primary.withValues(alpha: 0.25),
                           width: 0.8,
                         ),
                       ),
@@ -277,7 +293,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary.withOpacity(0.85),
+                      color: AppColors.textSecondary.withValues(alpha: 0.85),
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -286,7 +302,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.textSecondary),
+            icon: const Icon(
+              AppIcons.copy,
+              size: 18,
+              color: AppColors.textSecondary,
+            ),
             tooltip: 'Copy ID',
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -297,7 +317,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                 SnackBar(
                   content: Row(
                     children: [
-                      const Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 18),
+                      const Icon(
+                        AppIcons.checkCircleOutline,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(child: Text('Copied "$displayId" to clipboard')),
                     ],
@@ -321,7 +345,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           child: AnimatedPage(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 32,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -331,25 +358,31 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
                         shape: BoxShape.circle,
-                        border: Border.all(color: AppColors.primary.withOpacity(0.3), width: 2),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.3),
+                          width: 2,
+                        ),
                       ),
-                      child: const Icon(Icons.lock_reset_rounded, size: 38, color: AppColors.primary),
+                      child: const Icon(
+                        AppIcons.lockReset,
+                        size: 38,
+                        color: AppColors.primary,
+                      ),
                     ),
                     const SizedBox(height: 22),
                     Text(
                       'Set New Password',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'You are signing in with a temporary password.\nPlease choose a new secure password to continue.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
-                            height: 1.4,
-                          ),
+                        color: AppColors.textSecondary,
+                        height: 1.4,
+                      ),
                     ),
                     const SizedBox(height: 20),
                     _buildUserIdentityCard(),
@@ -365,13 +398,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                             decoration: InputDecoration(
                               labelText: 'New Password',
                               hintText: 'Enter new password',
-                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              prefixIcon: const Icon(AppIcons.lockOutline),
                               suffixIcon: IconButton(
                                 icon: Icon(
-                                  _obscureNew ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                  _obscureNew
+                                      ? AppIcons.visibilityOff
+                                      : AppIcons.visibility,
                                   size: 20,
                                 ),
-                                onPressed: () => setState(() => _obscureNew = !_obscureNew),
+                                onPressed: () =>
+                                    setState(() => _obscureNew = !_obscureNew),
                               ),
                             ),
                           ),
@@ -384,13 +420,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                             decoration: InputDecoration(
                               labelText: 'Confirm Password',
                               hintText: 'Re-enter new password',
-                              prefixIcon: const Icon(Icons.lock_clock_outlined),
+                              prefixIcon: const Icon(AppIcons.lockClock),
                               suffixIcon: IconButton(
                                 icon: Icon(
-                                  _obscureConfirm ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                  _obscureConfirm
+                                      ? AppIcons.visibilityOff
+                                      : AppIcons.visibility,
                                   size: 20,
                                 ),
-                                onPressed: () => setState(() => _obscureConfirm = !_obscureConfirm),
+                                onPressed: () => setState(
+                                  () => _obscureConfirm = !_obscureConfirm,
+                                ),
                               ),
                             ),
                           ),
@@ -401,8 +441,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                             child: ElevatedButton(
                               onPressed: _isLoading ? null : _savePassword,
                               child: _isLoading
-                                  ? const SpinKitThreeBounce(color: Colors.white, size: 20)
-                                  : const Text('Save & Continue', style: TextStyle(fontWeight: FontWeight.bold)),
+                                  ? const SpinKitThreeBounce(
+                                      color: Colors.white,
+                                      size: 20,
+                                    )
+                                  : const Text(
+                                      'Save & Continue',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                             ),
                           ),
                         ],
@@ -411,10 +459,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                     const SizedBox(height: 20),
                     TextButton.icon(
                       onPressed: _isLoading ? null : _logout,
-                      icon: const Icon(Icons.logout_rounded, size: 18, color: AppColors.textSecondary),
+                      icon: const Icon(
+                        AppIcons.logout,
+                        size: 18,
+                        color: AppColors.textSecondary,
+                      ),
                       label: const Text(
                         'Cancel & Sign Out',
-                        style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],

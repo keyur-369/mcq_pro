@@ -14,7 +14,7 @@ void main() async {
   if (kIsWeb) {
     GoogleFonts.config.allowRuntimeFetching = false;
   }
-  
+
   // Supabase initialization (will fail with placeholders, but structure is ready)
   try {
     await SupabaseService.initialize();
@@ -22,11 +22,7 @@ void main() async {
     debugPrint('Supabase init failed: $e');
   }
 
-  runApp(
-    const ProviderScope(
-      child: MyApp(),
-    ),
-  );
+  runApp(const ProviderScope(child: MyApp()));
 }
 
 class MyApp extends StatelessWidget {

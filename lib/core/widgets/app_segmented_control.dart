@@ -28,11 +28,14 @@ class AppSegmentedControl extends StatelessWidget {
       child: Stack(
         children: [
           AnimatedAlign(
-            alignment: isLeftSelected ? Alignment.centerLeft : Alignment.centerRight,
+            alignment: isLeftSelected
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
             duration: const Duration(milliseconds: 250),
             curve: Curves.easeInOutCubic,
             child: Container(
-              width: (MediaQuery.of(context).size.width - 96) / 2, // Approximate
+              width:
+                  (MediaQuery.of(context).size.width - 96) / 2, // Approximate
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
                   colors: AppColors.primaryGradient,
@@ -40,7 +43,7 @@ class AppSegmentedControl extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withOpacity(0.3),
+                    color: AppColors.primary.withValues(alpha: 0.3),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),

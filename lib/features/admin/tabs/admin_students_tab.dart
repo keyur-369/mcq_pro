@@ -6,6 +6,8 @@ import 'package:mcq_test_app/features/admin/screens/admin_edit_student_screen.da
 import 'package:mcq_test_app/features/admin/screens/admin_student_details_screen.dart';
 import 'package:mcq_test_app/features/admin/widgets/student_card.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminStudentsTab extends StatefulWidget {
   final List<AppUser> students;
@@ -72,8 +74,8 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
 
   int get _activeFilterCount =>
       (_filterStatus != 'all' ? 1 : 0) +
-          (_filterClass != 'all' ? 1 : 0) +
-          (_filterMedium != 'all' ? 1 : 0);
+      (_filterClass != 'all' ? 1 : 0) +
+      (_filterMedium != 'all' ? 1 : 0);
 
   void _clearAllFilters() {
     _searchController.clear();
@@ -169,7 +171,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           children: [
             const Text(
               'Enter a temporary password. The student will be prompted to set a new password upon login:',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: AppTextStyles.supporting,
             ),
             const SizedBox(height: 14),
             Row(
@@ -180,16 +182,18 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                     decoration: const InputDecoration(
                       labelText: 'Temporary Password',
                       border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.lock_outline_rounded),
+                      prefixIcon: Icon(AppIcons.lockOutline),
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 IconButton(
-                  icon: const Icon(Icons.copy_rounded, color: AppColors.primary),
+                  icon: const Icon(AppIcons.copy, color: AppColors.primary),
                   tooltip: 'Copy',
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: passController.text.trim()));
+                    Clipboard.setData(
+                      ClipboardData(text: passController.text.trim()),
+                    );
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Password copied to clipboard'),
@@ -223,13 +227,18 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                   mustChangePassword: true,
                 );
                 Clipboard.setData(
-                  ClipboardData(text: 'Email: ${student.email}\nTemporary Password: $newPass'),
+                  ClipboardData(
+                    text:
+                        'Email: ${student.email}\nTemporary Password: $newPass',
+                  ),
                 );
 
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('✅ Password reset! Copied ${student.email} credentials to clipboard.'),
+                      content: Text(
+                        '✅ Password reset! Copied ${student.email} credentials to clipboard.',
+                      ),
                       backgroundColor: AppColors.success,
                       duration: const Duration(seconds: 4),
                     ),
@@ -323,7 +332,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 child: _StatTile(
                   label: 'Total',
                   value: '$total',
-                  icon: Icons.groups_rounded,
+                  icon: AppIcons.groups,
                   color: AppColors.primary,
                 ),
               ),
@@ -332,7 +341,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 child: _StatTile(
                   label: 'Active',
                   value: '$active',
-                  icon: Icons.check_circle_rounded,
+                  icon: AppIcons.checkCircle,
                   color: AppColors.success,
                 ),
               ),
@@ -341,7 +350,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 child: _StatTile(
                   label: 'Disabled',
                   value: '$disabled',
-                  icon: Icons.block_rounded,
+                  icon: AppIcons.block,
                   color: AppColors.error,
                 ),
               ),
@@ -360,15 +369,15 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 fontSize: 13.5,
                 color: AppColors.textMuted,
               ),
-              prefixIcon: const Icon(Icons.search_rounded, size: 22),
+              prefixIcon: const Icon(AppIcons.search, size: 22),
               suffixIcon: hasQuery
                   ? IconButton(
-                icon: const Icon(Icons.close_rounded, size: 18),
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() {});
-                },
-              )
+                      icon: const Icon(AppIcons.close, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() {});
+                      },
+                    )
                   : null,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
               filled: true,
@@ -401,11 +410,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                     isFiltering
                         ? '${filtered.length} of $total students'
                         : 'All students ($total)',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                      color: AppColors.textPrimary,
-                    ),
+                    style: AppTextStyles.itemTitle,
                   ),
                   const Spacer(),
                   InkWell(
@@ -414,7 +419,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                     child: const Padding(
                       padding: EdgeInsets.all(6),
                       child: Icon(
-                        Icons.refresh_rounded,
+                        AppIcons.refresh,
                         size: 20,
                         color: AppColors.primary,
                       ),
@@ -428,15 +433,24 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withOpacity(0.12),
+                  color: AppColors.warning.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.warning.withOpacity(0.4)),
+                  border: Border.all(
+                    color: AppColors.warning.withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 22),
+                    const Icon(
+                      AppIcons.warning,
+                      color: AppColors.warning,
+                      size: 22,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -454,7 +468,9 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                             'Multiple students share the same roll number. Tap to renumber sequentially (1, 2, 3...).',
                             style: TextStyle(
                               fontSize: 11.5,
-                              color: AppColors.textSecondary.withOpacity(0.9),
+                              color: AppColors.textSecondary.withValues(
+                                alpha: 0.9,
+                              ),
                             ),
                           ),
                         ],
@@ -462,21 +478,37 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                     ),
                     const SizedBox(width: 8),
                     ElevatedButton(
-                      onPressed: _isFixingRolls ? null : _handleFixDuplicateRolls,
+                      onPressed: _isFixingRolls
+                          ? null
+                          : _handleFixDuplicateRolls,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.warning,
                         foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         elevation: 0,
                       ),
                       child: _isFixingRolls
                           ? const SizedBox(
                               width: 14,
                               height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
                             )
-                          : const Text('Fix Rolls', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                          : const Text(
+                              'Fix Rolls',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -486,14 +518,14 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           // ── List / empty states ──
           if (widget.students.isEmpty)
             _buildEmptyState(
-              icon: Icons.person_add_alt_1_rounded,
+              icon: AppIcons.personAddAlt,
               title: 'No students yet',
               message:
-              'Students who register on the Student Registration screen will show up here automatically.',
+                  'Students who register on the Student Registration screen will show up here automatically.',
             )
           else if (filtered.isEmpty)
             _buildEmptyState(
-              icon: Icons.search_off_rounded,
+              icon: AppIcons.searchOff,
               title: 'No matching students',
               message: 'Try a different search or clear the filters.',
               actionLabel: 'Clear filters',
@@ -501,7 +533,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
             )
           else
             ...filtered.map(
-                  (student) => Padding(
+              (student) => Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: StudentCard(
                   student: student,
@@ -630,7 +662,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.02),
+              color: Colors.black.withValues(alpha: 0.02),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -640,7 +672,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.tune_rounded,
+              AppIcons.tune,
               size: 15,
               color: isActive ? Colors.white : AppColors.textPrimary,
             ),
@@ -712,18 +744,24 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
               children: [
                 Icon(
                   isItemSelected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
+                      ? AppIcons.checkCircle
+                      : AppIcons.radioUnchecked,
                   size: 16,
-                  color: isItemSelected ? AppColors.primary : AppColors.textMuted,
+                  color: isItemSelected
+                      ? AppColors.primary
+                      : AppColors.textMuted,
                 ),
                 const SizedBox(width: 8),
                 Text(
                   item.label,
                   style: TextStyle(
                     fontSize: 13,
-                    fontWeight: isItemSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isItemSelected ? AppColors.primary : AppColors.textPrimary,
+                    fontWeight: isItemSelected
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: isItemSelected
+                        ? AppColors.primary
+                        : AppColors.textPrimary,
                   ),
                 ),
               ],
@@ -737,11 +775,13 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
             color: isActive ? AppColors.primarySoft : AppColors.surface,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: isActive ? AppColors.primary.withOpacity(0.4) : AppColors.border,
+              color: isActive
+                  ? AppColors.primary.withValues(alpha: 0.4)
+                  : AppColors.border,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 4,
                 offset: const Offset(0, 2),
               ),
@@ -760,7 +800,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
               ),
               const SizedBox(width: 3),
               Icon(
-                Icons.keyboard_arrow_down_rounded,
+                AppIcons.arrowDropDown,
                 size: 16,
                 color: isActive ? AppColors.primary : AppColors.textSecondary,
               ),
@@ -785,7 +825,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
         child: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.close_rounded, size: 14, color: AppColors.textSecondary),
+            Icon(AppIcons.close, size: 14, color: AppColors.textSecondary),
             SizedBox(width: 4),
             Text(
               'Reset',
@@ -875,14 +915,22 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                         setState(() => _filterStatus = 'all');
                         setSheetState(() {});
                       }),
-                      _sheetChip('Active ($active)', _filterStatus == 'active', () {
-                        setState(() => _filterStatus = 'active');
-                        setSheetState(() {});
-                      }),
-                      _sheetChip('Disabled ($disabled)', _filterStatus == 'disabled', () {
-                        setState(() => _filterStatus = 'disabled');
-                        setSheetState(() {});
-                      }),
+                      _sheetChip(
+                        'Active ($active)',
+                        _filterStatus == 'active',
+                        () {
+                          setState(() => _filterStatus = 'active');
+                          setSheetState(() {});
+                        },
+                      ),
+                      _sheetChip(
+                        'Disabled ($disabled)',
+                        _filterStatus == 'disabled',
+                        () {
+                          setState(() => _filterStatus = 'disabled');
+                          setSheetState(() {});
+                        },
+                      ),
                     ],
                   ),
                   const SizedBox(height: 14),
@@ -1015,14 +1063,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
             child: Icon(icon, size: 36, color: AppColors.primary),
           ),
           const SizedBox(height: 16),
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
-          ),
+          Text(title, style: AppTextStyles.sectionTitle),
           const SizedBox(height: 6),
           Text(
             message,
@@ -1072,11 +1113,11 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: AppColors.error.withOpacity(0.1),
+                    color: AppColors.error.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.cloud_off_rounded,
+                    AppIcons.cloudOff,
                     size: 36,
                     color: AppColors.error,
                   ),
@@ -1094,10 +1135,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 Text(
                   widget.errorMessage!,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppTextStyles.supportingMid,
                 ),
                 const SizedBox(height: 20),
                 SizedBox(
@@ -1113,7 +1151,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                       ),
                     ),
                     onPressed: widget.onRefresh,
-                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    icon: const Icon(AppIcons.refresh, size: 18),
                     label: const Text('Try again'),
                   ),
                 ),
@@ -1176,13 +1214,7 @@ class _DetailTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  detail.label,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
+                Text(detail.label, style: AppTextStyles.captionTight),
                 const SizedBox(height: 1),
                 Text(
                   detail.value,
@@ -1221,9 +1253,9 @@ class _StatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
+        color: color.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.18)),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

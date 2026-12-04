@@ -5,6 +5,8 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_create_teacher_screen.dart';
 import 'package:mcq_test_app/features/admin/widgets/teacher_card.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminTeachersTab extends StatefulWidget {
   final List<AppUser> teachers;
@@ -66,7 +68,7 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
           children: [
             const Text(
               'Enter a temporary password. The teacher will be prompted to change it upon next login:',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: AppTextStyles.supporting,
             ),
             const SizedBox(height: 14),
             Row(
@@ -77,16 +79,18 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                     decoration: const InputDecoration(
                       labelText: 'Temporary Password',
                       border: OutlineInputBorder(),
-                      prefixIcon: Icon(Icons.lock_outline_rounded),
+                      prefixIcon: Icon(AppIcons.lockOutline),
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 IconButton(
-                  icon: const Icon(Icons.copy_rounded, color: AppColors.primary),
+                  icon: const Icon(AppIcons.copy, color: AppColors.primary),
                   tooltip: 'Copy',
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: passController.text.trim()));
+                    Clipboard.setData(
+                      ClipboardData(text: passController.text.trim()),
+                    );
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Password copied to clipboard'),
@@ -114,12 +118,19 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
               final newPass = passController.text.trim();
               try {
                 await _supabase.resetTeacherPassword(teacher.id, newPass);
-                Clipboard.setData(ClipboardData(text: 'Email: ${teacher.email}\nTemporary Password: $newPass'));
+                Clipboard.setData(
+                  ClipboardData(
+                    text:
+                        'Email: ${teacher.email}\nTemporary Password: $newPass',
+                  ),
+                );
 
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('✅ Password reset! Copied ${teacher.email} credentials to clipboard.'),
+                      content: Text(
+                        '✅ Password reset! Copied ${teacher.email} credentials to clipboard.',
+                      ),
                       backgroundColor: AppColors.success,
                       duration: const Duration(seconds: 4),
                     ),
@@ -175,9 +186,7 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
 
     // 1. Loading State
     if (widget.isLoading && widget.teachers.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(),
-      );
+      return const Center(child: CircularProgressIndicator());
     }
 
     // 2. Error State
@@ -192,18 +201,14 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(
-                    Icons.error_outline_rounded,
+                    AppIcons.errorOutline,
                     size: 56,
                     color: AppColors.error,
                   ),
                   const SizedBox(height: 16),
                   const Text(
                     'Failed to load teachers',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
+                    style: AppTextStyles.screenTitle,
                   ),
                   const SizedBox(height: 8),
                   Padding(
@@ -211,10 +216,7 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                     child: Text(
                       widget.errorMessage!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.supporting,
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -224,7 +226,7 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                       foregroundColor: Colors.white,
                     ),
                     onPressed: widget.onRefresh,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(AppIcons.refresh),
                     label: const Text('Retry'),
                   ),
                 ],
@@ -250,12 +252,14 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
             decoration: BoxDecoration(
               color: AppColors.primarySoft,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.2),
+              ),
             ),
             child: Row(
               children: [
                 const Icon(
-                  Icons.verified_user_rounded,
+                  AppIcons.verifiedUser,
                   color: AppColors.primary,
                   size: 20,
                 ),
@@ -273,7 +277,11 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                 IconButton(
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),
-                  icon: const Icon(Icons.refresh_rounded, size: 18, color: AppColors.primary),
+                  icon: const Icon(
+                    AppIcons.refresh,
+                    size: 18,
+                    color: AppColors.primary,
+                  ),
                   tooltip: 'Refresh Teachers',
                   onPressed: widget.onRefresh,
                 ),
@@ -288,11 +296,14 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               hintText: 'Search teacher by name or email...',
-              hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
-              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              hintStyle: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+              ),
+              prefixIcon: const Icon(AppIcons.search, size: 20),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      icon: const Icon(AppIcons.clear, size: 18),
                       onPressed: () {
                         _searchController.clear();
                         setState(() {});
@@ -349,7 +360,7 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(
-                    Icons.people_outline_rounded,
+                    AppIcons.peopleOutline,
                     size: 64,
                     color: AppColors.textMuted,
                   ),
@@ -366,10 +377,7 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                   const Text(
                     'Use the "+ Add Teacher" button below to create and register a new teacher.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.caption,
                   ),
                 ],
               ),
@@ -380,16 +388,23 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
               child: Center(
                 child: Column(
                   children: [
-                    const Icon(Icons.search_off_rounded, size: 48, color: AppColors.textMuted),
+                    const Icon(
+                      AppIcons.searchOff,
+                      size: 48,
+                      color: AppColors.textMuted,
+                    ),
                     const SizedBox(height: 12),
                     const Text(
                       'No matching teachers found',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
                       'Try adjusting your search query or filter chips.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: AppTextStyles.caption,
                     ),
                   ],
                 ),
@@ -403,12 +418,14 @@ class _AdminTeachersTabState extends State<AdminTeachersTab>
                 child: TeacherCard(
                   teacher: teacher,
                   onResetPassword: () => _showResetPasswordDialog(teacher),
-                  onToggleStatus: (newStatus) => _toggleTeacherStatus(teacher, newStatus),
+                  onToggleStatus: (newStatus) =>
+                      _toggleTeacherStatus(teacher, newStatus),
                   onEdit: () async {
                     final updated = await Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => AdminCreateTeacherScreen(teacher: teacher),
+                        builder: (_) =>
+                            AdminCreateTeacherScreen(teacher: teacher),
                       ),
                     );
                     if (updated == true) widget.onRefresh();

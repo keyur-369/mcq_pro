@@ -18,7 +18,9 @@ class ConceptItem {
 
   factory ConceptItem.fromMap(Map<String, dynamic> map) {
     return ConceptItem(
-      id: (map['id'] is num) ? (map['id'] as num).toInt() : int.tryParse(map['id']?.toString() ?? '0') ?? 0,
+      id: (map['id'] is num)
+          ? (map['id'] as num).toInt()
+          : int.tryParse(map['id']?.toString() ?? '0') ?? 0,
       concept: (map['concept'] ?? map['description'] ?? '').toString().trim(),
     );
   }
@@ -37,7 +39,10 @@ class AiGeneratorService {
   /// Determines whether to route calls to OpenAI or Google Gemini.
   /// Keys starting with 'AIza' are strictly Google Gemini keys.
   /// Keys starting with 'sk-' are strictly OpenAI keys.
-  static bool shouldUseOpenAi({required String apiKey, required String modelName}) {
+  static bool shouldUseOpenAi({
+    required String apiKey,
+    required String modelName,
+  }) {
     final cleanKey = apiKey.trim();
     if (cleanKey.startsWith('AIza')) {
       return false; // Strictly Google Gemini
@@ -51,16 +56,19 @@ class AiGeneratorService {
     return modelName.toLowerCase().startsWith('gpt');
   }
 
-  Future<bool> verifyApiKey(String apiKey, {String modelName = 'gemini-2.5-flash'}) async {
+  Future<bool> verifyApiKey(
+    String apiKey, {
+    String modelName = 'gemini-2.5-flash',
+  }) async {
     final cleanKey = apiKey.trim();
     if (cleanKey.isEmpty) return false;
 
     if (shouldUseOpenAi(apiKey: cleanKey, modelName: modelName)) {
       try {
         final url = Uri.parse('https://api.openai.com/v1/models');
-        final res = await http.get(url, headers: {
-          'Authorization': 'Bearer $cleanKey',
-        }).timeout(const Duration(seconds: 10));
+        final res = await http
+            .get(url, headers: {'Authorization': 'Bearer $cleanKey'})
+            .timeout(const Duration(seconds: 10));
         return res.statusCode == 200;
       } catch (_) {
         return false;
@@ -68,12 +76,13 @@ class AiGeneratorService {
     }
 
     try {
-      final geminiModel = modelName.toLowerCase().contains('gemini') ? modelName : 'gemini-2.5-flash';
-      final model = GenerativeModel(
-        model: geminiModel,
-        apiKey: cleanKey,
-      );
-      final response = await model.generateContent([Content.text('Hi')]).timeout(const Duration(seconds: 10));
+      final geminiModel = modelName.toLowerCase().contains('gemini')
+          ? modelName
+          : 'gemini-2.5-flash';
+      final model = GenerativeModel(model: geminiModel, apiKey: cleanKey);
+      final response = await model
+          .generateContent([Content.text('Hi')])
+          .timeout(const Duration(seconds: 10));
       return response.text != null && response.text!.isNotEmpty;
     } catch (e) {
       return false;
@@ -112,16 +121,20 @@ class AiGeneratorService {
       _isQuotaOrRateLimitError(error) ||
       _isTransientError(error);
 
-  List<String> _modelFallbackChain(String preferred) =>
-      <String>[preferred, 'gemini-2.5-flash', 'gemini-2.5-flash-lite']
-          .toSet()
-          .toList();
+  List<String> _modelFallbackChain(String preferred) => <String>[
+    preferred,
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+  ].toSet().toList();
 
   // ── JSON Helpers ───────────────────────────────────────────────────────────
 
   static dynamic decodeJsonObjectOrArray(String raw) {
     var text = raw.trim();
-    text = text.replaceAll(RegExp(r'^```(?:json)?\s*', caseSensitive: false), '');
+    text = text.replaceAll(
+      RegExp(r'^```(?:json)?\s*', caseSensitive: false),
+      '',
+    );
     text = text.replaceAll(RegExp(r'\s*```$'), '').trim();
 
     try {
@@ -152,7 +165,9 @@ class AiGeneratorService {
       }
       return [decoded];
     }
-    throw const FormatException('Expected a JSON array or object with a "questions" key.');
+    throw const FormatException(
+      'Expected a JSON array or object with a "questions" key.',
+    );
   }
 
   // ── Text Helpers & Normalization (Language-Safe) ────────────────────────────
@@ -170,7 +185,9 @@ class AiGeneratorService {
     for (int i = 0; i < batchCount; i++) {
       final start = i * chunkSize;
       if (start >= text.length) break;
-      chunks.add(text.substring(start, (start + chunkSize).clamp(0, text.length)));
+      chunks.add(
+        text.substring(start, (start + chunkSize).clamp(0, text.length)),
+      );
     }
     return chunks;
   }
@@ -187,14 +204,20 @@ class AiGeneratorService {
     s = s.toLowerCase();
     // Strip leading question labels like "1. ", "Q1: ", "પ્રશ્ન 1: "
     s = s.replaceAll(
-      RegExp(r'^(?:q\s*\d+[\.\:\)]|\d+[\.\:\)]|પ્રશ્ન\s*\d+[\.\:\)]|प्रश्न\s*\d+[\.\:\)])\s*', caseSensitive: false),
+      RegExp(
+        r'^(?:q\s*\d+[\.\:\)]|\d+[\.\:\)]|પ્રશ્ન\s*\d+[\.\:\)]|प्रश्न\s*\d+[\.\:\)])\s*',
+        caseSensitive: false,
+      ),
       '',
     );
     // Explicitly remove Gujarati danda (\u0964, \u0965) and abbreviation signs
     s = s.replaceAll(RegExp(r'[\u0964\u0965\u0AF0]'), ' ');
     // Keep letters (Latin, Gujarati U+0A80-U+0AFF, Devanagari U+0900-U+097F), digits, and spaces,
     // removing all punctuation and symbols without stripping non-ASCII characters
-    s = s.replaceAll(RegExp(r'[^\w\s\u0A80-\u0AFF\u0900-\u097F]+', unicode: true), ' ');
+    s = s.replaceAll(
+      RegExp(r'[^\w\s\u0A80-\u0AFF\u0900-\u097F]+', unicode: true),
+      ' ',
+    );
     // Collapse multi-spaces
     return s.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
@@ -237,15 +260,28 @@ class AiGeneratorService {
       options = Map<String, dynamic>.from(item['options']);
     }
     final qText = (item['question'] ?? item['questionText'] ?? '').toString();
-    final optA = (options?['A'] ?? options?['a'] ?? item['a'] ?? item['optionA'] ?? '').toString();
-    final optB = (options?['B'] ?? options?['b'] ?? item['b'] ?? item['optionB'] ?? '').toString();
-    final optC = (options?['C'] ?? options?['c'] ?? item['c'] ?? item['optionC'] ?? '').toString();
-    final optD = (options?['D'] ?? options?['d'] ?? item['d'] ?? item['optionD'] ?? '').toString();
-    var ans = (item['answer'] ?? item['correctAnswer'] ?? 'A').toString().toUpperCase().trim();
+    final optA =
+        (options?['A'] ?? options?['a'] ?? item['a'] ?? item['optionA'] ?? '')
+            .toString();
+    final optB =
+        (options?['B'] ?? options?['b'] ?? item['b'] ?? item['optionB'] ?? '')
+            .toString();
+    final optC =
+        (options?['C'] ?? options?['c'] ?? item['c'] ?? item['optionC'] ?? '')
+            .toString();
+    final optD =
+        (options?['D'] ?? options?['d'] ?? item['d'] ?? item['optionD'] ?? '')
+            .toString();
+    var ans = (item['answer'] ?? item['correctAnswer'] ?? 'A')
+        .toString()
+        .toUpperCase()
+        .trim();
     if (ans.isNotEmpty && (ans.startsWith('(') || ans.endsWith(')'))) {
       ans = ans.replaceAll(RegExp(r'[\(\)]'), '').trim();
     }
-    final correctAnswer = (ans.isNotEmpty && 'ABCD'.contains(ans[0])) ? ans[0] : 'A';
+    final correctAnswer = (ans.isNotEmpty && 'ABCD'.contains(ans[0]))
+        ? ans[0]
+        : 'A';
     final expl = (item['explanation'] ?? '').toString();
 
     return Question(
@@ -290,53 +326,64 @@ class AiGeneratorService {
     dynamic rawJson;
     if (useOpenAi) {
       final url = Uri.parse('https://api.openai.com/v1/chat/completions');
-      final res = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Authorization': 'Bearer $cleanKey',
-        },
-        body: jsonEncode({
-          'model': modelName.startsWith('gpt') ? modelName : 'gpt-4o-mini',
-          'temperature': 0.8,
-          'frequency_penalty': 0.5,
-          'presence_penalty': 0.5,
-          'response_format': {'type': 'json_object'},
-          'messages': [
-            {
-              'role': 'system',
-              'content': 'You are an expert exam setter. Return valid JSON only, no extra text, no markdown.',
+      final res = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Authorization': 'Bearer $cleanKey',
             },
-            {
-              'role': 'user',
-              'content': prompt,
-            },
-          ],
-        }),
-      ).timeout(const Duration(seconds: 45));
+            body: jsonEncode({
+              'model': modelName.startsWith('gpt') ? modelName : 'gpt-4o-mini',
+              'temperature': 0.8,
+              'frequency_penalty': 0.5,
+              'presence_penalty': 0.5,
+              'response_format': {'type': 'json_object'},
+              'messages': [
+                {
+                  'role': 'system',
+                  'content':
+                      'You are an expert exam setter. Return valid JSON only, no extra text, no markdown.',
+                },
+                {'role': 'user', 'content': prompt},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 45));
 
       if (res.statusCode != 200) {
-        throw Exception('Concept outline failed (${res.statusCode}): ${utf8.decode(res.bodyBytes)}');
+        throw Exception(
+          'Concept outline failed (${res.statusCode}): ${utf8.decode(res.bodyBytes)}',
+        );
       }
 
       final decoded = jsonDecode(utf8.decode(res.bodyBytes));
-      if (decoded['usage'] != null && decoded['usage']['total_tokens'] != null) {
-        _estimatedTokensUsed += (decoded['usage']['total_tokens'] as num).toInt();
+      if (decoded['usage'] != null &&
+          decoded['usage']['total_tokens'] != null) {
+        _estimatedTokensUsed += (decoded['usage']['total_tokens'] as num)
+            .toInt();
       }
       final content = decoded['choices']?[0]?['message']?['content'] ?? '{}';
       rawJson = decodeJsonObjectOrArray(content);
     } else {
       // Gemini
-      final geminiModel = modelName.toLowerCase().contains('gemini') ? modelName : 'gemini-2.5-flash';
+      final geminiModel = modelName.toLowerCase().contains('gemini')
+          ? modelName
+          : 'gemini-2.5-flash';
       final model = GenerativeModel(
         model: geminiModel,
         apiKey: cleanKey,
         systemInstruction: Content.system(
           'You are an expert exam setter. Return valid JSON only, no extra text, no markdown.',
         ),
-        generationConfig: GenerationConfig(responseMimeType: 'application/json', temperature: 0.8),
+        generationConfig: GenerationConfig(
+          responseMimeType: 'application/json',
+          temperature: 0.8,
+        ),
       );
-      final response = await model.generateContent([Content.text(prompt)]).timeout(const Duration(seconds: 45));
+      final response = await model
+          .generateContent([Content.text(prompt)])
+          .timeout(const Duration(seconds: 45));
       rawJson = decodeJsonObjectOrArray(response.text ?? '{}');
     }
 
@@ -361,20 +408,24 @@ class AiGeneratorService {
     if (inputs.isEmpty) return [];
     try {
       final url = Uri.parse('https://api.openai.com/v1/embeddings');
-      final res = await http.post(
-        url,
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Authorization': 'Bearer $apiKey',
-        },
-        body: jsonEncode({
-          'model': 'text-embedding-3-small',
-          'input': inputs,
-        }),
-      ).timeout(const Duration(seconds: 30));
+      final res = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Authorization': 'Bearer $apiKey',
+            },
+            body: jsonEncode({
+              'model': 'text-embedding-3-small',
+              'input': inputs,
+            }),
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (res.statusCode != 200) {
-        debugPrint('⚠️ OpenAI Embeddings error (${res.statusCode}): ${res.body}');
+        debugPrint(
+          '⚠️ OpenAI Embeddings error (${res.statusCode}): ${res.body}',
+        );
         return [];
       }
 
@@ -384,7 +435,9 @@ class AiGeneratorService {
 
       final results = <List<double>>[];
       for (final item in data) {
-        final emb = (item['embedding'] as List).map((n) => (n as num).toDouble()).toList();
+        final emb = (item['embedding'] as List)
+            .map((n) => (n as num).toDouble())
+            .toList();
         results.add(emb);
       }
       return results;
@@ -421,10 +474,7 @@ class AiGeneratorService {
                 'content':
                     'You are an expert exam setter and MCQ writer. Return valid JSON only, no extra text, no markdown.',
               },
-              {
-                'role': 'user',
-                'content': prompt,
-              },
+              {'role': 'user', 'content': prompt},
             ],
           }),
         )
@@ -483,16 +533,18 @@ class AiGeneratorService {
         }
         parts.add(TextPart(prompt));
 
-        final response = await model.generateContent([Content.multi(parts)]).timeout(
-          const Duration(seconds: 50),
-        );
+        final response = await model
+            .generateContent([Content.multi(parts)])
+            .timeout(const Duration(seconds: 50));
         final text = response.text;
         if (text == null || text.trim().isEmpty) {
           throw Exception('Empty response from AI model');
         }
 
-        if (response.usageMetadata != null && response.usageMetadata!.totalTokenCount != null) {
-          _estimatedTokensUsed += (response.usageMetadata!.totalTokenCount!).toInt();
+        if (response.usageMetadata != null &&
+            response.usageMetadata!.totalTokenCount != null) {
+          _estimatedTokensUsed += (response.usageMetadata!.totalTokenCount!)
+              .toInt();
         }
 
         return _decodeQuestionsJson(text);
@@ -531,8 +583,12 @@ class AiGeneratorService {
     // LAYER 4: Model Selection
     final isGujarati = medium.trim().toLowerCase() == 'gujarati';
     final activeModel = useOpenAi
-        ? (isGujarati ? 'gpt-4o' : (modelName.startsWith('gpt') ? modelName : 'gpt-4o-mini'))
-        : (modelName.toLowerCase().contains('gemini') ? modelName : 'gemini-2.5-flash');
+        ? (isGujarati
+              ? 'gpt-4o'
+              : (modelName.startsWith('gpt') ? modelName : 'gpt-4o-mini'))
+        : (modelName.toLowerCase().contains('gemini')
+              ? modelName
+              : 'gemini-2.5-flash');
 
     // Difficulty mapping
     final String diffStr;
@@ -540,7 +596,9 @@ class AiGeneratorService {
       diffStr = difficulty.trim();
     } else {
       final lvl = level.toLowerCase();
-      if (lvl.contains('jee') || lvl.contains('hard') || lvl.contains('advance')) {
+      if (lvl.contains('jee') ||
+          lvl.contains('hard') ||
+          lvl.contains('advance')) {
         diffStr = 'Hard';
       } else if (lvl.contains('neet') || lvl.contains('medium')) {
         diffStr = 'Medium';
@@ -568,7 +626,9 @@ class AiGeneratorService {
     // N + 20% spare concepts
     // ──────────────────────────────────────────────────────────────────────────
     final int initialConceptTarget = count + math.max(5, (count * 0.20).ceil());
-    debugPrint('📋 [LAYER 1] Generating $initialConceptTarget distinct concepts in English for topic "$topic"...');
+    debugPrint(
+      '📋 [LAYER 1] Generating $initialConceptTarget distinct concepts in English for topic "$topic"...',
+    );
 
     List<ConceptItem> availableConcepts = [];
     try {
@@ -581,17 +641,25 @@ class AiGeneratorService {
         apiKey: cleanKey,
         modelName: activeModel,
       );
-      debugPrint('✅ [LAYER 1] Received ${availableConcepts.length} distinct concepts.');
+      debugPrint(
+        '✅ [LAYER 1] Received ${availableConcepts.length} distinct concepts.',
+      );
     } catch (e) {
-      debugPrint('⚠️ [LAYER 1] Concept outline call failed: $e. Proceeding with adaptive generation.');
+      debugPrint(
+        '⚠️ [LAYER 1] Concept outline call failed: $e. Proceeding with adaptive generation.',
+      );
     }
 
     // Queue of concepts to consume
     final List<ConceptItem> unusedConcepts = List.from(availableConcepts);
-    int nextConceptId = availableConcepts.isNotEmpty ? availableConcepts.last.id + 1 : 1;
+    int nextConceptId = availableConcepts.isNotEmpty
+        ? availableConcepts.last.id + 1
+        : 1;
     int attempt = 0;
 
-    debugPrint('🚀 [LAYER 2] Beginning batch generation | Target: $count | Language: $medium | Model: $activeModel');
+    debugPrint(
+      '🚀 [LAYER 2] Beginning batch generation | Target: $count | Language: $medium | Model: $activeModel',
+    );
 
     while (acceptedQuestions.length < count && attempt < maxAttempts) {
       attempt++;
@@ -617,7 +685,9 @@ class AiGeneratorService {
 
         // Graceful stop if topic is too narrow
         if (unusedConcepts.isEmpty && acceptedQuestions.isNotEmpty) {
-          debugPrint('⚠️ Topic cannot yield more unique concepts. Stopping gracefully.');
+          debugPrint(
+            '⚠️ Topic cannot yield more unique concepts. Stopping gracefully.',
+          );
           break;
         }
       }
@@ -628,7 +698,12 @@ class AiGeneratorService {
         if (unusedConcepts.isNotEmpty) {
           batchAssignedConcepts.add(unusedConcepts.removeAt(0));
         } else {
-          batchAssignedConcepts.add(ConceptItem(id: nextConceptId++, concept: 'Concept on $topic - aspect $attempt.$i'));
+          batchAssignedConcepts.add(
+            ConceptItem(
+              id: nextConceptId++,
+              concept: 'Concept on $topic - aspect $attempt.$i',
+            ),
+          );
         }
       }
 
@@ -639,10 +714,10 @@ class AiGeneratorService {
       final previousQuestionsStr = acceptedQuestions.isEmpty
           ? '(If the list is empty, ignore this rule.)'
           : acceptedQuestions
-              .asMap()
-              .entries
-              .map((e) => '${e.key + 1}. ${e.value.questionText}')
-              .join('\n');
+                .asMap()
+                .entries
+                .map((e) => '${e.key + 1}. ${e.value.questionText}')
+                .join('\n');
 
       final previousConceptKeysStr = acceptedNormalizedConceptKeys.isEmpty
           ? 'None'
@@ -651,7 +726,8 @@ class AiGeneratorService {
       // ────────────────────────────────────────────────────────────────────────
       // LAYER 2: Question prompt template per batch
       // ────────────────────────────────────────────────────────────────────────
-      final prompt = '''
+      final prompt =
+          '''
 You are an expert exam setter and MCQ writer. Return valid JSON only.
 
 Topic: $topic
@@ -705,7 +781,9 @@ The "questions" array must contain exactly $currentBatchSize items.
           }
         } catch (e) {
           retryCount++;
-          debugPrint('⚠️ Batch attempt $attempt (retry $retryCount/$_maxRetries) failed: $e');
+          debugPrint(
+            '⚠️ Batch attempt $attempt (retry $retryCount/$_maxRetries) failed: $e',
+          );
           if (retryCount > _maxRetries) {
             if (acceptedQuestions.isEmpty) {
               throw 'AI question generation failed after retries: $e';
@@ -731,28 +809,37 @@ The "questions" array must contain exactly $currentBatchSize items.
       final candidateRawItems = <dynamic>[];
 
       for (final item in rawBatchItems) {
-        if (acceptedQuestions.length + candidateQuestions.length >= count) break;
+        if (acceptedQuestions.length + candidateQuestions.length >= count)
+          break;
         final q = _mapToQuestion(item, testId);
         if (q.questionText.trim().isEmpty) continue;
 
         final rawConceptId = item['concept_id'];
-        final conceptId = (rawConceptId is num) ? rawConceptId.toInt() : int.tryParse(rawConceptId?.toString() ?? '0') ?? 0;
+        final conceptId = (rawConceptId is num)
+            ? rawConceptId.toInt()
+            : int.tryParse(rawConceptId?.toString() ?? '0') ?? 0;
         final rawConceptKey = (item['concept_key'] ?? '').toString().trim();
         final normConceptKey = normalizeText(rawConceptKey);
         final normQText = normalizeText(q.questionText);
 
         // Check 3(a): Exact match
-        if (normQText.isEmpty || acceptedNormalizedQuestions.contains(normQText)) {
+        if (normQText.isEmpty ||
+            acceptedNormalizedQuestions.contains(normQText)) {
           dupExactCount++;
-          debugPrint('🧹 [LAYER 3a - Exact Match Discarded] "${q.questionText}"');
+          debugPrint(
+            '🧹 [LAYER 3a - Exact Match Discarded] "${q.questionText}"',
+          );
           continue;
         }
 
         // Check 3(b): Same concept_id or concept_key
         if ((conceptId > 0 && usedConceptIds.contains(conceptId)) ||
-            (normConceptKey.isNotEmpty && acceptedNormalizedConceptKeys.contains(normConceptKey))) {
+            (normConceptKey.isNotEmpty &&
+                acceptedNormalizedConceptKeys.contains(normConceptKey))) {
           dupConceptCount++;
-          debugPrint('🧹 [LAYER 3b - Duplicate Concept Discarded] Key: "$rawConceptKey"');
+          debugPrint(
+            '🧹 [LAYER 3b - Duplicate Concept Discarded] Key: "$rawConceptKey"',
+          );
           continue;
         }
 
@@ -766,7 +853,9 @@ The "questions" array must contain exactly $currentBatchSize items.
         }
         if (jaccardDup) {
           dupJaccardCount++;
-          debugPrint('🧹 [LAYER 3d - Jaccard Overlap Discarded] "${q.questionText}"');
+          debugPrint(
+            '🧹 [LAYER 3d - Jaccard Overlap Discarded] "${q.questionText}"',
+          );
           continue;
         }
 
@@ -779,13 +868,17 @@ The "questions" array must contain exactly $currentBatchSize items.
         // Input for embedding: "question + correct answer text"
         final correctAnsText = q.correctAnswer == 'A'
             ? q.optionA
-            : (q.correctAnswer == 'B' ? q.optionB : (q.correctAnswer == 'C' ? q.optionC : q.optionD));
+            : (q.correctAnswer == 'B'
+                  ? q.optionB
+                  : (q.correctAnswer == 'C' ? q.optionC : q.optionD));
         candidateEmbedTexts.add('${q.questionText} $correctAnsText');
       }
 
       // Step B: LAYER 3(c) Semantic Similarity via text-embedding-3-small
       List<List<double>> newEmbeddings = [];
-      if (useOpenAi && candidateEmbedTexts.isNotEmpty && acceptedEmbeddings.isNotEmpty) {
+      if (useOpenAi &&
+          candidateEmbedTexts.isNotEmpty &&
+          acceptedEmbeddings.isNotEmpty) {
         totalApiCalls++;
         newEmbeddings = await _getOpenAiEmbeddings(
           inputs: candidateEmbedTexts,
@@ -809,7 +902,9 @@ The "questions" array must contain exactly $currentBatchSize items.
             if (sim >= 0.85) {
               semanticDup = true;
               dupSemanticCount++;
-              debugPrint('🧹 [LAYER 3c - Semantic Duplicate Discarded (Cosine: ${sim.toStringAsFixed(2)})] "${q.questionText}"');
+              debugPrint(
+                '🧹 [LAYER 3c - Semantic Duplicate Discarded (Cosine: ${sim.toStringAsFixed(2)})] "${q.questionText}"',
+              );
               break;
             }
           }
@@ -822,16 +917,19 @@ The "questions" array must contain exactly $currentBatchSize items.
         if (finalQ.imageUrl == null || finalQ.imageUrl!.isEmpty) {
           try {
             final rawItem = candidateRawItems[i];
-            final reactionScheme = rawItem['reaction_scheme']?.toString() ??
+            final reactionScheme =
+                rawItem['reaction_scheme']?.toString() ??
                 rawItem['diagram_scheme']?.toString() ??
                 rawItem['reaction']?.toString();
-            final textToParse = (reactionScheme != null && reactionScheme.trim().isNotEmpty)
+            final textToParse =
+                (reactionScheme != null && reactionScheme.trim().isNotEmpty)
                 ? '$reactionScheme\n${finalQ.questionText}'
                 : finalQ.questionText;
-            final autoDiagram = await ReactionDiagramService.autoGenerateDiagramForQuestion(
-              textToParse,
-              finalQ.explanation,
-            );
+            final autoDiagram =
+                await ReactionDiagramService.autoGenerateDiagramForQuestion(
+                  textToParse,
+                  finalQ.explanation,
+                );
             if (autoDiagram != null) {
               finalQ = finalQ.copyWith(imageUrl: autoDiagram);
             }
@@ -851,22 +949,36 @@ The "questions" array must contain exactly $currentBatchSize items.
     }
 
     // Comprehensive debug log per run
-    debugPrint('═══════════════════════════════════════════════════════════════');
+    debugPrint(
+      '═══════════════════════════════════════════════════════════════',
+    );
     debugPrint('📊 [MCQ Generation Report]');
     debugPrint('   Language: $medium (${isGujarati ? "Gujarati" : "English"})');
     debugPrint('   Model: $activeModel');
-    debugPrint('   Target Requested: $count | Final Accepted: ${acceptedQuestions.length}');
+    debugPrint(
+      '   Target Requested: $count | Final Accepted: ${acceptedQuestions.length}',
+    );
     debugPrint('   Total API Calls: $totalApiCalls (Attempts: $attempt)');
     debugPrint('   Duplicates Removed by Layer:');
     debugPrint('     • Layer 3(a) Exact match: $dupExactCount');
     debugPrint('     • Layer 3(b) Duplicate concept: $dupConceptCount');
-    debugPrint('     • Layer 3(c) Semantic similarity (>0.85): $dupSemanticCount');
-    debugPrint('     • Layer 3(d) Jaccard token overlap (>0.80): $dupJaccardCount');
-    debugPrint('     • Total Discarded: ${dupExactCount + dupConceptCount + dupSemanticCount + dupJaccardCount}');
-    debugPrint('═══════════════════════════════════════════════════════════════');
+    debugPrint(
+      '     • Layer 3(c) Semantic similarity (>0.85): $dupSemanticCount',
+    );
+    debugPrint(
+      '     • Layer 3(d) Jaccard token overlap (>0.80): $dupJaccardCount',
+    );
+    debugPrint(
+      '     • Total Discarded: ${dupExactCount + dupConceptCount + dupSemanticCount + dupJaccardCount}',
+    );
+    debugPrint(
+      '═══════════════════════════════════════════════════════════════',
+    );
 
     if (acceptedQuestions.length < count && acceptedQuestions.isNotEmpty) {
-      debugPrint('ℹ️ Topic yield: generated ${acceptedQuestions.length} unique questions.');
+      debugPrint(
+        'ℹ️ Topic yield: generated ${acceptedQuestions.length} unique questions.',
+      );
     }
 
     return acceptedQuestions;
@@ -901,15 +1013,21 @@ The "questions" array must contain exactly $currentBatchSize items.
 
     final isTextEmpty = extractedText.trim().isEmpty;
     final compactedText = _compactText(extractedText);
-    final textChunks = isTextEmpty ? [''] : _splitTextIntoChunks(compactedText, (count / maxBatchSize).ceil());
+    final textChunks = isTextEmpty
+        ? ['']
+        : _splitTextIntoChunks(compactedText, (count / maxBatchSize).ceil());
     final hintLine = topic.trim().isEmpty ? '' : '\nTopic hint: "$topic"';
 
     final cleanKey = apiKey.trim();
     final useOpenAi = shouldUseOpenAi(apiKey: cleanKey, modelName: modelName);
     final isGujarati = medium.trim().toLowerCase() == 'gujarati';
     final activeModel = useOpenAi
-        ? (isGujarati ? 'gpt-4o' : (modelName.startsWith('gpt') ? modelName : 'gpt-4o-mini'))
-        : (modelName.toLowerCase().contains('gemini') ? modelName : 'gemini-2.5-flash');
+        ? (isGujarati
+              ? 'gpt-4o'
+              : (modelName.startsWith('gpt') ? modelName : 'gpt-4o-mini'))
+        : (modelName.toLowerCase().contains('gemini')
+              ? modelName
+              : 'gemini-2.5-flash');
 
     final acceptedQuestions = <Question>[];
     final seenNormalizedSet = <String>{};
@@ -917,12 +1035,16 @@ The "questions" array must contain exactly $currentBatchSize items.
     int duplicatesRemovedCount = 0;
     int attempt = 0;
 
-    debugPrint('📄 [PDF MCQ Generation Started] Target: $count | Chars: ${compactedText.length} | Model: $activeModel');
+    debugPrint(
+      '📄 [PDF MCQ Generation Started] Target: $count | Chars: ${compactedText.length} | Model: $activeModel',
+    );
 
     while (acceptedQuestions.length < count && attempt < maxAttempts) {
       attempt++;
       final remaining = count - acceptedQuestions.length;
-      final currentBatchSize = remaining > maxBatchSize ? maxBatchSize : remaining;
+      final currentBatchSize = remaining > maxBatchSize
+          ? maxBatchSize
+          : remaining;
       final pdfChunk = textChunks[(attempt - 1) % textChunks.length];
 
       final String previousQuestionsStr;
@@ -936,7 +1058,8 @@ The "questions" array must contain exactly $currentBatchSize items.
             .join('\n');
       }
 
-      final prompt = '''
+      final prompt =
+          '''
 Create a multiple-choice test based strictly on the provided content:
 
 Topic: $topic $hintLine
@@ -991,7 +1114,9 @@ The "questions" array must contain exactly $currentBatchSize items.
           }
         } catch (e) {
           retryCount++;
-          debugPrint('⚠️ PDF batch attempt $attempt (retry $retryCount/$_maxRetries) failed: $e');
+          debugPrint(
+            '⚠️ PDF batch attempt $attempt (retry $retryCount/$_maxRetries) failed: $e',
+          );
           if (retryCount > _maxRetries) {
             if (acceptedQuestions.isEmpty) {
               throw 'AI generation from PDF failed after retries: $e';
@@ -1013,7 +1138,9 @@ The "questions" array must contain exactly $currentBatchSize items.
         final normalized = normalizeText(q.questionText);
         if (normalized.isEmpty || seenNormalizedSet.contains(normalized)) {
           duplicatesRemovedCount++;
-          debugPrint('🧹 [PDF MCQ Duplicate Check] Removed duplicate: "${q.questionText}"');
+          debugPrint(
+            '🧹 [PDF MCQ Duplicate Check] Removed duplicate: "${q.questionText}"',
+          );
           continue;
         }
 
@@ -1032,16 +1159,19 @@ The "questions" array must contain exactly $currentBatchSize items.
         Question finalQ = q;
         if (finalQ.imageUrl == null || finalQ.imageUrl!.isEmpty) {
           try {
-            final reactionScheme = item['reaction_scheme']?.toString() ??
+            final reactionScheme =
+                item['reaction_scheme']?.toString() ??
                 item['diagram_scheme']?.toString() ??
                 item['reaction']?.toString();
-            final textToParse = (reactionScheme != null && reactionScheme.trim().isNotEmpty)
+            final textToParse =
+                (reactionScheme != null && reactionScheme.trim().isNotEmpty)
                 ? '$reactionScheme\n${finalQ.questionText}'
                 : finalQ.questionText;
-            final autoDiagram = await ReactionDiagramService.autoGenerateDiagramForQuestion(
-              textToParse,
-              finalQ.explanation,
-            );
+            final autoDiagram =
+                await ReactionDiagramService.autoGenerateDiagramForQuestion(
+                  textToParse,
+                  finalQ.explanation,
+                );
             if (autoDiagram != null) {
               finalQ = finalQ.copyWith(imageUrl: autoDiagram);
             }

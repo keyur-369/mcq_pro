@@ -34,10 +34,9 @@ class FormulaText extends StatelessWidget {
     for (final match in regex.allMatches(input)) {
       // Plain text before this match
       if (match.start > cursor) {
-        spans.add(TextSpan(
-          text: input.substring(cursor, match.start),
-          style: base,
-        ));
+        spans.add(
+          TextSpan(text: input.substring(cursor, match.start), style: base),
+        );
       }
 
       final token = match.group(0)!;
@@ -48,16 +47,18 @@ class FormulaText extends StatelessWidget {
         inner = inner.substring(1, inner.length - 1);
       }
 
-      spans.add(WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
-        child: Transform.translate(
-          offset: Offset(0, isSup ? -4 : 3),
-          child: Text(
-            inner,
-            style: base.copyWith(fontSize: (base.fontSize ?? 14) * 0.65),
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Transform.translate(
+            offset: Offset(0, isSup ? -4 : 3),
+            child: Text(
+              inner,
+              style: base.copyWith(fontSize: (base.fontSize ?? 14) * 0.65),
+            ),
           ),
         ),
-      ));
+      );
 
       cursor = match.end;
     }

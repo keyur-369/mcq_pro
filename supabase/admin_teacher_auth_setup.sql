@@ -115,6 +115,14 @@ DECLARE
     v_clean_email TEXT := LOWER(TRIM(p_email));
     v_clean_pw TEXT := TRIM(p_password);
 BEGIN
+    -- SECURITY GUARD (added 2026-12-04): this function is SECURITY DEFINER and
+    -- writes directly to auth.users. Without this check, any caller holding the
+    -- public anon key could set the password of any account, including admins.
+    IF NOT public.is_admin() THEN
+        RAISE EXCEPTION 'admin_create_teacher: permission denied - admin role required'
+            USING ERRCODE = '42501';
+    END IF;
+
     -- Encrypt temporary password using bcrypt
     v_encrypted_pw := extensions.crypt(v_clean_pw, extensions.gen_salt('bf', 10));
 
@@ -287,6 +295,14 @@ DECLARE
     v_email TEXT;
     v_clean_pw TEXT := TRIM(p_new_password);
 BEGIN
+    -- SECURITY GUARD (added 2026-12-04): this function is SECURITY DEFINER and
+    -- writes directly to auth.users. Without this check, any caller holding the
+    -- public anon key could set the password of any account, including admins.
+    IF NOT public.is_admin() THEN
+        RAISE EXCEPTION 'admin_reset_teacher_password: permission denied - admin role required'
+            USING ERRCODE = '42501';
+    END IF;
+
     v_encrypted_pw := extensions.crypt(v_clean_pw, extensions.gen_salt('bf', 10));
 
     -- Retrieve teacher email
@@ -367,6 +383,14 @@ DECLARE
     v_clean_email TEXT := LOWER(TRIM(p_email));
     v_clean_pw TEXT := TRIM(p_new_password);
 BEGIN
+    -- SECURITY GUARD (added 2026-12-04): this function is SECURITY DEFINER and
+    -- writes directly to auth.users. Without this check, any caller holding the
+    -- public anon key could set the password of any account, including admins.
+    IF NOT public.is_admin() THEN
+        RAISE EXCEPTION 'admin_set_user_password: permission denied - admin role required'
+            USING ERRCODE = '42501';
+    END IF;
+
     v_encrypted_pw := extensions.crypt(v_clean_pw, extensions.gen_salt('bf', 10));
 
     -- Update auth.users by ID or email and sanitize null tokens
@@ -479,10 +503,25 @@ BEGIN
 END $$;
 
 -- Grant execution permissions
+--
+-- repair_auth_users() stays reachable by anon: SupabaseService.login() calls it
+-- after a failed sign-in, while the caller is still anonymous. It only rewrites
+-- NULL auth token columns to '' and confirms pending emails.
 GRANT EXECUTE ON FUNCTION public.repair_auth_users() TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.admin_create_teacher(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.admin_reset_teacher_password(UUID, TEXT) TO authenticated, anon;
-GRANT EXECUTE ON FUNCTION public.admin_set_user_password(UUID, TEXT, TEXT, BOOLEAN) TO authenticated, anon;
+
+-- The three admin RPCs below write to auth.users.encrypted_password. They are
+-- admin-only (enforced by the is_admin() guard in each body) and must never be
+-- reachable by anon. PostgreSQL grants EXECUTE to PUBLIC by default on CREATE
+-- FUNCTION, so PUBLIC is revoked explicitly -- revoking anon alone is not enough.
+REVOKE ALL ON FUNCTION public.admin_create_teacher(TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_create_teacher(TEXT, TEXT, TEXT, TEXT, TEXT) FROM anon;
+GRANT EXECUTE ON FUNCTION public.admin_create_teacher(TEXT, TEXT, TEXT, TEXT, TEXT) TO authenticated;
+REVOKE ALL ON FUNCTION public.admin_reset_teacher_password(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_reset_teacher_password(UUID, TEXT) FROM anon;
+GRANT EXECUTE ON FUNCTION public.admin_reset_teacher_password(UUID, TEXT) TO authenticated;
+REVOKE ALL ON FUNCTION public.admin_set_user_password(UUID, TEXT, TEXT, BOOLEAN) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.admin_set_user_password(UUID, TEXT, TEXT, BOOLEAN) FROM anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_user_password(UUID, TEXT, TEXT, BOOLEAN) TO authenticated;
 
 -- Output verification status
 SELECT 'MCQ Pro: Auth and Teacher Password Schema successfully repaired and updated!' AS status;

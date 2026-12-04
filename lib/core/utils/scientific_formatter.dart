@@ -74,7 +74,9 @@ class ScientificFormatter {
             .replaceAll('dsp2', 'dsp²')
             .replaceAll('sp3d2', 'sp³d²')
             .replaceAll('sp3d', 'sp³d');
-        if (digit != null && !formatted.contains('²') && !formatted.contains('³')) {
+        if (digit != null &&
+            !formatted.contains('²') &&
+            !formatted.contains('³')) {
           formatted += toSuperscript(digit);
         }
         return formatted;
@@ -117,34 +119,31 @@ class ScientificFormatter {
         r'(?:H|He|Li|Be|B|C|N|O|F|Ne|Na|Mg|Al|Si|P|S|Cl|Ar|K|Ca|Sc|Ti|V|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|As|Se|Br|Kr|Rb|Sr|Y|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Te|I|Xe|Cs|Ba|Pt|Au|Hg|Pb|Bi|U)';
 
     // Pattern A: Element followed by number (e.g., H2, O4, C6, Cl2)
-    final formulaPattern = RegExp(
-      '($chemicalElementRegex|\\))([0-9]+)',
-    );
+    final formulaPattern = RegExp('($chemicalElementRegex|\\))([0-9]+)');
 
     // Apply only to parts of text that resemble chemical formulas
     // Split into words/tokens so we don't mess up standard Gujarati or English words
-    return text.replaceAllMapped(
-      RegExp(r'([A-Za-z0-9_\-\(\)\+/]{2,})'),
-      (tokenMatch) {
-        final token = tokenMatch.group(0)!;
+    return text.replaceAllMapped(RegExp(r'([A-Za-z0-9_\-\(\)\+/]{2,})'), (
+      tokenMatch,
+    ) {
+      final token = tokenMatch.group(0)!;
 
-        // Skip if token looks like standard numbers or dates (e.g. "12th", "2026", "2-", "1-")
-        if (RegExp(r'^\d+(st|nd|rd|th)?$').hasMatch(token) ||
-            RegExp(r'^\d+\-').hasMatch(token) && !token.contains('CH')) {
-          return token;
-        }
-
-        // Check if token contains chemical formula elements
-        if (RegExp(chemicalElementRegex).hasMatch(token)) {
-          return token.replaceAllMapped(formulaPattern, (match) {
-            final elem = match.group(1)!;
-            final count = match.group(2)!;
-            return '$elem${toSubscript(count)}';
-          });
-        }
-
+      // Skip if token looks like standard numbers or dates (e.g. "12th", "2026", "2-", "1-")
+      if (RegExp(r'^\d+(st|nd|rd|th)?$').hasMatch(token) ||
+          RegExp(r'^\d+\-').hasMatch(token) && !token.contains('CH')) {
         return token;
-      },
-    );
+      }
+
+      // Check if token contains chemical formula elements
+      if (RegExp(chemicalElementRegex).hasMatch(token)) {
+        return token.replaceAllMapped(formulaPattern, (match) {
+          final elem = match.group(1)!;
+          final count = match.group(2)!;
+          return '$elem${toSubscript(count)}';
+        });
+      }
+
+      return token;
+    });
   }
 }

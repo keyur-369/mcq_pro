@@ -21,7 +21,9 @@ class ApiKey {
       name: map['name'] ?? '',
       key: map['api_key'] ?? '',
       isActive: map['is_active'] ?? true,
-      createdAt: DateTime.parse(map['created_at'] ?? DateTime.now().toIso8601String()),
+      createdAt: DateTime.parse(
+        map['created_at'] ?? DateTime.now().toIso8601String(),
+      ),
       tokensUsed: map['tokens_used'] ?? 0,
     );
   }

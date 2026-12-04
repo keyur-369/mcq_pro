@@ -20,7 +20,11 @@ class _RenderedBlock {
 
 class PdfExportService {
   static const String _fontFamily = 'NotoSansGujarati';
-  static const List<String> _fontFallback = [_fontFamily, 'Roboto', 'sans-serif'];
+  static const List<String> _fontFallback = [
+    _fontFamily,
+    'Roboto',
+    'sans-serif',
+  ];
   static bool _fontLoaded = false;
 
   /// Ensures Noto Sans Gujarati font is loaded and registered in Flutter's engine.
@@ -49,7 +53,8 @@ class PdfExportService {
         final commaIdx = trimmed.indexOf(',');
         final b64 = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
         bytes = base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
-      } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      } else if (trimmed.startsWith('http://') ||
+          trimmed.startsWith('https://')) {
         final res = await http.get(Uri.parse(trimmed));
         if (res.statusCode == 200) {
           bytes = res.bodyBytes;
@@ -81,7 +86,10 @@ class PdfExportService {
 
     return formatted
         // Remove directional marks, zero-width spaces, BOM, soft hyphens
-        .replaceAll(RegExp(r'[\u200B-\u200F\uFEFF\u00AD\u202A-\u202E\u2060]'), '')
+        .replaceAll(
+          RegExp(r'[\u200B-\u200F\uFEFF\u00AD\u202A-\u202E\u2060]'),
+          '',
+        )
         // Single & double quotes
         .replaceAll(RegExp(r'[\u2018\u2019\u201A\u201B\u02BC\u02B9]'), "'")
         .replaceAll(RegExp(r'[\u201C\u201D\u201E\u201F]'), '"')
@@ -125,7 +133,9 @@ class PdfExportService {
     await _ensureFontLoaded();
 
     final subDate = submissionDate ?? DateTime.now();
-    final percentage = total > 0 ? ((score / total) * 100).toStringAsFixed(1) : '0';
+    final percentage = total > 0
+        ? ((score / total) * 100).toStringAsFixed(1)
+        : '0';
 
     final document = PdfDocument();
     document.pageSettings.margins.all = 36; // 0.5 inch margins
@@ -161,7 +171,10 @@ class PdfExportService {
     );
 
     final headerBitmap = PdfBitmap(headerBlock.pngBytes);
-    page.graphics.drawImage(headerBitmap, Rect.fromLTWH(0, y, clientWidth, headerBlock.height));
+    page.graphics.drawImage(
+      headerBitmap,
+      Rect.fromLTWH(0, y, clientWidth, headerBlock.height),
+    );
     y += headerBlock.height + 10;
 
     // 2. Render Questions
@@ -183,7 +196,10 @@ class PdfExportService {
       }
 
       final cardBitmap = PdfBitmap(cardBlock.pngBytes);
-      page.graphics.drawImage(cardBitmap, Rect.fromLTWH(0, y, clientWidth, cardBlock.height));
+      page.graphics.drawImage(
+        cardBitmap,
+        Rect.fromLTWH(0, y, clientWidth, cardBlock.height),
+      );
       y += cardBlock.height + 6;
     }
 
@@ -215,7 +231,8 @@ class PdfExportService {
       );
 
       final safeRoll = rollNumber.replaceAll(RegExp(r'[^\w\-]'), '_');
-      final filename = 'MCQPro_Solution_${test.testCode ?? "TEST"}_Roll_$safeRoll.pdf';
+      final filename =
+          'MCQPro_Solution_${test.testCode ?? "TEST"}_Roll_$safeRoll.pdf';
 
       final output = await FilePicker.platform.saveFile(
         dialogTitle: 'Save Test Solutions PDF',
@@ -254,9 +271,16 @@ class PdfExportService {
     document.pageSettings.margins.all = 36;
 
     final footer = PdfPageTemplateElement(const Rect.fromLTWH(0, 0, 540, 20));
-    final numFont = PdfStandardFont(PdfFontFamily.helvetica, 9, style: PdfFontStyle.bold);
+    final numFont = PdfStandardFont(
+      PdfFontFamily.helvetica,
+      9,
+      style: PdfFontStyle.bold,
+    );
     final textSecondary = PdfColor(70, 80, 95);
-    final pageNumber = PdfPageNumberField(font: numFont, brush: PdfSolidBrush(textSecondary));
+    final pageNumber = PdfPageNumberField(
+      font: numFont,
+      brush: PdfSolidBrush(textSecondary),
+    );
     final composite = PdfCompositeField(
       font: numFont,
       brush: PdfSolidBrush(textSecondary),
@@ -264,7 +288,9 @@ class PdfExportService {
       fields: [pageNumber],
     );
     composite.bounds = const Rect.fromLTWH(0, 4, 540, 15);
-    composite.stringFormat = PdfStringFormat(alignment: PdfTextAlignment.center);
+    composite.stringFormat = PdfStringFormat(
+      alignment: PdfTextAlignment.center,
+    );
     composite.draw(footer.graphics, const Offset(0, 0));
     document.template.bottom = footer;
 
@@ -281,7 +307,10 @@ class PdfExportService {
     );
 
     final headerBitmap = PdfBitmap(headerBlock.pngBytes);
-    page.graphics.drawImage(headerBitmap, Rect.fromLTWH(0, y, clientWidth, headerBlock.height));
+    page.graphics.drawImage(
+      headerBitmap,
+      Rect.fromLTWH(0, y, clientWidth, headerBlock.height),
+    );
     y += headerBlock.height + 10;
 
     // 2. Render Questions
@@ -299,14 +328,23 @@ class PdfExportService {
       if (y + cardBlock.height > clientHeight - 20) {
         page = document.pages.add();
         y = 10;
-        final topBanner = await _renderRunningExamHeader(test: test, width: clientWidth);
+        final topBanner = await _renderRunningExamHeader(
+          test: test,
+          width: clientWidth,
+        );
         final bannerBitmap = PdfBitmap(topBanner.pngBytes);
-        page.graphics.drawImage(bannerBitmap, Rect.fromLTWH(0, y, clientWidth, topBanner.height));
+        page.graphics.drawImage(
+          bannerBitmap,
+          Rect.fromLTWH(0, y, clientWidth, topBanner.height),
+        );
         y += topBanner.height + 8;
       }
 
       final cardBitmap = PdfBitmap(cardBlock.pngBytes);
-      page.graphics.drawImage(cardBitmap, Rect.fromLTWH(0, y, clientWidth, cardBlock.height));
+      page.graphics.drawImage(
+        cardBitmap,
+        Rect.fromLTWH(0, y, clientWidth, cardBlock.height),
+      );
       y += cardBlock.height + 6;
     }
 
@@ -327,7 +365,8 @@ class PdfExportService {
         includeAnswerKey: includeAnswerKey,
       );
 
-      final filename = 'MCQPro_Test_${test.testCode ?? "TEST"}_Std${test.studentClass}.pdf';
+      final filename =
+          'MCQPro_Test_${test.testCode ?? "TEST"}_Std${test.studentClass}.pdf';
 
       final output = await FilePicker.platform.saveFile(
         dialogTitle: 'Save Test Question Paper PDF',
@@ -418,16 +457,28 @@ class PdfExportService {
     // Metadata Table (2 columns, 5 rows)
     final isPassed = score >= (total * 0.5);
     final metaRows = [
-      ['Student Name: ${_cleanText(studentName)}', 'Roll Number: ${_cleanText(rollNumber)}'],
-      ['Class & Division: Std ${test.studentClass} - ${test.division ?? "All"}', 'Medium: ${_cleanText(test.medium).toUpperCase()}'],
+      [
+        'Student Name: ${_cleanText(studentName)}',
+        'Roll Number: ${_cleanText(rollNumber)}',
+      ],
+      [
+        'Class & Division: Std ${test.studentClass} - ${test.division ?? "All"}',
+        'Medium: ${_cleanText(test.medium).toUpperCase()}',
+      ],
       [
         'Subject: ${_cleanText(test.subject)}',
         (test.title != null && test.title!.trim().isNotEmpty)
             ? 'Test: ${_cleanText(test.title!)}'
-            : 'Test Code: ${test.testCode ?? "N/A"}'
+            : 'Test Code: ${test.testCode ?? "N/A"}',
       ],
-      ['Test Code: ${test.testCode ?? "N/A"}', 'Submission Date: ${DateFormat.yMMMd().add_jm().format(subDate)}'],
-      ['Score Obtained: $score / $total ($percentage%)', 'Performance: ${isPassed ? "PASSED" : "NEEDS PRACTICE"}'],
+      [
+        'Test Code: ${test.testCode ?? "N/A"}',
+        'Submission Date: ${DateFormat.yMMMd().add_jm().format(subDate)}',
+      ],
+      [
+        'Score Obtained: $score / $total ($percentage%)',
+        'Performance: ${isPassed ? "PASSED" : "NEEDS PRACTICE"}',
+      ],
     ];
 
     final colWidth = width / 2;
@@ -472,7 +523,9 @@ class PdfExportService {
                   fontFamilyFallback: _fontFallback,
                   fontSize: 9.0,
                   fontWeight: FontWeight.w700,
-                  color: isPassed ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                  color: isPassed
+                      ? const Color(0xFF059669)
+                      : const Color(0xFFDC2626),
                   height: 1.3,
                 ),
               ),
@@ -515,7 +568,10 @@ class PdfExportService {
     y += secPainter.height + 6;
 
     final picture = recorder.endRecording();
-    final img = await picture.toImage((width * scale).ceil(), (y * scale).ceil());
+    final img = await picture.toImage(
+      (width * scale).ceil(),
+      (y * scale).ceil(),
+    );
     final pngData = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
 
@@ -531,12 +587,16 @@ class PdfExportService {
   }) async {
     final cleanAns = userAns?.trim();
     final cleanCorrect = question.correctAnswer.trim();
-    final isCorrect = cleanAns != null &&
+    final isCorrect =
+        cleanAns != null &&
         cleanAns.isNotEmpty &&
-        (cleanAns.toUpperCase() == cleanCorrect.toUpperCase() || cleanAns == cleanCorrect);
+        (cleanAns.toUpperCase() == cleanCorrect.toUpperCase() ||
+            cleanAns == cleanCorrect);
     final isUnanswered = cleanAns == null || cleanAns.isEmpty;
 
-    final statusText = isCorrect ? '[CORRECT]' : (isUnanswered ? '[UNANSWERED]' : '[INCORRECT]');
+    final statusText = isCorrect
+        ? '[CORRECT]'
+        : (isUnanswered ? '[UNANSWERED]' : '[INCORRECT]');
     final statusColor = isCorrect
         ? const Color(0xFF059669)
         : (isUnanswered ? const Color(0xFFD97706) : const Color(0xFFDC2626));
@@ -594,7 +654,11 @@ class PdfExportService {
 
     questionPainter.paint(canvas, Offset(0, y));
     badgePainter.paint(canvas, Offset(width - badgePainter.width, y));
-    y += (questionPainter.height > badgePainter.height ? questionPainter.height : badgePainter.height) + 6;
+    y +=
+        (questionPainter.height > badgePainter.height
+            ? questionPainter.height
+            : badgePainter.height) +
+        6;
 
     // Optional Diagram / Reaction Mechanism Image
     if (question.imageUrl != null && question.imageUrl!.trim().isNotEmpty) {
@@ -746,7 +810,10 @@ class PdfExportService {
     y += 8;
 
     final picture = recorder.endRecording();
-    final img = await picture.toImage((width * scale).ceil(), (y * scale).ceil());
+    final img = await picture.toImage(
+      (width * scale).ceil(),
+      (y * scale).ceil(),
+    );
     final pngData = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
 
@@ -809,11 +876,16 @@ class PdfExportService {
       textDirection: ui.TextDirection.ltr,
       textAlign: TextAlign.center,
     )..layout(maxWidth: bannerColW);
-    bCenter.paint(canvas, Offset(bannerColW + (bannerColW - bCenter.width) / 2, y));
+    bCenter.paint(
+      canvas,
+      Offset(bannerColW + (bannerColW - bCenter.width) / 2, y),
+    );
 
     final bRight = TextPainter(
       text: TextSpan(
-        text: hasTitle ? testTitleStr : (topicStr.contains('ASSIGN') ? topicStr : 'ASSIGNMENT'),
+        text: hasTitle
+            ? testTitleStr
+            : (topicStr.contains('ASSIGN') ? topicStr : 'ASSIGNMENT'),
         style: const TextStyle(
           fontFamily: _fontFamily,
           fontFamilyFallback: _fontFallback,
@@ -828,7 +900,11 @@ class PdfExportService {
     )..layout(maxWidth: bannerColW);
     bRight.paint(canvas, Offset(width - bRight.width, y));
 
-    final bannerH = [bLeft.height, bCenter.height, bRight.height].reduce((a, b) => a > b ? a : b);
+    final bannerH = [
+      bLeft.height,
+      bCenter.height,
+      bRight.height,
+    ].reduce((a, b) => a > b ? a : b);
     y += bannerH + 5;
     canvas.drawLine(Offset(0, y), Offset(width, y), borderPaint);
     y += 10;
@@ -879,9 +955,15 @@ class PdfExportService {
 
     // Metadata Table (2 columns, 3 rows)
     final metaRows = [
-      ['Class: Standard ${test.studentClass} (${test.division ?? "All"})', 'Medium: ${_cleanText(test.medium).toUpperCase()}'],
+      [
+        'Class: Standard ${test.studentClass} (${test.division ?? "All"})',
+        'Medium: ${_cleanText(test.medium).toUpperCase()}',
+      ],
       ['Total Questions: $questionCount', 'Duration: ${test.duration} Minutes'],
-      ['Test Code: ${test.testCode ?? "N/A"}', 'Date: ${DateFormat("dd MMM yyyy").format(test.createdAt ?? DateTime.now())}'],
+      [
+        'Test Code: ${test.testCode ?? "N/A"}',
+        'Date: ${DateFormat("dd MMM yyyy").format(test.createdAt ?? DateTime.now())}',
+      ],
     ];
 
     final colWidth = width / 2;
@@ -948,7 +1030,10 @@ class PdfExportService {
     y += secPainter.height + 6;
 
     final picture = recorder.endRecording();
-    final img = await picture.toImage((width * scale).ceil(), (y * scale).ceil());
+    final img = await picture.toImage(
+      (width * scale).ceil(),
+      (y * scale).ceil(),
+    );
     final pngData = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
 
@@ -1013,12 +1098,17 @@ class PdfExportService {
       textDirection: ui.TextDirection.ltr,
       textAlign: TextAlign.center,
     )..layout(maxWidth: colWidth);
-    centerPainter.paint(canvas, Offset(colWidth + (colWidth - centerPainter.width) / 2, y));
+    centerPainter.paint(
+      canvas,
+      Offset(colWidth + (colWidth - centerPainter.width) / 2, y),
+    );
 
     // Right: Assignment / Test Title (uses test title if provided, not exposing main topic)
     final rightPainter = TextPainter(
       text: TextSpan(
-        text: hasTitle ? testTitleStr : (topicStr.contains('ASSIGN') ? topicStr : 'ASSIGNMENT'),
+        text: hasTitle
+            ? testTitleStr
+            : (topicStr.contains('ASSIGN') ? topicStr : 'ASSIGNMENT'),
         style: const TextStyle(
           fontFamily: _fontFamily,
           fontFamilyFallback: _fontFallback,
@@ -1033,7 +1123,11 @@ class PdfExportService {
     )..layout(maxWidth: colWidth);
     rightPainter.paint(canvas, Offset(width - rightPainter.width, y));
 
-    final bannerH = [leftPainter.height, centerPainter.height, rightPainter.height].reduce((a, b) => a > b ? a : b);
+    final bannerH = [
+      leftPainter.height,
+      centerPainter.height,
+      rightPainter.height,
+    ].reduce((a, b) => a > b ? a : b);
     y += bannerH + 4;
 
     // Bottom border line
@@ -1041,7 +1135,10 @@ class PdfExportService {
     y += 6;
 
     final picture = recorder.endRecording();
-    final img = await picture.toImage((width * scale).ceil(), (y * scale).ceil());
+    final img = await picture.toImage(
+      (width * scale).ceil(),
+      (y * scale).ceil(),
+    );
     final pngData = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
 
@@ -1071,10 +1168,13 @@ class PdfExportService {
 
     final cleanCorrect = question.correctAnswer.trim();
     final optPainters = options.map((opt) {
-      final isCorrect = (includeAnswerKey || isSolutionReport) &&
+      final isCorrect =
+          (includeAnswerKey || isSolutionReport) &&
           (opt.$1.toUpperCase() == cleanCorrect.toUpperCase() ||
               opt.$2.trim() == cleanCorrect);
-      final isSelectedByUser = isSolutionReport && userAns != null &&
+      final isSelectedByUser =
+          isSolutionReport &&
+          userAns != null &&
           (opt.$1.toUpperCase() == userAns.trim().toUpperCase() ||
               opt.$2.trim() == userAns.trim());
 
@@ -1331,11 +1431,13 @@ class PdfExportService {
     y += 8;
 
     final picture = recorder.endRecording();
-    final img = await picture.toImage((width * scale).ceil(), (y * scale).ceil());
+    final img = await picture.toImage(
+      (width * scale).ceil(),
+      (y * scale).ceil(),
+    );
     final pngData = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
 
     return _RenderedBlock(pngBytes: pngData!.buffer.asUint8List(), height: y);
   }
 }
-

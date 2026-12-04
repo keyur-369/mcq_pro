@@ -12,6 +12,8 @@ import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/study_material.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class TeacherAddEditMaterialScreen extends StatefulWidget {
   final StudyMaterial? material;
@@ -19,10 +21,12 @@ class TeacherAddEditMaterialScreen extends StatefulWidget {
   const TeacherAddEditMaterialScreen({super.key, this.material});
 
   @override
-  State<TeacherAddEditMaterialScreen> createState() => _TeacherAddEditMaterialScreenState();
+  State<TeacherAddEditMaterialScreen> createState() =>
+      _TeacherAddEditMaterialScreenState();
 }
 
-class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScreen> {
+class _TeacherAddEditMaterialScreenState
+    extends State<TeacherAddEditMaterialScreen> {
   final _formKey = GlobalKey<FormState>();
   final _supabase = SupabaseService();
 
@@ -114,7 +118,8 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
           }
         });
 
-        if (_targetSpecificStudents || (_selectedStandard != null && _selectedDivision != null)) {
+        if (_targetSpecificStudents ||
+            (_selectedStandard != null && _selectedDivision != null)) {
           _loadEligibleStudents();
         }
       }
@@ -122,7 +127,10 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       if (mounted) {
         setState(() => _isLoadingAssignments = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load teaching assignments: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Failed to load teaching assignments: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -157,19 +165,27 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
   List<String> get _assignedDivisions {
     if (_selectedSubject == null || _selectedStandard == null) return [];
     return _assignments
-        .where((a) => a.subject == _selectedSubject && a.standard == _selectedStandard)
+        .where(
+          (a) =>
+              a.subject == _selectedSubject && a.standard == _selectedStandard,
+        )
         .map((a) => a.division)
         .toSet()
         .toList();
   }
 
   List<String> get _assignedMediums {
-    if (_selectedSubject == null || _selectedStandard == null || _selectedDivision == null) return [];
+    if (_selectedSubject == null ||
+        _selectedStandard == null ||
+        _selectedDivision == null)
+      return [];
     return _assignments
-        .where((a) =>
-            a.subject == _selectedSubject &&
-            a.standard == _selectedStandard &&
-            a.division == _selectedDivision)
+        .where(
+          (a) =>
+              a.subject == _selectedSubject &&
+              a.standard == _selectedStandard &&
+              a.division == _selectedDivision,
+        )
         .map((a) => a.medium)
         .toSet()
         .toList();
@@ -183,13 +199,15 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
           a.standard == _selectedStandard &&
           a.division == _selectedDivision &&
           a.medium == _selectedMedium,
-      orElse: () => _assignments.isNotEmpty ? _assignments.first : TeacherAssignment(
-        teacherId: '',
-        standard: '',
-        division: '',
-        medium: '',
-        subject: '',
-      ),
+      orElse: () => _assignments.isNotEmpty
+          ? _assignments.first
+          : TeacherAssignment(
+              teacherId: '',
+              standard: '',
+              division: '',
+              medium: '',
+              subject: '',
+            ),
     );
     if (matching.institution.isNotEmpty) {
       _selectedInstitution = matching.institution;
@@ -202,7 +220,10 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
   }
 
   Future<void> _loadEligibleStudents() async {
-    if (_selectedStandard == null || _selectedDivision == null || _selectedMedium == null) return;
+    if (_selectedStandard == null ||
+        _selectedDivision == null ||
+        _selectedMedium == null)
+      return;
 
     setState(() => _isLoadingStudents = true);
     try {
@@ -242,23 +263,27 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               return name.contains(q) || roll.contains(q);
             }).toList();
 
-            final allSelected = filtered.isNotEmpty &&
+            final allSelected =
+                filtered.isNotEmpty &&
                 filtered.every((s) => _selectedStudentIds.contains(s.id));
 
             return AlertDialog(
               title: Row(
                 children: [
-                  const Icon(Icons.people_alt_rounded, color: AppColors.primary),
+                  const Icon(AppIcons.peopleAlt, color: AppColors.primary),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
                       'Select Eligible Students',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   Text(
                     '${_selectedStudentIds.length} chosen',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    style: AppTextStyles.caption,
                   ),
                 ],
               ),
@@ -270,9 +295,14 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                     TextField(
                       decoration: InputDecoration(
                         hintText: 'Search by student name or roll...',
-                        prefixIcon: const Icon(Icons.search, size: 20),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        prefixIcon: const Icon(AppIcons.searchPlain, size: 20),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                       ),
                       onChanged: (val) {
                         setDialogState(() => searchQuery = val.trim());
@@ -284,10 +314,16 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                       children: [
                         TextButton.icon(
                           icon: Icon(
-                            allSelected ? Icons.deselect_rounded : Icons.select_all_rounded,
+                            allSelected
+                                ? AppIcons.deselect
+                                : AppIcons.selectAll,
                             size: 16,
                           ),
-                          label: Text(allSelected ? 'Deselect All' : 'Select All Filtered'),
+                          label: Text(
+                            allSelected
+                                ? 'Deselect All'
+                                : 'Select All Filtered',
+                          ),
                           onPressed: () {
                             setDialogState(() {
                               setState(() {
@@ -306,7 +342,7 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                         ),
                         Text(
                           'Total: ${_eligibleStudents.length}',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          style: AppTextStyles.caption,
                         ),
                       ],
                     ),
@@ -316,17 +352,24 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                           ? const Center(
                               child: Text(
                                 'No enrolled students found matching this section.',
-                                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                                style: AppTextStyles.supporting,
                               ),
                             )
                           : ListView.builder(
                               itemCount: filtered.length,
                               itemBuilder: (c, i) {
                                 final student = filtered[i];
-                                final isChecked = _selectedStudentIds.contains(student.id);
+                                final isChecked = _selectedStudentIds.contains(
+                                  student.id,
+                                );
                                 return CheckboxListTile(
                                   dense: true,
-                                  title: Text(student.name ?? 'Student', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  title: Text(
+                                    student.name ?? 'Student',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                   subtitle: Text(
                                     'Roll: ${student.rollNo ?? "N/A"} • Group: ${student.studentGroup ?? "Both"}',
                                     style: const TextStyle(fontSize: 11),
@@ -338,7 +381,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                                         if (val == true) {
                                           _selectedStudentIds.add(student.id);
                                         } else {
-                                          _selectedStudentIds.remove(student.id);
+                                          _selectedStudentIds.remove(
+                                            student.id,
+                                          );
                                         }
                                       });
                                     });
@@ -382,7 +427,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Could not read the selected file. Please try another file.'),
+              content: Text(
+                'Could not read the selected file. Please try another file.',
+              ),
               backgroundColor: AppColors.error,
             ),
           );
@@ -413,13 +460,18 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       // Auto-fill title if empty
       if (_titleController.text.trim().isEmpty) {
         final dotIdx = file.name.lastIndexOf('.');
-        final baseName = dotIdx > 0 ? file.name.substring(0, dotIdx) : file.name;
+        final baseName = dotIdx > 0
+            ? file.name.substring(0, dotIdx)
+            : file.name;
         _titleController.text = baseName.replaceAll('_', ' ');
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to pick file: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Failed to pick file: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -438,29 +490,42 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     if (rawUrl.isEmpty) return;
 
     var normalized = rawUrl;
-    if (!normalized.startsWith('http://') && !normalized.startsWith('https://')) {
+    if (!normalized.startsWith('http://') &&
+        !normalized.startsWith('https://')) {
       normalized = 'https://$normalized';
     }
 
     final uri = Uri.tryParse(normalized);
     if (uri == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid Drive URL'), backgroundColor: AppColors.error),
+        const SnackBar(
+          content: Text('Invalid Drive URL'),
+          backgroundColor: AppColors.error,
+        ),
       );
       return;
     }
 
     try {
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the file in browser'), backgroundColor: AppColors.error),
+          const SnackBar(
+            content: Text('Could not open the file in browser'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not open file: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Could not open file: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -470,12 +535,17 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     if (!_formKey.currentState!.validate()) return;
 
     final hasNewFile = _selectedFileBytes != null && _selectedFileName != null;
-    final hasExistingFile = _isEditing && _existingDriveUrl != null && _existingDriveUrl!.trim().isNotEmpty;
+    final hasExistingFile =
+        _isEditing &&
+        _existingDriveUrl != null &&
+        _existingDriveUrl!.trim().isNotEmpty;
 
     if (!hasNewFile && !hasExistingFile) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select a file (PDF, DOC, Image, etc.) to upload to Google Drive'),
+          content: Text(
+            'Please select a file (PDF, DOC, Image, etc.) to upload to Google Drive',
+          ),
           backgroundColor: AppColors.error,
         ),
       );
@@ -488,7 +558,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
         _selectedMedium == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select an assigned Subject, Standard, Division, and Medium'),
+          content: Text(
+            'Please select an assigned Subject, Standard, Division, and Medium',
+          ),
           backgroundColor: AppColors.error,
         ),
       );
@@ -498,7 +570,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     if (_targetSpecificStudents && _selectedStudentIds.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('You selected "Specific Students" but haven\'t chosen any students yet.'),
+          content: Text(
+            'You selected "Specific Students" but haven\'t chosen any students yet.',
+          ),
           backgroundColor: AppColors.error,
         ),
       );
@@ -508,7 +582,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     final user = _supabase.currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Authentication error: teacher not logged in')),
+        const SnackBar(
+          content: Text('Authentication error: teacher not logged in'),
+        ),
       );
       return;
     }
@@ -534,16 +610,21 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
         finalDriveUrl = _existingDriveUrl!.trim();
       }
 
-      final teacherName = user.userMetadata?['name'] as String? ??
+      final teacherName =
+          user.userMetadata?['name'] as String? ??
           user.userMetadata?['full_name'] as String? ??
           'Teacher';
 
-      final assignedList = _targetSpecificStudents ? _selectedStudentIds.toList() : null;
+      final assignedList = _targetSpecificStudents
+          ? _selectedStudentIds.toList()
+          : null;
 
       if (_isEditing) {
         final updated = widget.material!.copyWith(
           title: _titleController.text.trim(),
-          description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+          description: _descriptionController.text.trim().isEmpty
+              ? null
+              : _descriptionController.text.trim(),
           url: finalDriveUrl,
           materialType: 'drive',
           subject: _selectedSubject!,
@@ -560,7 +641,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
         final newMaterial = StudyMaterial(
           id: '',
           title: _titleController.text.trim(),
-          description: _descriptionController.text.trim().isEmpty ? null : _descriptionController.text.trim(),
+          description: _descriptionController.text.trim().isEmpty
+              ? null
+              : _descriptionController.text.trim(),
           url: finalDriveUrl,
           materialType: 'drive',
           subject: _selectedSubject!,
@@ -593,7 +676,10 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to upload/save: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Failed to upload/save: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     } finally {
@@ -610,87 +696,111 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_isEditing ? 'Edit Study Material' : 'Upload Study Material'),
+        title: Text(
+          _isEditing ? 'Edit Study Material' : 'Upload Study Material',
+        ),
         actions: [
           if (!_isSaving && !_isLoadingAssignments && _assignments.isNotEmpty)
             TextButton.icon(
               onPressed: _save,
-              icon: const Icon(Icons.check_rounded, color: Colors.white),
-              label: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              icon: const Icon(AppIcons.check, color: Colors.white),
+              label: const Text(
+                'Save',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
         ],
       ),
       body: AppGradientBackground(
         child: AnimatedPage(
           child: _isLoadingAssignments
-              ? const Center(child: SpinKitFadingCircle(color: AppColors.primary, size: 44))
+              ? const Center(
+                  child: SpinKitFadingCircle(
+                    color: AppColors.primary,
+                    size: 44,
+                  ),
+                )
               : _assignments.isEmpty
-                  ? _buildNoAssignmentsView()
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // File Upload to Google Drive Card
-                            _buildFileUploadCard(),
+              ? _buildNoAssignmentsView()
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // File Upload to Google Drive Card
+                        _buildFileUploadCard(),
 
-                            const SizedBox(height: 16),
+                        const SizedBox(height: 16),
 
-                            // Material Details Card
-                            _buildDetailsCard(),
+                        // Material Details Card
+                        _buildDetailsCard(),
 
-                            const SizedBox(height: 16),
+                        const SizedBox(height: 16),
 
-                            // Assigned Teaching Scope Card (Strictly assigned by admin)
-                            _buildAssignedScopeCard(),
+                        // Assigned Teaching Scope Card (Strictly assigned by admin)
+                        _buildAssignedScopeCard(),
 
-                            const SizedBox(height: 16),
+                        const SizedBox(height: 16),
 
-                            // Student Targeting Card (All in section vs Specific students)
-                            _buildStudentTargetCard(),
+                        // Student Targeting Card (All in section vs Specific students)
+                        _buildStudentTargetCard(),
 
-                            const SizedBox(height: 24),
+                        const SizedBox(height: 24),
 
-                            // Save Button
-                            SizedBox(
-                              width: double.infinity,
-                              height: 52,
-                              child: ElevatedButton(
-                                onPressed: _isSaving ? null : _save,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                ),
-                                child: _isSaving
-                                    ? Row(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          const SpinKitThreeBounce(color: Colors.white, size: 18),
-                                          const SizedBox(width: 12),
-                                          Text(
-                                            _isUploadingToDrive
-                                                ? 'Uploading to Google Drive...'
-                                                : 'Saving material...',
-                                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                                          ),
-                                        ],
-                                      )
-                                    : Text(
-                                        _isEditing
-                                            ? 'Update Study Material'
-                                            : 'Upload to Drive & Share',
-                                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                                      ),
+                        // Save Button
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: _isSaving ? null : _save,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
-                            const SizedBox(height: 32),
-                          ],
+                            child: _isSaving
+                                ? Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const SpinKitThreeBounce(
+                                        color: Colors.white,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        _isUploadingToDrive
+                                            ? 'Uploading to Google Drive...'
+                                            : 'Saving material...',
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Text(
+                                    _isEditing
+                                        ? 'Update Study Material'
+                                        : 'Upload to Drive & Share',
+                                    style: const TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 32),
+                      ],
                     ),
+                  ),
+                ),
         ),
       ),
     );
@@ -708,21 +818,29 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withOpacity(0.12),
+                  color: AppColors.warning.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.assignment_late_rounded, size: 48, color: AppColors.warning),
+                child: const Icon(
+                  AppIcons.assignmentLate,
+                  size: 48,
+                  color: AppColors.warning,
+                ),
               ),
               const SizedBox(height: 16),
               const Text(
                 'No Teaching Assignments Found',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                style: AppTextStyles.screenTitle,
               ),
               const SizedBox(height: 8),
               const Text(
                 'You can only upload and share study materials for subjects, standards, and divisions assigned to you by the Admin.\n\nPlease contact the administrator to configure your teaching assignments.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                  height: 1.4,
+                ),
               ),
               const SizedBox(height: 20),
               ElevatedButton(
@@ -737,22 +855,27 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
   }
 
   IconData _fileIconForName(String fileName) {
-    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
-    if (ext == 'pdf') return Icons.picture_as_pdf_rounded;
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : '';
+    if (ext == 'pdf') return AppIcons.pdf;
     if (ext == 'doc' || ext == 'docx' || ext == 'txt' || ext == 'rtf') {
-      return Icons.description_rounded;
+      return AppIcons.description;
     }
-    if (ext == 'ppt' || ext == 'pptx') return Icons.slideshow_rounded;
-    if (ext == 'xls' || ext == 'xlsx' || ext == 'csv') return Icons.table_chart_rounded;
+    if (ext == 'ppt' || ext == 'pptx') return AppIcons.slideshow;
+    if (ext == 'xls' || ext == 'xlsx' || ext == 'csv')
+      return AppIcons.tableChart;
     if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].contains(ext)) {
-      return Icons.image_rounded;
+      return AppIcons.image;
     }
-    if (ext == 'mp4' || ext == 'mov' || ext == 'avi') return Icons.video_file_rounded;
-    return Icons.insert_drive_file_rounded;
+    if (ext == 'mp4' || ext == 'mov' || ext == 'avi') return AppIcons.videoFile;
+    return AppIcons.file;
   }
 
   Color _fileColorForName(String fileName) {
-    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : '';
     if (ext == 'pdf') return Colors.red;
     if (ext == 'doc' || ext == 'docx') return Colors.blue;
     if (ext == 'ppt' || ext == 'pptx') return Colors.deepOrange;
@@ -766,7 +889,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
   Widget _buildFileUploadCard() {
     final hasNewFile = _selectedFileBytes != null && _selectedFileName != null;
     final hasExistingFile =
-        _isEditing && _existingDriveUrl != null && _existingDriveUrl!.trim().isNotEmpty;
+        _isEditing &&
+        _existingDriveUrl != null &&
+        _existingDriveUrl!.trim().isNotEmpty;
 
     return AppCard(
       padding: const EdgeInsets.all(16),
@@ -778,10 +903,13 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.1),
+                  color: AppColors.primary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.cloud_upload_rounded, color: AppColors.primary),
+                child: const Icon(
+                  AppIcons.cloudUpload,
+                  color: AppColors.primary,
+                ),
               ),
               const SizedBox(width: 12),
               const Expanded(
@@ -790,11 +918,14 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                   children: [
                     Text(
                       'Upload Study File',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                     Text(
                       'Upload PDF, DOC, Image, PPT, etc. to Google Drive',
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                      style: AppTextStyles.caption,
                     ),
                   ],
                 ),
@@ -802,18 +933,22 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.blue.withOpacity(0.12),
+                  color: Colors.blue.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: Colors.blue),
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.add_to_drive_rounded, color: Colors.blue, size: 14),
+                    Icon(AppIcons.addToDrive, color: Colors.blue, size: 14),
                     SizedBox(width: 4),
                     Text(
                       'Google Drive',
-                      style: TextStyle(color: Colors.blue, fontSize: 11, fontWeight: FontWeight.bold),
+                      style: TextStyle(
+                        color: Colors.blue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
@@ -825,19 +960,24 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.warning.withOpacity(0.12),
+                color: AppColors.warning.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.warning.withOpacity(0.5)),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.5),
+                ),
               ),
               child: const Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 18),
+                  Icon(AppIcons.warning, color: AppColors.warning, size: 18),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Google Drive Web App URL is not configured yet. Deploy supabase/google_drive_upload_script.gs and paste its URL into GoogleDriveUploadService.scriptWebAppUrl.',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.textPrimary),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                 ],
@@ -849,10 +989,14 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: _fileColorForName(_selectedFileName!).withOpacity(0.06),
+                color: _fileColorForName(
+                  _selectedFileName!,
+                ).withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: _fileColorForName(_selectedFileName!).withOpacity(0.35),
+                  color: _fileColorForName(
+                    _selectedFileName!,
+                  ).withValues(alpha: 0.35),
                 ),
               ),
               child: Row(
@@ -860,7 +1004,9 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: _fileColorForName(_selectedFileName!).withOpacity(0.14),
+                      color: _fileColorForName(
+                        _selectedFileName!,
+                      ).withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
@@ -887,18 +1033,21 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                         const SizedBox(height: 2),
                         Text(
                           '${GoogleDriveUploadService.formatFileSize(_selectedFileSize ?? 0)} • Ready to upload to Drive',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          style: AppTextStyles.caption,
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.swap_horiz_rounded, color: AppColors.primary),
+                    icon: const Icon(
+                      AppIcons.swapHoriz,
+                      color: AppColors.primary,
+                    ),
                     tooltip: 'Change File',
                     onPressed: _isSaving ? null : _pickFile,
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, color: AppColors.error),
+                    icon: const Icon(AppIcons.close, color: AppColors.error),
                     tooltip: 'Remove File',
                     onPressed: _isSaving ? null : _clearSelectedFile,
                   ),
@@ -909,19 +1058,23 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.06),
+                color: Colors.blue.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.blue.withOpacity(0.3)),
+                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withOpacity(0.12),
+                      color: Colors.blue.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(Icons.cloud_done_rounded, color: Colors.blue, size: 24),
+                    child: const Icon(
+                      AppIcons.cloudDone,
+                      color: Colors.blue,
+                      size: 24,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
@@ -930,18 +1083,21 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                       children: [
                         Text(
                           'File uploaded to Google Drive',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
                         ),
                         SizedBox(height: 2),
                         Text(
                           'Keep current file or tap Replace to upload a new one',
-                          style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          style: AppTextStyles.caption,
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.open_in_new_rounded, color: Colors.blue),
+                    icon: const Icon(AppIcons.openInNew, color: Colors.blue),
                     tooltip: 'Open in Google Drive',
                     onPressed: _openExistingDriveFile,
                   ),
@@ -958,12 +1114,15 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               borderRadius: BorderRadius.circular(14),
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 26, horizontal: 16),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 26,
+                  horizontal: 16,
+                ),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.04),
+                  color: AppColors.primary.withValues(alpha: 0.04),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.primary.withOpacity(0.35),
+                    color: AppColors.primary.withValues(alpha: 0.35),
                     width: 1.5,
                   ),
                 ),
@@ -972,11 +1131,11 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.1),
+                        color: AppColors.primary.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        Icons.upload_file_rounded,
+                        AppIcons.uploadFile,
                         color: AppColors.primary,
                         size: 32,
                       ),
@@ -994,7 +1153,7 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                     const Text(
                       'PDF, DOC, DOCX, PPT, XLS, Images (JPG, PNG) • Max 35 MB',
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      style: AppTextStyles.caption,
                     ),
                   ],
                 ),
@@ -1004,7 +1163,7 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
           const SizedBox(height: 8),
           const Text(
             'Tip: Selected files are uploaded directly to Google Drive and shared with your students.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: AppTextStyles.caption,
           ),
         ],
       ),
@@ -1017,18 +1176,24 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Material Information', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const Text(
+            'Material Information',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
           const SizedBox(height: 16),
           TextFormField(
             controller: _titleController,
             decoration: InputDecoration(
               labelText: 'Title *',
               hintText: 'e.g. Chapter 4 Motion in a Plane - PYQ Notes',
-              prefixIcon: const Icon(Icons.title_rounded),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              prefixIcon: const Icon(AppIcons.title),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             validator: (val) {
-              if (val == null || val.trim().isEmpty) return 'Please provide a title';
+              if (val == null || val.trim().isEmpty)
+                return 'Please provide a title';
               return null;
             },
           ),
@@ -1037,9 +1202,12 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
             controller: _descriptionController,
             decoration: InputDecoration(
               labelText: 'Instructions / Description (Optional)',
-              hintText: 'Add instructions, topics covered, homework questions...',
-              prefixIcon: const Icon(Icons.notes_rounded),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              hintText:
+                  'Add instructions, topics covered, homework questions...',
+              prefixIcon: const Icon(AppIcons.notes),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             maxLines: 3,
           ),
@@ -1061,7 +1229,11 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
         children: [
           Row(
             children: [
-              const Icon(Icons.verified_user_rounded, color: AppColors.primary, size: 20),
+              const Icon(
+                AppIcons.verifiedUser,
+                color: AppColors.primary,
+                size: 20,
+              ),
               const SizedBox(width: 8),
               const Expanded(
                 child: Text(
@@ -1071,14 +1243,21 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               ),
               if (_selectedInstitution != null)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.1),
+                    color: AppColors.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     _selectedInstitution!,
-                    style: const TextStyle(color: AppColors.primary, fontSize: 11, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
             ],
@@ -1086,24 +1265,31 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
           const SizedBox(height: 6),
           const Text(
             'Options are restricted strictly to your assigned teaching classes.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: AppTextStyles.caption,
           ),
           const SizedBox(height: 16),
 
           // 1. Assigned Subject Dropdown
           DropdownButtonFormField<String>(
             isExpanded: true,
-            value: _selectedSubject != null && subjects.contains(_selectedSubject) ? _selectedSubject : null,
+            value:
+                _selectedSubject != null && subjects.contains(_selectedSubject)
+                ? _selectedSubject
+                : null,
             decoration: InputDecoration(
               labelText: 'Assigned Subject *',
-              prefixIcon: const Icon(Icons.menu_book_rounded),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              prefixIcon: const Icon(AppIcons.menuBook),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             items: subjects
-                .map((sub) => DropdownMenuItem(
-                      value: sub,
-                      child: Text(sub, overflow: TextOverflow.ellipsis),
-                    ))
+                .map(
+                  (sub) => DropdownMenuItem(
+                    value: sub,
+                    child: Text(sub, overflow: TextOverflow.ellipsis),
+                  ),
+                )
                 .toList(),
             onChanged: (val) {
               if (val != null) {
@@ -1112,21 +1298,28 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                   // reset standard/division/medium if no longer valid
                   final validStds = _assignedStandards;
                   if (!validStds.contains(_selectedStandard)) {
-                    _selectedStandard = validStds.isNotEmpty ? validStds.first : null;
+                    _selectedStandard = validStds.isNotEmpty
+                        ? validStds.first
+                        : null;
                   }
                   final validDivs = _assignedDivisions;
                   if (!validDivs.contains(_selectedDivision)) {
-                    _selectedDivision = validDivs.isNotEmpty ? validDivs.first : null;
+                    _selectedDivision = validDivs.isNotEmpty
+                        ? validDivs.first
+                        : null;
                   }
                   final validMeds = _assignedMediums;
                   if (!validMeds.contains(_selectedMedium)) {
-                    _selectedMedium = validMeds.isNotEmpty ? validMeds.first : null;
+                    _selectedMedium = validMeds.isNotEmpty
+                        ? validMeds.first
+                        : null;
                   }
                   _onSectionChanged();
                 });
               }
             },
-            validator: (v) => v == null ? 'Please choose your assigned subject' : null,
+            validator: (v) =>
+                v == null ? 'Please choose your assigned subject' : null,
           ),
           const SizedBox(height: 14),
 
@@ -1136,17 +1329,31 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               Expanded(
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
-                  value: _selectedStandard != null && standards.contains(_selectedStandard) ? _selectedStandard : null,
+                  value:
+                      _selectedStandard != null &&
+                          standards.contains(_selectedStandard)
+                      ? _selectedStandard
+                      : null,
                   decoration: InputDecoration(
                     labelText: 'Standard *',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   items: standards
-                      .map((s) => DropdownMenuItem(
-                            value: s,
-                            child: Text('Std $s', overflow: TextOverflow.ellipsis),
-                          ))
+                      .map(
+                        (s) => DropdownMenuItem(
+                          value: s,
+                          child: Text(
+                            'Std $s',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -1154,11 +1361,15 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                         _selectedStandard = val;
                         final validDivs = _assignedDivisions;
                         if (!validDivs.contains(_selectedDivision)) {
-                          _selectedDivision = validDivs.isNotEmpty ? validDivs.first : null;
+                          _selectedDivision = validDivs.isNotEmpty
+                              ? validDivs.first
+                              : null;
                         }
                         final validMeds = _assignedMediums;
                         if (!validMeds.contains(_selectedMedium)) {
-                          _selectedMedium = validMeds.isNotEmpty ? validMeds.first : null;
+                          _selectedMedium = validMeds.isNotEmpty
+                              ? validMeds.first
+                              : null;
                         }
                         _onSectionChanged();
                       });
@@ -1171,17 +1382,28 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               Expanded(
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
-                  value: _selectedMedium != null && mediums.contains(_selectedMedium) ? _selectedMedium : null,
+                  value:
+                      _selectedMedium != null &&
+                          mediums.contains(_selectedMedium)
+                      ? _selectedMedium
+                      : null,
                   decoration: InputDecoration(
                     labelText: 'Medium *',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   items: mediums
-                      .map((m) => DropdownMenuItem(
-                            value: m,
-                            child: Text(m, overflow: TextOverflow.ellipsis),
-                          ))
+                      .map(
+                        (m) => DropdownMenuItem(
+                          value: m,
+                          child: Text(m, overflow: TextOverflow.ellipsis),
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -1204,17 +1426,31 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               Expanded(
                 child: DropdownButtonFormField<String>(
                   isExpanded: true,
-                  value: _selectedDivision != null && divisions.contains(_selectedDivision) ? _selectedDivision : null,
+                  value:
+                      _selectedDivision != null &&
+                          divisions.contains(_selectedDivision)
+                      ? _selectedDivision
+                      : null,
                   decoration: InputDecoration(
                     labelText: 'Division *',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   items: divisions
-                      .map((d) => DropdownMenuItem(
-                            value: d,
-                            child: Text('Div $d', overflow: TextOverflow.ellipsis),
-                          ))
+                      .map(
+                        (d) => DropdownMenuItem(
+                          value: d,
+                          child: Text(
+                            'Div $d',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     if (val != null) {
@@ -1234,21 +1470,35 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                   value: _selectedGroup,
                   decoration: InputDecoration(
                     labelText: 'Stream Group *',
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   items: const [
                     DropdownMenuItem(
                       value: 'all',
-                      child: Text('Both (Bio & Math)', overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        'Both (Bio & Math)',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     DropdownMenuItem(
                       value: 'Biology',
-                      child: Text('Biology Group', overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        'Biology Group',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                     DropdownMenuItem(
                       value: 'Math',
-                      child: Text('Math Group', overflow: TextOverflow.ellipsis),
+                      child: Text(
+                        'Math Group',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                   onChanged: (val) {
@@ -1274,11 +1524,14 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Student Assignment Scope', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const Text(
+            'Student Assignment Scope',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          ),
           const SizedBox(height: 6),
           const Text(
             'Choose whether all enrolled students in this section receive this material, or only selected individuals.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            style: AppTextStyles.caption,
           ),
           const SizedBox(height: 14),
           SegmentedButton<bool>(
@@ -1286,12 +1539,12 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
               ButtonSegment(
                 value: false,
                 label: Text('All Section Students'),
-                icon: Icon(Icons.groups_rounded),
+                icon: Icon(AppIcons.groups),
               ),
               ButtonSegment(
                 value: true,
                 label: Text('Selected Students'),
-                icon: Icon(Icons.person_pin_rounded),
+                icon: Icon(AppIcons.personPin),
               ),
             ],
             selected: {_targetSpecificStudents},
@@ -1309,9 +1562,11 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.06),
+                color: AppColors.primary.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.2),
+                ),
               ),
               child: Row(
                 children: [
@@ -1323,27 +1578,39 @@ class _TeacherAddEditMaterialScreenState extends State<TeacherAddEditMaterialScr
                           _selectedStudentIds.isEmpty
                               ? 'No students selected yet'
                               : '${_selectedStudentIds.length} student(s) selected',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _isLoadingStudents
                               ? 'Loading student list...'
                               : 'Total ${_eligibleStudents.length} students enrolled in this section',
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          style: AppTextStyles.caption,
                         ),
                       ],
                     ),
                   ),
                   ElevatedButton.icon(
-                    onPressed: _isLoadingStudents ? null : _showStudentSelectionDialog,
-                    icon: const Icon(Icons.checklist_rounded, size: 16),
+                    onPressed: _isLoadingStudents
+                        ? null
+                        : _showStudentSelectionDialog,
+                    icon: const Icon(AppIcons.checklist, size: 16),
                     label: const Text('Pick Students'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],

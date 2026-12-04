@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminDiagnosticsCard extends StatefulWidget {
   final VoidCallback? onRefreshRequested;
@@ -51,7 +53,9 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
 
     try {
       final user = _supabase.currentUser;
-      logs.add('👤 Current Auth User: ${user?.email ?? "None"} (${user?.id ?? "None"})');
+      logs.add(
+        '👤 Current Auth User: ${user?.email ?? "None"} (${user?.id ?? "None"})',
+      );
 
       if (user == null) {
         logs.add('❌ Not authenticated with Supabase Auth!');
@@ -61,14 +65,20 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
         try {
           final profile = await _supabase.getUserProfile(user.id);
           if (profile != null) {
-            final role = profile;'role';
-            final isActive = profile;'is_active';
+            final role = profile;
+            'role';
+            final isActive = profile;
+            'is_active';
             logs.add('🔑 DB Role: "$role" (is_active: $isActive)');
             if (role != 'admin') {
-              logs.add('⚠️ WARNING: Role is "$role", not "admin"! Supabase RLS may prevent querying other users.');
+              logs.add(
+                '⚠️ WARNING: Role is "$role", not "admin"! Supabase RLS may prevent querying other users.',
+              );
             }
           } else {
-            logs.add('⚠️ No profile row found in public.users for auth id: ${user.id}');
+            logs.add(
+              '⚠️ No profile row found in public.users for auth id: ${user.id}',
+            );
           }
         } catch (e) {
           logs.add('⚠️ Error checking own profile: $e');
@@ -85,13 +95,17 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
           logs.add('🧑‍🏫 Teachers Query: SUCCESS (${list.length} rows found)');
           for (var i = 0; i < list.length && i < 3; i++) {
             final row = list[i];
-            logs.add('   • ${row["name"] ?? row["email"]} (${row["email"]}) [active: ${row["is_active"]}]');
+            logs.add(
+              '   • ${row["name"] ?? row["email"]} (${row["email"]}) [active: ${row["is_active"]}]',
+            );
           }
           if (list.length > 3) {
             logs.add('   • ... and ${list.length - 3} more');
           }
           if (list.isEmpty) {
-            logs.add('ℹ️ Table returned 0 teacher rows. Check if any users have role="teacher".');
+            logs.add(
+              'ℹ️ Table returned 0 teacher rows. Check if any users have role="teacher".',
+            );
           }
         } catch (e) {
           logs.add('❌ Teachers Query Error: $e');
@@ -145,11 +159,11 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.12),
+                  color: AppColors.primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
-                  Icons.bug_report_rounded,
+                  AppIcons.bugReport,
                   color: AppColors.primary,
                   size: 18,
                 ),
@@ -169,10 +183,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                     ),
                     Text(
                       'Signed in: ${_diagData["email"] ?? "..."}',
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.captionTight,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -181,7 +192,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
               ),
               IconButton(
                 icon: Icon(
-                  _isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                  _isExpanded ? AppIcons.arrowDropUp : AppIcons.arrowDropDown,
                   color: AppColors.textSecondary,
                   size: 20,
                 ),
@@ -203,8 +214,14 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 12,
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     onPressed: _isTesting ? null : _runDiagnostics,
                     icon: _isTesting
@@ -216,19 +233,24 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.play_arrow_rounded, size: 16),
-                    label: Text(_isTesting ? 'Running Checks...' : 'Run Query Tests'),
+                        : const Icon(AppIcons.playArrow, size: 16),
+                    label: Text(
+                      _isTesting ? 'Running Checks...' : 'Run Query Tests',
+                    ),
                   ),
                 ),
                 if (_testResult != null) ...[
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 10,
+                      ),
                       textStyle: const TextStyle(fontSize: 12),
                     ),
                     onPressed: _copyToClipboard,
-                    icon: const Icon(Icons.copy_rounded, size: 14),
+                    icon: const Icon(AppIcons.copy, size: 14),
                     label: const Text('Copy'),
                   ),
                 ],
@@ -242,13 +264,13 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: _testSuccess == true
-                      ? AppColors.success.withOpacity(0.08)
-                      : AppColors.error.withOpacity(0.08),
+                      ? AppColors.success.withValues(alpha: 0.08)
+                      : AppColors.error.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: _testSuccess == true
-                        ? AppColors.success.withOpacity(0.3)
-                        : AppColors.error.withOpacity(0.3),
+                        ? AppColors.success.withValues(alpha: 0.3)
+                        : AppColors.error.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Text(

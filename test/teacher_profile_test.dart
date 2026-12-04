@@ -85,7 +85,9 @@ void main() {
     });
 
     test('counts published vs draft tests accurately', () {
-      final published = tests.where((t) => t.status == TestStatus.published).length;
+      final published = tests
+          .where((t) => t.status == TestStatus.published)
+          .length;
       final draft = tests.where((t) => t.status == TestStatus.draft).length;
       expect(published, equals(1));
       expect(draft, equals(1));

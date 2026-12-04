@@ -28,7 +28,10 @@ class ChatMessage {
   String get formattedTime {
     final local = createdAt.toLocal();
     final now = DateTime.now();
-    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
+    final isToday =
+        local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
     if (isToday) {
       return DateFormat('h:mm a').format(local);
     }

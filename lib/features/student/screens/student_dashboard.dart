@@ -1,9 +1,10 @@
-import 'dart:ui';
-
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
+import 'package:mcq_test_app/core/widgets/glass_card.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
 import 'package:mcq_test_app/features/student/screens/history_screen.dart';
@@ -12,78 +13,17 @@ import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/features/student/screens/student_chat_list_screen.dart';
 import 'package:mcq_test_app/features/student/screens/test_taking_screen.dart';
 import 'package:mcq_test_app/features/student/widgets/test_instructions_dialog.dart';
+import 'package:mcq_test_app/features/student/student_progress_summary.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/assigned_teacher.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:mcq_test_app/models/test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_tokens.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 /// Reusable liquid-glass surface (blur + translucent gradient + bright rim).
-class _GlassCard extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final double radius;
-  final VoidCallback? onTap;
-  final double blur;
-
-  const _GlassCard({
-    required this.child,
-    this.padding = const EdgeInsets.all(16),
-    this.radius = 22,
-    this.onTap,
-    this.blur = 18,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final borderRadius = BorderRadius.circular(radius);
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.10),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: borderRadius,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: borderRadius,
-              child: Ink(
-                decoration: BoxDecoration(
-                  borderRadius: borderRadius,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withOpacity(0.62),
-                      Colors.white.withOpacity(0.28),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withOpacity(0.70),
-                    width: 1.2,
-                  ),
-                ),
-                padding: padding,
-                child: child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class StudentDashboard extends StatefulWidget {
   final AppUser? user;
   const StudentDashboard({super.key, this.user});
@@ -134,14 +74,20 @@ class _StudentDashboardState extends State<StudentDashboard> {
     _chatRealtime = _supabase.subscribeToUserConversations(
       onUpdate: () {
         if (!mounted) return;
-        _supabase.getUserConversations().then((conversations) {
-          if (mounted) {
-            setState(() {
-              _chatConversations = conversations;
-              _unreadChatCount = conversations.fold(0, (sum, c) => sum + c.unreadCount);
-            });
-          }
-        }).catchError((_) {});
+        _supabase
+            .getUserConversations()
+            .then((conversations) {
+              if (mounted) {
+                setState(() {
+                  _chatConversations = conversations;
+                  _unreadChatCount = conversations.fold(
+                    0,
+                    (sum, c) => sum + c.unreadCount,
+                  );
+                });
+              }
+            })
+            .catchError((_) {});
       },
     );
   }
@@ -207,7 +153,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
           _recentAttempts = history;
           _assignedTeachers = teachers;
           _chatConversations = conversations;
-          _unreadChatCount = conversations.fold(0, (sum, c) => sum + c.unreadCount);
+          _unreadChatCount = conversations.fold(
+            0,
+            (sum, c) => sum + c.unreadCount,
+          );
           _isHistoryLoading = false;
           _isChatLoading = false;
           _errorMessage = null;
@@ -273,11 +222,14 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
       final testDiv = test.division?.trim().toUpperCase() ?? '';
       final studentDivClean = studentDivision.trim().toUpperCase();
-      if (testDiv.isNotEmpty &&
-          testDiv != 'ALL' &&
-          testDiv != 'BOTH') {
-        final allowedDivs = testDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
-        if (studentDivClean.isNotEmpty && !allowedDivs.contains(studentDivClean)) {
+      if (testDiv.isNotEmpty && testDiv != 'ALL' && testDiv != 'BOTH') {
+        final allowedDivs = testDiv
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toSet();
+        if (studentDivClean.isNotEmpty &&
+            !allowedDivs.contains(studentDivClean)) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -353,40 +305,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: AppGradientBackground(
-        child: SafeArea(
-          child: Stack(
-            children: [
-              // soft color blobs so the glass has something to refract
-              Positioned(
-                top: -40,
-                right: -60,
-                child: _blob(AppColors.primary.withOpacity(0.22), 220),
-              ),
-              Positioned(
-                top: 320,
-                left: -90,
-                child: _blob(AppColors.primary.withOpacity(0.14), 240),
-              ),
-              _buildBodyContent(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _blob(Color color, double size) {
-    return IgnorePointer(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: color),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-          child: const SizedBox.shrink(),
-        ),
-      ),
+      body: AppGradientBackground(child: SafeArea(child: _buildBodyContent())),
     );
   }
 
@@ -466,6 +385,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
             const SizedBox(height: 16),
           ],
 
+          _buildProgressHero(),
+          const SizedBox(height: 12),
+
           _buildStatsRow(),
           const SizedBox(height: 16),
 
@@ -481,9 +403,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
             studentClass: studentClass,
             studentDivision: studentDiv,
             studentMedium: studentMedium,
-            studentGroup: (user?.studentGroup != null && user!.studentGroup!.isNotEmpty)
+            studentGroup:
+                (user?.studentGroup != null && user!.studentGroup!.isNotEmpty)
                 ? user.studentGroup!
-                : (currentUser?.userMetadata?['student_group']?.toString() ?? 'all'),
+                : (currentUser?.userMetadata?['student_group']?.toString() ??
+                      'all'),
             studentId: currentUser?.id,
             institution: studentInst,
           ),
@@ -495,14 +419,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Recent Activity',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
-              ),
+              const Text('Recent Activity', style: AppTextStyles.sectionTitle),
               TextButton(
                 onPressed: () {
                   Navigator.push(
@@ -534,7 +451,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
-  // ── Header (top glass bar + hero card) ──
+  // ── Header ──
   Widget _buildHeader(
     String name, {
     required String className,
@@ -559,7 +476,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
         backgroundColor: Colors.transparent,
         builder: (_) => Padding(
           padding: const EdgeInsets.all(16),
-          child: _GlassCard(
+          child: GlassCard(
             radius: 26,
             blur: 24,
             padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
@@ -586,14 +503,14 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   ],
                 ),
                 const SizedBox(height: 18),
-                _profileRow(Icons.school_rounded, 'Institution', cleanInst),
+                _profileRow(AppIcons.school, 'Institution', cleanInst),
                 _profileRow(
-                  Icons.class_rounded,
+                  AppIcons.classRoom,
                   'Class',
                   'Std $cleanClass-$cleanDiv',
                 ),
-                _profileRow(Icons.translate_rounded, 'Medium', cleanMedium),
-                _profileRow(Icons.badge_rounded, 'Roll No', cleanRoll),
+                _profileRow(AppIcons.translate, 'Medium', cleanMedium),
+                _profileRow(AppIcons.badge, 'Roll No', cleanRoll),
               ],
             ),
           ),
@@ -604,7 +521,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     return Column(
       children: [
         // Top glass bar
-        _GlassCard(
+        GlassCard(
           radius: 26,
           padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
           child: Row(
@@ -637,9 +554,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
               ),
               _topChatButton(),
               const SizedBox(width: 8),
-              _topIconButton(Icons.person_rounded, showProfile),
+              _topIconButton(AppIcons.person, showProfile),
               const SizedBox(width: 8),
-              _topIconButton(Icons.logout_rounded, _logout),
+              _topIconButton(AppIcons.logout, _logout),
             ],
           ),
         ),
@@ -653,11 +570,14 @@ class _StudentDashboardState extends State<StudentDashboard> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [AppColors.primary.withOpacity(0.85), AppColors.primary],
+              colors: [
+                AppColors.primary.withValues(alpha: 0.85),
+                AppColors.primary,
+              ],
             ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.30),
+                color: AppColors.primary.withValues(alpha: 0.30),
                 blurRadius: 24,
                 offset: const Offset(0, 12),
               ),
@@ -675,8 +595,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     height: 150,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.10),
-                      border: Border.all(color: Colors.white.withOpacity(0.18)),
+                      color: Colors.white.withValues(alpha: 0.10),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
                     ),
                   ),
                 ),
@@ -688,8 +610,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     height: 110,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.08),
-                      border: Border.all(color: Colors.white.withOpacity(0.14)),
+                      color: Colors.white.withValues(alpha: 0.08),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
                     ),
                   ),
                 ),
@@ -697,9 +621,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   top: 22,
                   right: 28,
                   child: Icon(
-                    Icons.auto_awesome_rounded,
+                    AppIcons.autoAwesome,
                     size: 42,
-                    color: Colors.white.withOpacity(0.55),
+                    color: Colors.white.withValues(alpha: 0.55),
                   ),
                 ),
                 Padding(
@@ -731,7 +655,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                   Text(
                                     '${_greeting()} 👋',
                                     style: TextStyle(
-                                      color: Colors.white.withOpacity(0.85),
+                                      color: Colors.white.withValues(
+                                        alpha: 0.85,
+                                      ),
                                       fontSize: 13,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -764,15 +690,21 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                 spacing: 8,
                                 runSpacing: 8,
                                 children: [
-                                  _heroChip(Icons.school_rounded, cleanInst),
-                                  _heroChip(Icons.class_rounded, 'Std $cleanClass-$cleanDiv'),
-                                  _heroChip(Icons.translate_rounded, cleanMedium),
+                                  _heroChip(AppIcons.school, cleanInst),
+                                  _heroChip(
+                                    AppIcons.classRoom,
+                                    'Std $cleanClass-$cleanDiv',
+                                  ),
+                                  _heroChip(AppIcons.translate, cleanMedium),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 10),
                             Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
                                 borderRadius: BorderRadius.circular(14),
@@ -817,11 +749,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.18),
+        color: Colors.white.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Colors.white.withOpacity(0.35),
-        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -850,11 +780,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.primary.withOpacity(0.8), AppColors.primary],
+          colors: [AppColors.primary.withValues(alpha: 0.8), AppColors.primary],
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.30),
+            color: AppColors.primary.withValues(alpha: 0.30),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -873,7 +803,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
 
   Widget _topIconButton(IconData icon, VoidCallback onTap) {
-    return _GlassCard(
+    return GlassCard(
       radius: 16,
       blur: 12,
       padding: EdgeInsets.zero,
@@ -887,7 +817,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
 
   Widget _topChatButton() {
-    return _GlassCard(
+    return GlassCard(
       radius: 16,
       blur: 12,
       padding: EdgeInsets.zero,
@@ -903,13 +833,16 @@ class _StudentDashboardState extends State<StudentDashboard> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            const Icon(Icons.chat_bubble_rounded, color: AppColors.primary, size: 20),
+            const Icon(AppIcons.chat, color: AppColors.primary, size: 20),
             if (_unreadChatCount > 0)
               Positioned(
                 top: 5,
                 right: 5,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
                   decoration: const BoxDecoration(
                     color: AppColors.secondary,
                     shape: BoxShape.circle,
@@ -942,24 +875,27 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.12),
+                    color: AppColors.primary.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.chat_bubble_rounded, size: 16, color: AppColors.primary),
+                  child: const Icon(
+                    AppIcons.chat,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 const Text(
                   'Chat with Teacher',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
-                  ),
+                  style: AppTextStyles.sectionTitle,
                 ),
                 if (_unreadChatCount > 0) ...[
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: AppColors.primary,
                       borderRadius: BorderRadius.circular(10),
@@ -980,7 +916,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const StudentChatListScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const StudentChatListScreen(),
+                  ),
                 ).then((_) => _loadDashboardData(showLoading: false));
               },
               child: const Text('View All'),
@@ -991,7 +929,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
         if (_isChatLoading)
           _buildLoadingCard()
         else if (_assignedTeachers.isEmpty)
-          _GlassCard(
+          GlassCard(
             radius: 18,
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -999,10 +937,14 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.warning.withOpacity(0.12),
+                    color: AppColors.warning.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 20),
+                  child: const Icon(
+                    AppIcons.infoOutline,
+                    color: AppColors.warning,
+                    size: 20,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -1050,7 +992,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
   Widget _buildTeacherBubble(AssignedTeacher teacher) {
     final currentUserId = _supabase.currentUser?.id ?? '';
-    return _GlassCard(
+    return GlassCard(
       radius: 18,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: () {
@@ -1117,7 +1059,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
   Widget _buildDashboardConversationTile(ChatConversation conv) {
     final hasUnread = conv.hasUnread;
-    return _GlassCard(
+    return GlassCard(
       radius: 16,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       onTap: () {
@@ -1164,7 +1106,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 14.5,
-                          fontWeight: hasUnread ? FontWeight.w900 : FontWeight.w700,
+                          fontWeight: hasUnread
+                              ? FontWeight.w900
+                              : FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
                       ),
@@ -1174,8 +1118,12 @@ class _StudentDashboardState extends State<StudentDashboard> {
                         conv.formattedLastMessageTime,
                         style: TextStyle(
                           fontSize: 10.5,
-                          fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
-                          color: hasUnread ? AppColors.primary : AppColors.textMuted,
+                          fontWeight: hasUnread
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: hasUnread
+                              ? AppColors.primary
+                              : AppColors.textMuted,
                         ),
                       ),
                   ],
@@ -1190,14 +1138,21 @@ class _StudentDashboardState extends State<StudentDashboard> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: hasUnread ? AppColors.textPrimary : AppColors.textSecondary,
-                          fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w400,
+                          color: hasUnread
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
+                          fontWeight: hasUnread
+                              ? FontWeight.w700
+                              : FontWeight.w400,
                         ),
                       ),
                     ),
                     if (hasUnread)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           borderRadius: BorderRadius.circular(10),
@@ -1229,19 +1184,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.12),
+              color: AppColors.primary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, size: 18, color: AppColors.primary),
           ),
           const SizedBox(width: 12),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.textSecondary,
-            ),
-          ),
+          Text(label, style: AppTextStyles.supporting),
           const Spacer(),
           Flexible(
             child: Text(
@@ -1261,57 +1210,162 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
 
   // ── Stats ──
+  StudentProgressSummary get _progress =>
+      StudentProgressSummary.fromAttempts(_recentAttempts);
+
+  /// The one card that answers "how am I doing?".
+  ///
+  /// The design for this screen called for a percentage ring. There is no
+  /// honest percentage available: nothing on an attempt or a Test says how
+  /// many questions the paper had, so a ring would be drawn against an
+  /// invented denominator. This shows the average instead, with a bar
+  /// measuring it against the student's own best — two real numbers on the
+  /// same scale — so the comparison means something.
+  Widget _buildProgressHero() {
+    final stats = _progress;
+    final hasPapers = stats.hasPapers;
+    final headline = stats.headline;
+    final supporting = stats.supporting;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: BoxDecoration(
+        color: AppColors.secondary,
+        borderRadius: AppRadius.lgAll,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (hasPapers) ...[
+                Text(
+                  '${stats.avg}',
+                  style: const TextStyle(
+                    fontSize: 44,
+                    fontWeight: FontWeight.w800,
+                    height: 0.95,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (hasPapers)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 2, bottom: 4),
+                        child: Text(
+                          'Average score',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            color: Color(0xFFBFEADD),
+                          ),
+                        ),
+                      ),
+                    Text(
+                      headline,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        height: 1.25,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (hasPapers && stats.best > 0) ...[
+            const SizedBox(height: AppSpace.lg),
+            // Average as a share of the student's own best.
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: stats.avgShareOfBest),
+              duration: const Duration(milliseconds: 750),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                child: LinearProgressIndicator(
+                  value: value,
+                  minHeight: 10,
+                  backgroundColor: Colors.white.withValues(alpha: 0.22),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.accent,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpace.md),
+          Text(
+            supporting,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              height: 1.45,
+              color: Color(0xFFBFEADD),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatsRow() {
-    final scores = _recentAttempts
-        .map((a) => int.tryParse(a['score']?.toString() ?? '') ?? 0)
-        .toList();
-    final total = scores.length;
-    final best = scores.isEmpty ? 0 : scores.reduce((a, b) => a > b ? a : b);
-    final avg = scores.isEmpty
-        ? 0
-        : (scores.reduce((a, b) => a + b) / scores.length).round();
+    final stats = _progress;
+    final total = stats.papers;
+    final best = stats.best;
+    final avg = stats.avg;
 
     return Row(
       children: [
-        Expanded(
-          child: _statTile(
-            Icons.assignment_turned_in_rounded,
-            '$total',
-            'Tests',
-          ),
-        ),
+        Expanded(child: _statTile('$total', 'Papers')),
         const SizedBox(width: 10),
-        Expanded(
-          child: _statTile(Icons.trending_up_rounded, '$avg', 'Avg Score'),
-        ),
+        Expanded(child: _statTile('$avg', 'Average')),
         const SizedBox(width: 10),
-        Expanded(child: _statTile(Icons.emoji_events_rounded, '$best', 'Best')),
+        Expanded(child: _statTile('$best', 'Best')),
       ],
     );
   }
 
-  Widget _statTile(IconData icon, String value, String label) {
-    return _GlassCard(
-      radius: 18,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+  /// A number and its label, nothing else.
+  ///
+  /// These tiles used to lead with an icon above a smaller number. The icon
+  /// was decoration — three different glyphs that each said "a statistic" —
+  /// so dropping it lets the number carry the tile, which is what the reader
+  /// came for.
+  Widget _statTile(String value, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.lgAll,
+      ),
       child: Column(
         children: [
-          Icon(icon, color: AppColors.primary, size: 22),
-          const SizedBox(height: 6),
           Text(
             _isHistoryLoading ? '–' : value,
             style: const TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              height: 1,
               color: AppColors.textPrimary,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 1),
+          const SizedBox(height: 5),
           Text(
             label,
             style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
             ),
           ),
@@ -1329,7 +1383,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     String? studentId,
     String? institution,
   }) {
-    return _GlassCard(
+    return GlassCard(
       padding: const EdgeInsets.all(16),
       child: InkWell(
         onTap: () {
@@ -1353,15 +1407,15 @@ class _StudentDashboardState extends State<StudentDashboard> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFF0D9488).withOpacity(0.14),
+                color: AppColors.secondary.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: const Color(0xFF0D9488).withOpacity(0.35),
+                  color: AppColors.secondary.withValues(alpha: 0.35),
                 ),
               ),
               child: const Icon(
-                Icons.video_library_rounded,
-                color: Color(0xFF0D9488),
+                AppIcons.videoLibrary,
+                color: AppColors.secondary,
                 size: 26,
               ),
             ),
@@ -1386,17 +1440,31 @@ class _StudentDashboardState extends State<StudentDashboard> {
                       ),
                       const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          color: Colors.red.withOpacity(0.12),
+                          color: Colors.red.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.play_circle_fill_rounded, color: Colors.red, size: 10),
+                            Icon(
+                              AppIcons.playCircleFill,
+                              color: Colors.red,
+                              size: 10,
+                            ),
                             SizedBox(width: 2),
-                            Text('Videos', style: TextStyle(color: Colors.red, fontSize: 9, fontWeight: FontWeight.bold)),
+                            Text(
+                              'Videos',
+                              style: TextStyle(
+                                color: Colors.red,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -1414,7 +1482,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
               ),
             ),
             const Icon(
-              Icons.arrow_forward_ios_rounded,
+              AppIcons.forwardChevron,
               size: 16,
               color: AppColors.textSecondary,
             ),
@@ -1430,7 +1498,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     required String studentClass,
     required String studentDivision,
   }) {
-    return _GlassCard(
+    return GlassCard(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1440,11 +1508,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
               Container(
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.14),
+                  color: AppColors.primary.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
-                  Icons.vpn_key_rounded,
+                  AppIcons.vpnKey,
                   color: AppColors.primary,
                   size: 22,
                 ),
@@ -1454,21 +1522,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Join a Test',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
+                    Text('Join a Test', style: AppTextStyles.cardTitle),
                     SizedBox(height: 2),
                     Text(
                       'Enter the code shared by your teacher',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.caption,
                     ),
                   ],
                 ),
@@ -1495,9 +1553,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
                       color: AppColors.textMuted,
                     ),
                     filled: true,
-                    fillColor: Colors.white.withOpacity(0.55),
+                    fillColor: Colors.white.withValues(alpha: 0.55),
                     prefixIcon: const Icon(
-                      Icons.pin_rounded,
+                      AppIcons.pin,
                       size: 20,
                       color: AppColors.textMuted,
                     ),
@@ -1508,7 +1566,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
@@ -1583,17 +1641,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.error.withOpacity(0.12),
+        color: AppColors.error.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.error.withOpacity(0.3)),
+        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          const Icon(
-            Icons.info_outline_rounded,
-            color: AppColors.error,
-            size: 20,
-          ),
+          const Icon(AppIcons.infoOutline, color: AppColors.error, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -1607,7 +1661,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
           ),
           IconButton(
             icon: const Icon(
-              Icons.refresh_rounded,
+              AppIcons.refresh,
               size: 18,
               color: AppColors.error,
             ),
@@ -1622,57 +1676,19 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
 
   Widget _buildLoadingCard() {
-    return const _GlassCard(
-      padding: EdgeInsets.symmetric(vertical: 22, horizontal: 20),
-      child: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: 12),
-            Text(
-              'Loading recent attempts...',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-          ],
-        ),
-      ),
-    );
+    // Shaped like the attempt rows that are about to arrive, so the list does
+    // not jump when they load.
+    return const AppListSkeleton(rows: 3, rowHeight: 72);
   }
 
   Widget _buildEmptyCard() {
-    return const _GlassCard(
-      padding: EdgeInsets.all(26),
-      child: Center(
-        child: Column(
-          children: [
-            Icon(
-              Icons.assignment_outlined,
-              size: 40,
-              color: AppColors.textMuted,
-            ),
-            SizedBox(height: 10),
-            Text(
-              'No tests attempted yet.',
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Enter a test code from your teacher above to start.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+    return const GlassCard(
+      padding: EdgeInsets.zero,
+      child: AppEmptyState(
+        compact: true,
+        icon: AppIcons.assignmentOutline,
+        title: 'No tests attempted yet',
+        message: 'Enter a test code from your teacher above to start.',
       ),
     );
   }
@@ -1696,7 +1712,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
     final testId = testData?['id']?.toString() ?? '';
     final parsedScore = int.tryParse(score) ?? 0;
 
-    return _GlassCard(
+    final standing = _progress.standingFor(parsedScore);
+    final scoreTone = standing.tone;
+    final scoreNote = standing.note;
+
+    return GlassCard(
       radius: 18,
       padding: const EdgeInsets.all(14),
       onTap: (attemptId.isEmpty || testId.isEmpty)
@@ -1710,17 +1730,30 @@ class _StudentDashboardState extends State<StudentDashboard> {
             ),
       child: Row(
         children: [
+          // The score leads the row. It used to sit on the right as a "12 pts"
+          // pill while a clipboard icon took this position and said nothing
+          // the row did not already say.
+          //
+          // The tint compares the score to the student's own average, which is
+          // a real comparison on one scale. There is no percentage here, and
+          // no fixed pass mark, because nothing on the record says how many
+          // questions the paper had.
           Container(
             width: 46,
             height: 46,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.14),
-              borderRadius: BorderRadius.circular(14),
+              color: scoreTone.withValues(alpha: 0.14),
+              borderRadius: AppRadius.mdAll,
             ),
-            child: const Icon(
-              Icons.assignment_turned_in_rounded,
-              color: AppColors.primary,
-              size: 22,
+            child: Text(
+              '$parsedScore',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                color: scoreTone,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
           const SizedBox(width: 14),
@@ -1739,33 +1772,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  'Tap to review answers',
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11.5,
-                  ),
-                ),
+                Text(scoreNote, style: AppTextStyles.captionMid),
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              '$score pts',
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 12.5,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
+          const Icon(AppIcons.chevronRight, color: AppColors.textMuted),
         ],
       ),
     );

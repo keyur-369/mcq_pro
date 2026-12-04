@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +16,7 @@ import 'package:mcq_test_app/features/admin/tabs/admin_teachers_tab.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -228,10 +228,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                   ),
                   child: const Text(
                     'Cancel',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -250,10 +247,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                   onPressed: () => Navigator.pop(ctx, true),
                   child: const Text(
                     'Log Out',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -330,7 +324,7 @@ class _AdminDashboardState extends State<AdminDashboard>
               ? FloatingActionButton.extended(
                   key: const ValueKey('fab-add-teacher'),
                   onPressed: _navigateToAddTeacher,
-                  icon: const Icon(Icons.person_add_rounded),
+                  icon: const Icon(AppIcons.personAdd),
                   label: const Text('Add Teacher'),
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -349,7 +343,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.10),
+            color: AppColors.primary.withValues(alpha: 0.10),
             blurRadius: 14,
             offset: const Offset(0, 4),
           ),
@@ -361,7 +355,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         blur: 16,
         tint: AppColors.surface,
         tintStrength: 1.6,
-        borderColor: AppColors.primary.withOpacity(0.18),
+        borderColor: AppColors.primary.withValues(alpha: 0.18),
         padding: const EdgeInsets.all(4),
         child: TabBar(
           controller: _tabController,
@@ -369,25 +363,28 @@ class _AdminDashboardState extends State<AdminDashboard>
           tabAlignment: TabAlignment.fill,
           dividerColor: Colors.transparent,
           indicatorSize: TabBarIndicatorSize.tab,
-          indicatorPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+          indicatorPadding: const EdgeInsets.symmetric(
+            horizontal: 3,
+            vertical: 2,
+          ),
           indicator: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                AppColors.primary.withOpacity(0.95),
+                AppColors.primary.withValues(alpha: 0.95),
                 Color.lerp(
                   AppColors.primary,
                   Colors.black,
                   0.2,
-                )!.withOpacity(0.95),
+                )!.withValues(alpha: 0.95),
               ],
             ),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.35)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.35),
+                color: AppColors.primary.withValues(alpha: 0.35),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
@@ -406,11 +403,11 @@ class _AdminDashboardState extends State<AdminDashboard>
           labelPadding: EdgeInsets.zero,
           overlayColor: WidgetStateProperty.all(Colors.transparent),
           tabs: const [
-            _PillTab(icon: Icons.analytics_rounded, label: 'Analytics'),
-            _PillTab(icon: Icons.people_alt_rounded, label: 'Teachers'),
-            _PillTab(icon: Icons.school_rounded, label: 'Students'),
-            // _PillTab(icon: Icons.cloud_sync_rounded, label: 'Drive Backups'), // TODO: Enable in the future
-            // _PillTab(icon: Icons.history_edu_rounded, label: 'Audit History'), // TODO: Enable in the future
+            _PillTab(icon: AppIcons.analytics, label: 'Analytics'),
+            _PillTab(icon: AppIcons.peopleAlt, label: 'Teachers'),
+            _PillTab(icon: AppIcons.school, label: 'Students'),
+            // _PillTab(icon: AppIcons.cloudSync, label: 'Drive Backups'), // TODO: Enable in the future
+            // _PillTab(icon: AppIcons.historyEdu, label: 'Audit History'), // TODO: Enable in the future
           ],
         ),
       ),
@@ -437,7 +434,7 @@ class _AdminDashboardState extends State<AdminDashboard>
           borderRadius: headerRadius,
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withOpacity(0.25),
+              color: AppColors.primary.withValues(alpha: 0.25),
               blurRadius: 18,
               offset: const Offset(0, 8),
             ),
@@ -467,7 +464,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                             _blob(
                               Alignment(math.cos(t) * 0.9, math.sin(t) * 0.6),
                               110,
-                              Colors.white.withOpacity(0.22),
+                              Colors.white.withValues(alpha: 0.22),
                             ),
                             _blob(
                               Alignment(
@@ -475,7 +472,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 math.cos(t * 0.8) * 0.7,
                               ),
                               90,
-                              Colors.cyanAccent.withOpacity(0.18),
+                              Colors.cyanAccent.withValues(alpha: 0.18),
                             ),
                             _blob(
                               Alignment(
@@ -483,7 +480,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                                 math.sin(t * 1.1 + 3) * 0.8,
                               ),
                               100,
-                              Colors.pinkAccent.withOpacity(0.14),
+                              Colors.pinkAccent.withValues(alpha: 0.14),
                             ),
                           ],
                         );
@@ -506,7 +503,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                               tint: Colors.white,
                               padding: const EdgeInsets.all(9),
                               child: const Icon(
-                                Icons.admin_panel_settings_rounded,
+                                AppIcons.adminPanel,
                                 color: Colors.white,
                                 size: 22,
                               ),
@@ -543,7 +540,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                               icon: RotationTransition(
                                 turns: _spinController,
                                 child: const Icon(
-                                  Icons.refresh_rounded,
+                                  AppIcons.refresh,
                                   color: Colors.white,
                                 ),
                               ),
@@ -552,7 +549,7 @@ class _AdminDashboardState extends State<AdminDashboard>
                               tooltip: 'Sign Out',
                               onPressed: _signOut,
                               icon: const Icon(
-                                Icons.logout_rounded,
+                                AppIcons.logout,
                                 color: Colors.white,
                               ),
                             ),
@@ -569,21 +566,21 @@ class _AdminDashboardState extends State<AdminDashboard>
                           children: [
                             _QuickAction(
                               animation: _glassController,
-                              icon: Icons.person_add_rounded,
+                              icon: AppIcons.personAdd,
                               label: 'Add Teacher',
                               onTap: _navigateToAddTeacher,
                             ),
                             const SizedBox(width: 10),
                             _QuickAction(
                               animation: _glassController,
-                              icon: Icons.vpn_key_rounded,
+                              icon: AppIcons.vpnKey,
                               label: 'Password Vault',
                               onTap: _openPasswordVault,
                             ),
                             const SizedBox(width: 10),
                             _QuickAction(
                               animation: _glassController,
-                              icon: Icons.auto_awesome_rounded,
+                              icon: AppIcons.autoAwesome,
                               label: 'Gemini Keys',
                               onTap: _openGeminiKeys,
                             ),
@@ -600,7 +597,9 @@ class _AdminDashboardState extends State<AdminDashboard>
                             borderRadius: BorderRadius.circular(4),
                             child: LinearProgressIndicator(
                               minHeight: 3,
-                              backgroundColor: Colors.white.withOpacity(0.2),
+                              backgroundColor: Colors.white.withValues(
+                                alpha: 0.2,
+                              ),
                               valueColor: const AlwaysStoppedAnimation(
                                 Colors.white,
                               ),
@@ -628,7 +627,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withOpacity(0)]),
+          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
         ),
       ),
     );
@@ -665,74 +664,71 @@ class _LiquidGlass extends StatelessWidget {
     final br = BorderRadius.circular(radius);
     return ClipRRect(
       borderRadius: br,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: br,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                tint.withOpacity((0.30 * tintStrength).clamp(0.0, 1.0)),
-                tint.withOpacity((0.10 * tintStrength).clamp(0.0, 1.0)),
-              ],
-            ),
-            border: Border.all(
-              color: borderColor ?? Colors.white.withOpacity(0.35),
-              width: 1,
-            ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: br,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              tint.withValues(alpha: (0.30 * tintStrength).clamp(0.0, 1.0)),
+              tint.withValues(alpha: (0.10 * tintStrength).clamp(0.0, 1.0)),
+            ],
           ),
-          child: Stack(
-            children: [
-              // Moving sheen
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: animation,
-                    builder: (context, _) {
-                      final p = animation.value * 3 - 1; // -1 → 2
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment(-1 + p * 2, -1),
-                            end: Alignment(1 + p * 2, 1),
-                            colors: [
-                              Colors.white.withOpacity(0),
-                              Colors.white.withOpacity(0.22),
-                              Colors.white.withOpacity(0),
-                            ],
-                            stops: const [0.35, 0.5, 0.65],
-                          ),
+          border: Border.all(
+            color: borderColor ?? Colors.white.withValues(alpha: 0.35),
+            width: 1,
+          ),
+        ),
+        child: Stack(
+          children: [
+            // Moving sheen
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedBuilder(
+                  animation: animation,
+                  builder: (context, _) {
+                    final p = animation.value * 3 - 1; // -1 → 2
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment(-1 + p * 2, -1),
+                          end: Alignment(1 + p * 2, 1),
+                          colors: [
+                            Colors.white.withValues(alpha: 0),
+                            Colors.white.withValues(alpha: 0.22),
+                            Colors.white.withValues(alpha: 0),
+                          ],
+                          stops: const [0.35, 0.5, 0.65],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
               ),
-              // Top highlight (glass edge reflection)
-              Positioned(
-                left: radius * 0.6,
-                right: radius * 0.6,
-                top: 0,
-                height: 1.2,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Colors.white.withOpacity(0),
-                          Colors.white.withOpacity(0.7),
-                          Colors.white.withOpacity(0),
-                        ],
-                      ),
+            ),
+            // Top highlight (glass edge reflection)
+            Positioned(
+              left: radius * 0.6,
+              right: radius * 0.6,
+              top: 0,
+              height: 1.2,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0),
+                        Colors.white.withValues(alpha: 0.7),
+                        Colors.white.withValues(alpha: 0),
+                      ],
                     ),
                   ),
                 ),
               ),
-              Padding(padding: padding ?? EdgeInsets.zero, child: child),
-            ],
-          ),
+            ),
+            Padding(padding: padding ?? EdgeInsets.zero, child: child),
+          ],
         ),
       ),
     );
@@ -760,11 +756,7 @@ class _PillTab extends StatelessWidget {
             Icon(icon, size: 16),
             const SizedBox(width: 6),
             Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ],
         ),

@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class TestSendChoice {
   final bool isInstant;
   final DateTime? scheduledAt;
 
-  const TestSendChoice({
-    required this.isInstant,
-    this.scheduledAt,
-  });
+  const TestSendChoice({required this.isInstant, this.scheduledAt});
 }
 
 class TestScheduleHelper {
@@ -59,7 +58,9 @@ class TestScheduleHelper {
     if (!combined.isAfter(DateTime.now())) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Past date or time cannot be selected. Please choose a future time.'),
+          content: Text(
+            'Past date or time cannot be selected. Please choose a future time.',
+          ),
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -126,7 +127,7 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withOpacity(0.18),
+              color: AppColors.primary.withValues(alpha: 0.18),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
@@ -141,10 +142,14 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(0.12),
+                    color: AppColors.primary.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.send_rounded, color: AppColors.primary, size: 22),
+                  child: const Icon(
+                    AppIcons.send,
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 const Expanded(
@@ -153,18 +158,11 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
                     children: [
                       Text(
                         'Send Test to Students',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
+                        style: AppTextStyles.sectionTitle,
                       ),
                       Text(
                         'Choose when students can start this test',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.caption,
                       ),
                     ],
                   ),
@@ -176,13 +174,19 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.secondary.withOpacity(0.08),
+                  color: AppColors.secondary.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.secondary.withOpacity(0.35)),
+                  border: Border.all(
+                    color: AppColors.secondary.withValues(alpha: 0.35),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.event_available_rounded, color: AppColors.secondary, size: 22),
+                    const Icon(
+                      AppIcons.eventAvailable,
+                      color: AppColors.secondary,
+                      size: 22,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -220,7 +224,9 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
                   if (!_scheduledAt!.isAfter(DateTime.now())) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('Selected time has passed. Please choose a future time.'),
+                        content: Text(
+                          'Selected time has passed. Please choose a future time.',
+                        ),
                         backgroundColor: AppColors.error,
                       ),
                     );
@@ -235,9 +241,11 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
                   backgroundColor: AppColors.secondary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
-                icon: const Icon(Icons.schedule_send_rounded, size: 18),
+                icon: const Icon(AppIcons.scheduleSend, size: 18),
                 label: const Text(
                   'Confirm Schedule & Send',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
@@ -257,12 +265,17 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
-                    icon: const Icon(Icons.flash_on_rounded, size: 18),
+                    icon: const Icon(AppIcons.flashOn, size: 18),
                     label: const Text(
                       'Instant',
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
                 ),
@@ -272,14 +285,22 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
                     onPressed: _pickSchedule,
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.secondary,
-                      side: const BorderSide(color: AppColors.secondary, width: 1.5),
+                      side: const BorderSide(
+                        color: AppColors.secondary,
+                        width: 1.5,
+                      ),
                       padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
-                    icon: const Icon(Icons.schedule_rounded, size: 18),
+                    icon: const Icon(AppIcons.schedule, size: 18),
                     label: Text(
                       _scheduledAt == null ? 'Schedule' : 'Reschedule',
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
                 ),
@@ -290,7 +311,10 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
               onPressed: () => Navigator.pop(context, null),
               child: const Text(
                 'Cancel',
-                style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  color: AppColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],

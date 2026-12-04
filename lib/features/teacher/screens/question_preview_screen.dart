@@ -15,6 +15,8 @@ import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/models/test.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class QuestionPreviewScreen extends StatefulWidget {
   final Test test;
@@ -179,7 +181,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
       appBar: AppBar(
         title: const Text('Review Questions'),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          icon: const Icon(AppIcons.backChevron, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
         actions: [
@@ -193,8 +195,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             },
             icon: Icon(
               _expanded.every((e) => e)
-                  ? Icons.unfold_less_rounded
-                  : Icons.unfold_more_rounded,
+                  ? AppIcons.unfoldLess
+                  : AppIcons.unfoldMore,
               size: 18,
               color: AppColors.primary,
             ),
@@ -232,17 +234,19 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withOpacity(0.1),
+                                color: AppColors.primary.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
-                                  color: AppColors.primary.withOpacity(0.3),
+                                  color: AppColors.primary.withValues(
+                                    alpha: 0.3,
+                                  ),
                                 ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
-                                    Icons.quiz_rounded,
+                                    AppIcons.quiz,
                                     size: 14,
                                     color: AppColors.primary,
                                   ),
@@ -265,17 +269,19 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: AppColors.success.withOpacity(0.1),
+                                color: AppColors.success.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
-                                  color: AppColors.success.withOpacity(0.3),
+                                  color: AppColors.success.withValues(
+                                    alpha: 0.3,
+                                  ),
                                 ),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const Icon(
-                                    Icons.timer_rounded,
+                                    AppIcons.timer,
                                     size: 14,
                                     color: AppColors.success,
                                   ),
@@ -325,14 +331,14 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [AppColors.primary, AppColors.primary.withOpacity(0.8)],
+          colors: [AppColors.primary, AppColors.primary.withValues(alpha: 0.8)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.3),
+            color: AppColors.primary.withValues(alpha: 0.3),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -363,7 +369,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         ? '${widget.test.subject}: ${widget.test.topic}'
                         : widget.test.topic,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.75),
+                      color: Colors.white.withValues(alpha: 0.75),
                       fontSize: 13,
                     ),
                     maxLines: 1,
@@ -396,10 +402,10 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: Colors.white.withOpacity(0.4),
+                        color: Colors.white.withValues(alpha: 0.4),
                         width: 1,
                       ),
                     ),
@@ -407,7 +413,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(
-                          Icons.vpn_key_rounded,
+                          AppIcons.vpnKey,
                           color: Colors.white,
                           size: 14,
                         ),
@@ -423,7 +429,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         ),
                         const SizedBox(width: 6),
                         const Icon(
-                          Icons.copy_rounded,
+                          AppIcons.copy,
                           color: Colors.white70,
                           size: 13,
                         ),
@@ -455,7 +461,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
+        color: Colors.white.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
@@ -484,15 +490,15 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isExpanded
-              ? AppColors.primary.withOpacity(0.3)
+              ? AppColors.primary.withValues(alpha: 0.3)
               : AppColors.border,
           width: isExpanded ? 1.5 : 1,
         ),
         boxShadow: [
           BoxShadow(
             color: isExpanded
-                ? AppColors.primary.withOpacity(0.06)
-                : Colors.black.withOpacity(0.03),
+                ? AppColors.primary.withValues(alpha: 0.06)
+                : Colors.black.withValues(alpha: 0.03),
             blurRadius: isExpanded ? 12 : 4,
             offset: const Offset(0, 3),
           ),
@@ -536,7 +542,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                             turns: isExpanded ? 0.5 : 0,
                             duration: const Duration(milliseconds: 250),
                             child: const Icon(
-                              Icons.keyboard_arrow_down_rounded,
+                              AppIcons.arrowDropDown,
                               color: AppColors.textMuted,
                               size: 20,
                             ),
@@ -582,7 +588,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                           TextButton.icon(
                             onPressed: () => _autoGenerateDiagram(index),
                             icon: const Icon(
-                              Icons.auto_awesome_rounded,
+                              AppIcons.autoAwesome,
                               size: 15,
                               color: Color(0xFF4F46E5),
                             ),
@@ -617,8 +623,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                             onPressed: () => _pickImageForQuestion(index),
                             icon: Icon(
                               question.imageUrl != null
-                                  ? Icons.photo_library_rounded
-                                  : Icons.upload_file_rounded,
+                                  ? AppIcons.photoLibrary
+                                  : AppIcons.uploadFile,
                               size: 15,
                               color: AppColors.textSecondary,
                             ),
@@ -626,11 +632,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                               question.imageUrl != null
                                   ? 'Change Custom Image'
                                   : 'Upload Image',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textSecondary,
-                              ),
+                              style: AppTextStyles.captionStrong,
                             ),
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
@@ -638,7 +640,9 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                 vertical: 5,
                               ),
                               visualDensity: VisualDensity.compact,
-                              backgroundColor: Colors.grey.withOpacity(0.08),
+                              backgroundColor: Colors.grey.withValues(
+                                alpha: 0.08,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(8),
                               ),
@@ -648,7 +652,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                               question.imageUrl!.trim().isNotEmpty)
                             IconButton(
                               icon: const Icon(
-                                Icons.delete_outline_rounded,
+                                AppIcons.deleteOutline,
                                 size: 18,
                                 color: AppColors.error,
                               ),
@@ -699,17 +703,17 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                           width: double.infinity,
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.amber.withOpacity(0.07),
+                            color: Colors.amber.withValues(alpha: 0.07),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: Colors.amber.withOpacity(0.3),
+                              color: Colors.amber.withValues(alpha: 0.3),
                             ),
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Icon(
-                                Icons.lightbulb_rounded,
+                                AppIcons.lightbulb,
                                 color: Colors.amber,
                                 size: 16,
                               ),
@@ -748,7 +752,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                   decoration: BoxDecoration(
                     color: isExpanded
                         ? AppColors.primary
-                        : AppColors.primary.withOpacity(0.08),
+                        : AppColors.primary.withValues(alpha: 0.08),
                   ),
                   alignment: Alignment.center,
                   child: RotatedBox(
@@ -792,7 +796,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         placeholder: (_, __) =>
             const Center(child: CircularProgressIndicator(strokeWidth: 2)),
         errorWidget: (_, __, ___) =>
-            const Icon(Icons.broken_image_rounded, color: AppColors.textMuted),
+            const Icon(AppIcons.brokenImage, color: AppColors.textMuted),
       );
     } else if (trimmed.length > 50 && !trimmed.contains(' ')) {
       try {
@@ -865,7 +869,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         builder: (ctx) => AlertDialog(
           title: const Row(
             children: [
-              Icon(Icons.science_rounded, color: AppColors.primary, size: 20),
+              Icon(AppIcons.science, color: AppColors.primary, size: 20),
               SizedBox(width: 8),
               Text(
                 'Reaction Scheme',
@@ -879,7 +883,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             children: [
               const Text(
                 'Enter reaction sequence using arrows (e.g. A ──(Reagents)──> B):',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: AppTextStyles.caption,
               ),
               const SizedBox(height: 10),
               TextField(
@@ -955,9 +959,9 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: AppColors.success.withOpacity(0.1),
+        color: AppColors.success.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.success.withOpacity(0.4)),
+        border: Border.all(color: AppColors.success.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1003,12 +1007,12 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
           color: isCorrect
-              ? AppColors.success.withOpacity(0.08)
+              ? AppColors.success.withValues(alpha: 0.08)
               : AppColors.background,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isCorrect
-                ? AppColors.success.withOpacity(0.5)
+                ? AppColors.success.withValues(alpha: 0.5)
                 : AppColors.border,
             width: isCorrect ? 1.5 : 1,
           ),
@@ -1045,7 +1049,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             ),
             if (isCorrect)
               const Icon(
-                Icons.check_circle_rounded,
+                AppIcons.checkCircle,
                 color: AppColors.success,
                 size: 16,
               ),
@@ -1066,7 +1070,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
           border: const Border(top: BorderSide(color: AppColors.border)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 10,
               offset: const Offset(0, -4),
             ),
@@ -1110,7 +1114,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       }
                     }
                   },
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                  icon: const Icon(AppIcons.pdf, size: 18),
                   label: const Text(
                     'Download PDF',
                     style: TextStyle(fontWeight: FontWeight.w700),
@@ -1134,7 +1138,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                 height: 52,
                 child: ElevatedButton.icon(
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.check_rounded, size: 18),
+                  icon: const Icon(AppIcons.check, size: 18),
                   label: const Text(
                     'Done',
                     style: TextStyle(fontWeight: FontWeight.w700),
@@ -1161,7 +1165,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         border: const Border(top: BorderSide(color: AppColors.border)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, -4),
           ),
@@ -1189,7 +1193,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: const [
-                      Icon(Icons.save_outlined, size: 19),
+                      Icon(AppIcons.saveOutline, size: 19),
                       SizedBox(width: 6),
                       Text(
                         'Save Draft',
@@ -1212,7 +1216,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             flex: 2,
             child: ElevatedButton.icon(
               onPressed: _isLoading ? null : () => _showPublishConfirm(),
-              icon: const Icon(Icons.rocket_launch_rounded, size: 18),
+              icon: const Icon(AppIcons.rocketLaunch, size: 18),
               label: const Text('Publish Test'),
               style: ElevatedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1248,11 +1252,11 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.1),
+                color: AppColors.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
-                Icons.rocket_launch_rounded,
+                AppIcons.rocketLaunch,
                 color: AppColors.primary,
                 size: 32,
               ),
@@ -1309,7 +1313,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
 
   Widget _buildLoadingOverlay() {
     return Container(
-      color: Colors.white.withOpacity(0.85),
+      color: Colors.white.withValues(alpha: 0.85),
       child: const Center(
         child: SpinKitFadingCube(color: AppColors.primary, size: 40.0),
       ),
@@ -1363,11 +1367,7 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
           SnackBar(
             content: Row(
               children: [
-                const Icon(
-                  Icons.check_circle_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
+                const Icon(AppIcons.checkCircle, color: Colors.white, size: 20),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1416,7 +1416,7 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
           borderRadius: BorderRadius.circular(28),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withOpacity(0.18),
+              color: AppColors.primary.withValues(alpha: 0.18),
               blurRadius: 28,
               offset: const Offset(0, 10),
             ),
@@ -1436,14 +1436,14 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withOpacity(0.35),
+                    color: AppColors.primary.withValues(alpha: 0.35),
                     blurRadius: 14,
                     offset: const Offset(0, 5),
                   ),
                 ],
               ),
               child: const Icon(
-                Icons.rocket_launch_rounded,
+                AppIcons.rocketLaunch,
                 color: Colors.white,
                 size: 34,
               ),
@@ -1480,14 +1480,16 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.06),
+                color: AppColors.primary.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.primary.withOpacity(0.18)),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.18),
+                ),
               ),
               child: Row(
                 children: [
                   const Icon(
-                    Icons.mark_chat_unread_rounded,
+                    AppIcons.chatUnread,
                     color: AppColors.primary,
                     size: 22,
                   ),
@@ -1497,7 +1499,7 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
                       'Broadcast an interactive card into the class chat so students can take this test with 1-tap!',
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: AppColors.textPrimary.withOpacity(0.85),
+                        color: AppColors.textPrimary.withValues(alpha: 0.85),
                         height: 1.35,
                       ),
                     ),
@@ -1528,7 +1530,7 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
                           color: Colors.white,
                         ),
                       )
-                    : const Icon(Icons.send_rounded, size: 18),
+                    : const Icon(AppIcons.send, size: 18),
                 label: Text(
                   _isBroadcasting ? 'Broadcasting...' : '📢 Send to Class Chat',
                   style: const TextStyle(

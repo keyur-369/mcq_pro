@@ -31,7 +31,9 @@ class TeacherAssignment {
       division: map['division'] ?? '',
       medium: map['medium'] ?? 'English',
       subject: map['subject'] ?? '',
-      createdAt: map['created_at'] != null ? DateTime.parse(map['created_at']) : null,
+      createdAt: map['created_at'] != null
+          ? DateTime.parse(map['created_at'])
+          : null,
     );
   }
 

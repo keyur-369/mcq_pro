@@ -2,7 +2,8 @@ class Question {
   final String id;
   final String testId;
   final String questionText;
-  final String? imageUrl; // Diagram, reaction mechanism, or chemical structure image (URL or base64 data)
+  final String?
+  imageUrl; // Diagram, reaction mechanism, or chemical structure image (URL or base64 data)
   final String optionA;
   final String optionB;
   final String optionC;
@@ -81,7 +82,9 @@ class Question {
 
   Map<String, dynamic> toMap({bool separateImageColumn = false}) {
     String finalQuestion = questionText;
-    if (imageUrl != null && imageUrl!.trim().isNotEmpty && !separateImageColumn) {
+    if (imageUrl != null &&
+        imageUrl!.trim().isNotEmpty &&
+        !separateImageColumn) {
       finalQuestion = '$questionText\n[IMAGE: ${imageUrl!.trim()}]';
     }
 

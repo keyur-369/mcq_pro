@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class ProgressPoint {
   final String testId;
@@ -26,10 +28,7 @@ class ProgressPoint {
 class StudentProgressChart extends StatefulWidget {
   final List<ProgressPoint> dataPoints;
 
-  const StudentProgressChart({
-    super.key,
-    required this.dataPoints,
-  });
+  const StudentProgressChart({super.key, required this.dataPoints});
 
   @override
   State<StudentProgressChart> createState() => _StudentProgressChartState();
@@ -98,7 +97,8 @@ class _StudentProgressChartState extends State<StudentProgressChart>
 
     // Compute stats
     final avgScore = points.isNotEmpty
-        ? (points.map((e) => e.percentage).reduce((a, b) => a + b) / points.length)
+        ? (points.map((e) => e.percentage).reduce((a, b) => a + b) /
+              points.length)
         : 0.0;
     final highestScore = points.isNotEmpty
         ? points.map((e) => e.percentage).reduce(math.max)
@@ -114,7 +114,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
         border: Border.all(color: AppColors.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.03),
+            color: Colors.black.withValues(alpha: 0.03),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -134,7 +134,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Icon(
-                  Icons.trending_up_rounded,
+                  AppIcons.trendingUp,
                   color: AppColors.primary,
                   size: 20,
                 ),
@@ -146,18 +146,11 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                   children: [
                     Text(
                       'Performance Progress',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
+                      style: AppTextStyles.cardTitle,
                     ),
                     Text(
                       'Score progression across attempted tests',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.captionMid,
                     ),
                   ],
                 ),
@@ -165,11 +158,14 @@ class _StudentProgressChartState extends State<StudentProgressChart>
               // Trend indicator badge
               if (points.length >= 2) ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: (points.last.percentage >= points.first.percentage)
-                        ? AppColors.success.withOpacity(0.12)
-                        : AppColors.warning.withOpacity(0.12),
+                        ? AppColors.success.withValues(alpha: 0.12)
+                        : AppColors.warning.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
@@ -177,10 +173,11 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                     children: [
                       Icon(
                         (points.last.percentage >= points.first.percentage)
-                            ? Icons.arrow_upward_rounded
-                            : Icons.arrow_downward_rounded,
+                            ? AppIcons.arrowUp
+                            : AppIcons.arrowDown,
                         size: 13,
-                        color: (points.last.percentage >= points.first.percentage)
+                        color:
+                            (points.last.percentage >= points.first.percentage)
                             ? AppColors.success
                             : AppColors.warning,
                       ),
@@ -190,7 +187,9 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: (points.last.percentage >= points.first.percentage)
+                          color:
+                              (points.last.percentage >=
+                                  points.first.percentage)
                               ? AppColors.success
                               : AppColors.warning,
                         ),
@@ -236,15 +235,19 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                           border: Border.all(
                             color: isSel
                                 ? AppColors.primary
-                                : AppColors.border.withOpacity(0.6),
+                                : AppColors.border.withValues(alpha: 0.6),
                           ),
                         ),
                         child: Text(
                           sub,
                           style: TextStyle(
                             fontSize: 11.5,
-                            fontWeight: isSel ? FontWeight.bold : FontWeight.w500,
-                            color: isSel ? Colors.white : AppColors.textSecondary,
+                            fontWeight: isSel
+                                ? FontWeight.bold
+                                : FontWeight.w500,
+                            color: isSel
+                                ? Colors.white
+                                : AppColors.textSecondary,
                           ),
                         ),
                       ),
@@ -260,20 +263,38 @@ class _StudentProgressChartState extends State<StudentProgressChart>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.primarySoft.withOpacity(0.5),
+              color: AppColors.primarySoft.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.primary.withOpacity(0.1)),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.1),
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildSummaryItem('Average', '${avgScore.toStringAsFixed(1)}%', AppColors.primary),
+                _buildSummaryItem(
+                  'Average',
+                  '${avgScore.toStringAsFixed(1)}%',
+                  AppColors.primary,
+                ),
                 _buildDivider(),
-                _buildSummaryItem('Highest', '${highestScore.toStringAsFixed(0)}%', AppColors.success),
+                _buildSummaryItem(
+                  'Highest',
+                  '${highestScore.toStringAsFixed(0)}%',
+                  AppColors.success,
+                ),
                 _buildDivider(),
-                _buildSummaryItem('Lowest', '${lowestScore.toStringAsFixed(0)}%', AppColors.textSecondary),
+                _buildSummaryItem(
+                  'Lowest',
+                  '${lowestScore.toStringAsFixed(0)}%',
+                  AppColors.textSecondary,
+                ),
                 _buildDivider(),
-                _buildSummaryItem('Tests', '${points.length}', AppColors.textPrimary),
+                _buildSummaryItem(
+                  'Tests',
+                  '${points.length}',
+                  AppColors.textPrimary,
+                ),
               ],
             ),
           ),
@@ -287,7 +308,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
               child: Center(
                 child: Text(
                   'No tests found for $_selectedSubject',
-                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  style: AppTextStyles.supporting,
                 ),
               ),
             )
@@ -342,11 +363,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
   }
 
   Widget _buildDivider() {
-    return Container(
-      width: 1,
-      height: 24,
-      color: AppColors.border,
-    );
+    return Container(width: 1, height: 24, color: AppColors.border);
   }
 
   Widget _buildSummaryItem(String label, String value, Color valueColor) {
@@ -380,7 +397,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
       decoration: BoxDecoration(
         color: AppColors.cardLight,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
@@ -390,11 +407,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
               color: AppColors.primary,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
-              Icons.quiz_rounded,
-              color: Colors.white,
-              size: 16,
-            ),
+            child: const Icon(AppIcons.quiz, color: Colors.white, size: 16),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -414,10 +427,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                 const SizedBox(height: 2),
                 Text(
                   '${point.subject} • ${DateFormat('dd MMM yyyy').format(point.date)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppTextStyles.captionTight,
                 ),
               ],
             ),
@@ -480,7 +490,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
         border: Border.all(color: AppColors.border),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.02),
+            color: Colors.black.withValues(alpha: 0.02),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -496,20 +506,13 @@ class _StudentProgressChartState extends State<StudentProgressChart>
               shape: BoxShape.circle,
             ),
             child: const Icon(
-              Icons.show_chart_rounded,
+              AppIcons.showChart,
               color: AppColors.primary,
               size: 34,
             ),
           ),
           const SizedBox(height: 14),
-          const Text(
-            'No Progress Data Yet',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
-          ),
+          const Text('No Progress Data Yet', style: AppTextStyles.cardTitle),
           const SizedBox(height: 6),
           const Text(
             'This student has not yet taken any tests. Once tests are attempted, a progress curve, accuracy analytics, and performance insights will appear here automatically.',
@@ -548,7 +551,7 @@ class _ProgressChartPainter extends CustomPainter {
     final chartHeight = size.height - topPad - bottomPad;
 
     final gridPaint = Paint()
-      ..color = AppColors.border.withOpacity(0.7)
+      ..color = AppColors.border.withValues(alpha: 0.7)
       ..strokeWidth = 1.0;
 
     final textPainter = TextPainter(textDirection: TextDirection.ltr);
@@ -567,13 +570,16 @@ class _ProgressChartPainter extends CustomPainter {
       textPainter.text = TextSpan(
         text: '$level%',
         style: TextStyle(
-          color: AppColors.textMuted.withOpacity(0.9),
+          color: AppColors.textMuted.withValues(alpha: 0.9),
           fontSize: 9.5,
           fontWeight: FontWeight.w600,
         ),
       );
       textPainter.layout();
-      textPainter.paint(canvas, Offset(leftPad - textPainter.width - 6, y - textPainter.height / 2));
+      textPainter.paint(
+        canvas,
+        Offset(leftPad - textPainter.width - 6, y - textPainter.height / 2),
+      );
     }
 
     if (points.isEmpty) return;
@@ -589,7 +595,8 @@ class _ProgressChartPainter extends CustomPainter {
       final clampedPct = points[i].percentage.clamp(0.0, 100.0);
       final rawY = topPad + chartHeight - (clampedPct / 100.0) * chartHeight;
       // Animate from baseline
-      final animatedY = (topPad + chartHeight) - ((topPad + chartHeight) - rawY) * progress;
+      final animatedY =
+          (topPad + chartHeight) - ((topPad + chartHeight) - rawY) * progress;
       pixelPoints.add(Offset(x, animatedY));
     }
 
@@ -600,7 +607,9 @@ class _ProgressChartPainter extends CustomPainter {
       textPainter.text = TextSpan(
         text: label,
         style: TextStyle(
-          color: selectedIndex == i ? AppColors.primary : AppColors.textSecondary,
+          color: selectedIndex == i
+              ? AppColors.primary
+              : AppColors.textSecondary,
           fontSize: 10,
           fontWeight: selectedIndex == i ? FontWeight.w800 : FontWeight.w600,
         ),
@@ -630,7 +639,14 @@ class _ProgressChartPainter extends CustomPainter {
       final controlX2 = p0.dx + (p1.dx - p0.dx) / 2;
       final controlY2 = p1.dy;
 
-      linePath.cubicTo(controlX1, controlY1, controlX2, controlY2, p1.dx, p1.dy);
+      linePath.cubicTo(
+        controlX1,
+        controlY1,
+        controlX2,
+        controlY2,
+        p1.dx,
+        p1.dy,
+      );
     }
 
     // Gradient area under curve
@@ -644,8 +660,8 @@ class _ProgressChartPainter extends CustomPainter {
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [
-          AppColors.primary.withOpacity(0.28),
-          AppColors.primary.withOpacity(0.01),
+          AppColors.primary.withValues(alpha: 0.28),
+          AppColors.primary.withValues(alpha: 0.01),
         ],
       ).createShader(Rect.fromLTWH(leftPad, topPad, chartWidth, chartHeight))
       ..style = PaintingStyle.fill;
@@ -669,7 +685,8 @@ class _ProgressChartPainter extends CustomPainter {
 
       // Glow halo
       final haloPaint = Paint()
-        ..color = (isSelected ? AppColors.primary : AppColors.primaryLight).withOpacity(isSelected ? 0.35 : 0.18)
+        ..color = (isSelected ? AppColors.primary : AppColors.primaryLight)
+            .withValues(alpha: isSelected ? 0.35 : 0.18)
         ..style = PaintingStyle.fill;
       canvas.drawCircle(pt, isSelected ? 12.0 : 7.0, haloPaint);
 
@@ -690,7 +707,7 @@ class _ProgressChartPainter extends CustomPainter {
 
   void _drawSinglePoint(Canvas canvas, Offset pt) {
     final haloPaint = Paint()
-      ..color = AppColors.primary.withOpacity(0.25)
+      ..color = AppColors.primary.withValues(alpha: 0.25)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(pt, 14.0, haloPaint);
 

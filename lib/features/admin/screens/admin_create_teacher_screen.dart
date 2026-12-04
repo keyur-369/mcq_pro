@@ -9,13 +9,16 @@ import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminCreateTeacherScreen extends StatefulWidget {
   final AppUser? teacher;
   const AdminCreateTeacherScreen({super.key, this.teacher});
 
   @override
-  State<AdminCreateTeacherScreen> createState() => _AdminCreateTeacherScreenState();
+  State<AdminCreateTeacherScreen> createState() =>
+      _AdminCreateTeacherScreenState();
 }
 
 class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
@@ -24,10 +27,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
   final _passwordController = TextEditingController();
 
   final Set<String> _selectedStandards = {'11', '12'};
-  final Map<String, Set<String>> _standardDivisions = {
-    '11': {},
-    '12': {},
-  };
+  final Map<String, Set<String>> _standardDivisions = {'11': {}, '12': {}};
   final Set<String> _selectedMediums = {'English'};
   final Set<String> _selectedSubjects = {'Physics', 'Chemistry'};
 
@@ -58,7 +58,8 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
         _selectedInstitution = 'Sharda Mandir';
       }
 
-      if (widget.teacher!.academicYear != null && widget.teacher!.academicYear!.isNotEmpty) {
+      if (widget.teacher!.academicYear != null &&
+          widget.teacher!.academicYear!.isNotEmpty) {
         _selectedAcademicYear = widget.teacher!.academicYear!;
         if (!_availableAcademicYears.contains(_selectedAcademicYear)) {
           _availableAcademicYears.add(_selectedAcademicYear);
@@ -110,7 +111,9 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
   }
 
   Future<void> _showCustomYearDialog() async {
-    final controller = TextEditingController(text: AcademicYearUtils.getCurrentAcademicYear());
+    final controller = TextEditingController(
+      text: AcademicYearUtils.getCurrentAcademicYear(),
+    );
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -121,7 +124,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
           children: [
             const Text(
               'Enter academic session batch (e.g. 2028-2029 or 2029-2030):',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: AppTextStyles.supporting,
             ),
             const SizedBox(height: 12),
             TextField(
@@ -129,7 +132,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
               decoration: const InputDecoration(
                 labelText: 'Academic Year',
                 hintText: 'YYYY-YYYY',
-                prefixIcon: Icon(Icons.school_outlined),
+                prefixIcon: Icon(AppIcons.schoolOutline),
               ),
             ),
           ],
@@ -175,7 +178,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     // Use clear alphanumeric characters (no confusing symbols like #, !, @)
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
     final rnd = Random();
-    final pass = List.generate(8, (_) => chars[rnd.nextInt(chars.length)]).join();
+    final pass = List.generate(
+      8,
+      (_) => chars[rnd.nextInt(chars.length)],
+    ).join();
     _passwordController.text = pass;
   }
 
@@ -183,7 +189,9 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     if (widget.teacher == null) return;
     setState(() => _isLoadingScopes = true);
     try {
-      final assignments = await SupabaseService().getTeacherAssignments(widget.teacher!.id);
+      final assignments = await SupabaseService().getTeacherAssignments(
+        widget.teacher!.id,
+      );
       if (assignments.isNotEmpty && mounted) {
         setState(() {
           _selectedStandards.clear();
@@ -195,7 +203,9 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
             if (a.standard.isNotEmpty) {
               _selectedStandards.add(a.standard);
               if (a.division.isNotEmpty) {
-                _standardDivisions.putIfAbsent(a.standard, () => <String>{}).add(a.division);
+                _standardDivisions
+                    .putIfAbsent(a.standard, () => <String>{})
+                    .add(a.division);
               }
             }
             if (a.medium.isNotEmpty) _selectedMediums.add(a.medium);
@@ -209,7 +219,9 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
 
           if (assignments.first.institution.isNotEmpty) {
             final aInst = assignments.first.institution.toLowerCase();
-            _selectedInstitution = aInst.contains('acc') ? 'Tuition ACC' : 'Sharda Mandir';
+            _selectedInstitution = aInst.contains('acc')
+                ? 'Tuition ACC'
+                : 'Sharda Mandir';
           }
           if (assignments.first.academicYear.isNotEmpty) {
             _selectedAcademicYear = assignments.first.academicYear;
@@ -219,7 +231,8 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
             }
           }
 
-          if (_selectedMediums.contains('Gujarati') && _selectedMediums.contains('English')) {
+          if (_selectedMediums.contains('Gujarati') &&
+              _selectedMediums.contains('English')) {
             _selectedMediums.clear();
             _selectedMediums.add('Both');
           }
@@ -227,11 +240,15 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
           // Clean up divisions according to institution to ensure no invalid cross-combinations
           if (_selectedInstitution == 'Sharda Mandir') {
             for (final std in _selectedStandards) {
-              _standardDivisions[std]?.removeWhere((d) => !['A', 'B', 'C'].contains(d.toUpperCase()));
+              _standardDivisions[std]?.removeWhere(
+                (d) => !['A', 'B', 'C'].contains(d.toUpperCase()),
+              );
             }
           } else if (_selectedInstitution == 'Tuition ACC') {
             for (final std in _selectedStandards) {
-              _standardDivisions[std]?.removeWhere((d) => d.toUpperCase() != 'ACC');
+              _standardDivisions[std]?.removeWhere(
+                (d) => d.toUpperCase() != 'ACC',
+              );
             }
           }
         });
@@ -272,7 +289,9 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
 
     if (!isEditing && (email.isEmpty || password.isEmpty)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill all required account details')),
+        const SnackBar(
+          content: Text('Please fill all required account details'),
+        ),
       );
       return;
     }
@@ -296,7 +315,11 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
       final divs = _standardDivisions[std];
       if (divs == null || divs.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Please select at least one Division for Standard $std')),
+          SnackBar(
+            content: Text(
+              'Please select at least one Division for Standard $std',
+            ),
+          ),
         );
         return;
       }
@@ -310,15 +333,25 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
         final invalid = divs.where((d) => d.toUpperCase() != 'ACC').toList();
         if (invalid.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Invalid divisions for Standard $std in Tuition ACC. Only ACC is allowed.')),
+            SnackBar(
+              content: Text(
+                'Invalid divisions for Standard $std in Tuition ACC. Only ACC is allowed.',
+              ),
+            ),
           );
           return;
         }
       } else {
-        final invalid = divs.where((d) => !['A', 'B', 'C'].contains(d.toUpperCase())).toList();
+        final invalid = divs
+            .where((d) => !['A', 'B', 'C'].contains(d.toUpperCase()))
+            .toList();
         if (invalid.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Invalid divisions for Standard $std in Sharda Mandir. Only Div A, Div B, Div C are allowed.')),
+            SnackBar(
+              content: Text(
+                'Invalid divisions for Standard $std in Sharda Mandir. Only Div A, Div B, Div C are allowed.',
+              ),
+            ),
           );
           return;
         }
@@ -341,7 +374,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
 
     setState(() => _isLoading = true);
     try {
-      final allDivisions = _standardDivisions.values.expand((s) => s).toSet().toList();
+      final allDivisions = _standardDivisions.values
+          .expand((s) => s)
+          .toSet()
+          .toList();
       final standardDivisionsMap = <String, List<String>>{};
       for (final std in _selectedStandards) {
         standardDivisionsMap[std] = (_standardDivisions[std] ?? {}).toList();
@@ -391,10 +427,20 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
             builder: (ctx) => AlertDialog(
               title: Row(
                 children: const [
-                  Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
+                  Icon(
+                    AppIcons.checkCircle,
+                    color: AppColors.success,
+                    size: 28,
+                  ),
                   SizedBox(width: 10),
                   Expanded(
-                    child: Text('Teacher Created!', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    child: Text(
+                      'Teacher Created!',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -402,7 +448,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Teacher $name has been registered successfully.', style: const TextStyle(fontSize: 14)),
+                  Text(
+                    'Teacher $name has been registered successfully.',
+                    style: const TextStyle(fontSize: 14),
+                  ),
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(12),
@@ -416,12 +465,19 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.email_outlined, size: 16, color: AppColors.textSecondary),
+                            const Icon(
+                              AppIcons.emailOutline,
+                              size: 16,
+                              color: AppColors.textSecondary,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 email,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
@@ -429,7 +485,11 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const Divider(height: 16),
                         Row(
                           children: [
-                            const Icon(Icons.key_rounded, size: 16, color: AppColors.textSecondary),
+                            const Icon(
+                              AppIcons.key,
+                              size: 16,
+                              color: AppColors.textSecondary,
+                            ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: SelectableText(
@@ -450,14 +510,18 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                   const SizedBox(height: 12),
                   const Text(
                     'The teacher will use this temporary password for first-time login, and will be prompted to create a new password.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    style: AppTextStyles.caption,
                   ),
                 ],
               ),
               actions: [
                 OutlinedButton.icon(
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: 'Email: $email\nTemporary Password: $password'));
+                    Clipboard.setData(
+                      ClipboardData(
+                        text: 'Email: $email\nTemporary Password: $password',
+                      ),
+                    );
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Copied login credentials to clipboard!'),
@@ -466,7 +530,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                       ),
                     );
                   },
-                  icon: const Icon(Icons.copy_rounded, size: 16),
+                  icon: const Icon(AppIcons.copy, size: 16),
                   label: const Text('Copy Credentials'),
                 ),
                 ElevatedButton(
@@ -487,7 +551,8 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
         if (errStr.contains('user_already_exists') ||
             errStr.contains('already registered') ||
             errStr.contains('already exists')) {
-          errStr = 'Email "$email" is already registered in Supabase. Please use a different/unique email address for this teacher.';
+          errStr =
+              'Email "$email" is already registered in Supabase. Please use a different/unique email address for this teacher.';
         }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -522,15 +587,20 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isEditing ? 'Teacher Account Info' : 'Teacher Account Details',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          isEditing
+                              ? 'Teacher Account Info'
+                              : 'Teacher Account Details',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         TextField(
                           controller: _nameController,
                           decoration: const InputDecoration(
                             labelText: 'Full Name',
-                            prefixIcon: Icon(Icons.person_outline_rounded),
+                            prefixIcon: Icon(AppIcons.personOutline),
                           ),
                         ),
                         const SizedBox(height: 14),
@@ -544,7 +614,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             helperText: isEditing
                                 ? 'Login ID cannot be modified once registered'
                                 : 'Must be a unique email address not already registered',
-                            prefixIcon: const Icon(Icons.alternate_email_rounded),
+                            prefixIcon: const Icon(AppIcons.atSign),
                           ),
                         ),
                         if (!isEditing) ...[
@@ -556,7 +626,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                   controller: _passwordController,
                                   decoration: const InputDecoration(
                                     labelText: 'Temporary Password',
-                                    prefixIcon: Icon(Icons.key_rounded),
+                                    prefixIcon: Icon(AppIcons.key),
                                   ),
                                 ),
                               ),
@@ -568,18 +638,20 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                     Clipboard.setData(ClipboardData(text: pw));
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text('Password copied to clipboard'),
+                                        content: Text(
+                                          'Password copied to clipboard',
+                                        ),
                                         duration: Duration(seconds: 2),
                                       ),
                                     );
                                   }
                                 },
-                                icon: const Icon(Icons.copy_rounded, size: 20),
+                                icon: const Icon(AppIcons.copy, size: 20),
                                 tooltip: 'Copy Password',
                               ),
                               IconButton(
                                 onPressed: _generateRandomPassword,
-                                icon: const Icon(Icons.refresh_rounded),
+                                icon: const Icon(AppIcons.refresh),
                                 tooltip: 'Regenerate Password',
                               ),
                             ],
@@ -601,26 +673,37 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             const Expanded(
                               child: Text(
                                 'Assign Teaching Scopes',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
                               ),
                             ),
                             if (_isLoadingScopes)
                               const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                           ],
                         ),
                         const SizedBox(height: 8),
                         const Text(
                           'Teacher will ONLY have access to tests and students matching assigned scopes.',
-                          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                          style: AppTextStyles.supporting,
                         ),
                         const SizedBox(height: 18),
 
                         // 1. Standards (Classes) — selectable chips
-                        const Text('Standards (Classes)', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const Text(
+                          'Standards (Classes)',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -630,7 +713,9 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                               showCheckmark: false,
                               label: Text('Standard $std'),
                               labelStyle: TextStyle(
-                                color: isSel ? Colors.white : AppColors.textSecondary,
+                                color: isSel
+                                    ? Colors.white
+                                    : AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
                               ),
@@ -639,7 +724,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                 setState(() {
                                   if (val) {
                                     _selectedStandards.add(std);
-                                    _standardDivisions.putIfAbsent(std, () => <String>{});
+                                    _standardDivisions.putIfAbsent(
+                                      std,
+                                      () => <String>{},
+                                    );
                                   } else {
                                     _selectedStandards.remove(std);
                                     _standardDivisions.remove(std);
@@ -652,7 +740,13 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 16),
 
                         // 2. Institution — Sharda mandir and Tuition ACC selectable chips
-                        const Text('Institution', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const Text(
+                          'Institution',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -706,14 +800,23 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 16),
 
                         // 3. Academic Year — dynamic dropdown with calendar picker
-                        const Text('Academic Year', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const Text(
+                          'Academic Year',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Row(
                           children: [
                             Expanded(
                               child: DropdownButtonFormField<String>(
                                 isExpanded: true,
-                                value: _availableAcademicYears.contains(_selectedAcademicYear)
+                                value:
+                                    _availableAcademicYears.contains(
+                                      _selectedAcademicYear,
+                                    )
                                     ? _selectedAcademicYear
                                     : _availableAcademicYears.first,
                                 dropdownColor: AppColors.surface,
@@ -724,27 +827,36 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                                 decoration: const InputDecoration(
-                                  contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
                                 ),
                                 items: [
-                                  ..._availableAcademicYears.map((e) => DropdownMenuItem(
-                                        value: e,
-                                        child: Text(
-                                          e,
-                                          style: const TextStyle(
-                                            color: AppColors.textPrimary,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
+                                  ..._availableAcademicYears.map(
+                                    (e) => DropdownMenuItem(
+                                      value: e,
+                                      child: Text(
+                                        e,
+                                        style: const TextStyle(
+                                          color: AppColors.textPrimary,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w500,
                                         ),
-                                      )),
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                      ),
+                                    ),
+                                  ),
                                   const DropdownMenuItem(
                                     value: '__custom__',
                                     child: Row(
                                       children: [
-                                        Icon(Icons.add_circle_outline_rounded, size: 16, color: AppColors.primary),
+                                        Icon(
+                                          AppIcons.addCircleOutline,
+                                          size: 16,
+                                          color: AppColors.primary,
+                                        ),
                                         SizedBox(width: 8),
                                         Text(
                                           '+ Custom Batch / Year...',
@@ -770,14 +882,19 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             const SizedBox(width: 8),
                             IconButton(
                               onPressed: _pickAcademicYearFromCalendar,
-                              icon: const Icon(Icons.calendar_month_rounded, color: AppColors.primary),
+                              icon: const Icon(
+                                AppIcons.calendarMonth,
+                                color: AppColors.primary,
+                              ),
                               tooltip: 'Pick Academic Year from Calendar',
                               style: IconButton.styleFrom(
                                 backgroundColor: AppColors.cardLight,
                                 padding: const EdgeInsets.all(12),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(color: AppColors.border),
+                                  side: const BorderSide(
+                                    color: AppColors.border,
+                                  ),
                                 ),
                               ),
                             ),
@@ -786,12 +903,21 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 16),
 
                         // 4. Divisions / Groups — separate chip set per selected standard
-                        const Text('Divisions / Groups', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const Text(
+                          'Divisions / Groups',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         if (_selectedInstitution == null)
                           Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.cardLight,
                               borderRadius: BorderRadius.circular(12),
@@ -799,7 +925,11 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             ),
                             child: const Row(
                               children: [
-                                Icon(Icons.touch_app_outlined, size: 18, color: AppColors.textMuted),
+                                Icon(
+                                  AppIcons.touchApp,
+                                  size: 18,
+                                  color: AppColors.textMuted,
+                                ),
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -817,7 +947,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         else if (_selectedStandards.isEmpty)
                           Container(
                             width: double.infinity,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.cardLight,
                               borderRadius: BorderRadius.circular(12),
@@ -825,7 +958,11 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             ),
                             child: const Row(
                               children: [
-                                Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textMuted),
+                                Icon(
+                                  AppIcons.infoOutline,
+                                  size: 18,
+                                  color: AppColors.textMuted,
+                                ),
                                 SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
@@ -842,15 +979,21 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                           )
                         else ...[
                           ...(_selectedStandards.toList()..sort()).map((std) {
-                            final currentDivs = _standardDivisions.putIfAbsent(std, () => <String>{});
-                            final isAllSelected = _divisionOptions.isNotEmpty &&
+                            final currentDivs = _standardDivisions.putIfAbsent(
+                              std,
+                              () => <String>{},
+                            );
+                            final isAllSelected =
+                                _divisionOptions.isNotEmpty &&
                                 currentDivs.length == _divisionOptions.length;
 
                             return Container(
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.cardLight.withOpacity(0.6),
+                                color: AppColors.cardLight.withValues(
+                                  alpha: 0.6,
+                                ),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(color: AppColors.border),
                               ),
@@ -860,14 +1003,19 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                   Row(
                                     children: [
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
                                         decoration: BoxDecoration(
                                           gradient: const LinearGradient(
                                             colors: AppColors.primaryGradient,
                                             begin: Alignment.topLeft,
                                             end: Alignment.bottomRight,
                                           ),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
                                         ),
                                         child: Text(
                                           'Standard $std',
@@ -890,21 +1038,31 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                       const Spacer(),
                                       TextButton(
                                         style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
                                           minimumSize: Size.zero,
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
                                         ),
                                         onPressed: () {
                                           setState(() {
                                             if (isAllSelected) {
                                               currentDivs.clear();
                                             } else {
-                                              currentDivs.addAll(_divisionOptions.map((d) => d['val']!));
+                                              currentDivs.addAll(
+                                                _divisionOptions.map(
+                                                  (d) => d['val']!,
+                                                ),
+                                              );
                                             }
                                           });
                                         },
                                         child: Text(
-                                          isAllSelected ? 'Clear All' : 'Select All',
+                                          isAllSelected
+                                              ? 'Clear All'
+                                              : 'Select All',
                                           style: const TextStyle(
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.w700,
@@ -919,12 +1077,16 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                     spacing: 8,
                                     runSpacing: 6,
                                     children: _divisionOptions.map((div) {
-                                      final isSel = currentDivs.contains(div['val']);
+                                      final isSel = currentDivs.contains(
+                                        div['val'],
+                                      );
                                       return FilterChip(
                                         showCheckmark: false,
                                         label: Text(div['label']!),
                                         labelStyle: TextStyle(
-                                          color: isSel ? Colors.white : AppColors.textSecondary,
+                                          color: isSel
+                                              ? Colors.white
+                                              : AppColors.textSecondary,
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
                                         ),
@@ -949,7 +1111,13 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 16),
 
                         // 5. Mediums — Gujarati, English, Both (Gujarati & English) selectable chips
-                        const Text('Mediums', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const Text(
+                          'Mediums',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -957,9 +1125,15 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             final isSel = _selectedMediums.contains(med);
                             return FilterChip(
                               showCheckmark: false,
-                              label: Text(med == 'Both' ? 'Both (Gujarati & English)' : med),
+                              label: Text(
+                                med == 'Both'
+                                    ? 'Both (Gujarati & English)'
+                                    : med,
+                              ),
                               labelStyle: TextStyle(
-                                color: isSel ? Colors.white : AppColors.textSecondary,
+                                color: isSel
+                                    ? Colors.white
+                                    : AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
                               ),
@@ -989,32 +1163,42 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 16),
 
                         // 6. Assigned Subjects — Physics, Chemistry, Biology, Math selectable chips
-                        const Text('Assigned Subjects', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                        const Text(
+                          'Assigned Subjects',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
-                          children: ['Physics', 'Chemistry', 'Biology', 'Math'].map((sub) {
-                            final isSel = _selectedSubjects.contains(sub);
-                            return FilterChip(
-                              showCheckmark: false,
-                              label: Text(sub),
-                              labelStyle: TextStyle(
-                                color: isSel ? Colors.white : AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                              selected: isSel,
-                              onSelected: (val) {
-                                setState(() {
-                                  if (val) {
-                                    _selectedSubjects.add(sub);
-                                  } else {
-                                    _selectedSubjects.remove(sub);
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
+                          children: ['Physics', 'Chemistry', 'Biology', 'Math']
+                              .map((sub) {
+                                final isSel = _selectedSubjects.contains(sub);
+                                return FilterChip(
+                                  showCheckmark: false,
+                                  label: Text(sub),
+                                  labelStyle: TextStyle(
+                                    color: isSel
+                                        ? Colors.white
+                                        : AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                  selected: isSel,
+                                  onSelected: (val) {
+                                    setState(() {
+                                      if (val) {
+                                        _selectedSubjects.add(sub);
+                                      } else {
+                                        _selectedSubjects.remove(sub);
+                                      }
+                                    });
+                                  },
+                                );
+                              })
+                              .toList(),
                         ),
                       ],
                     ),
@@ -1028,12 +1212,22 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                       onPressed: _isLoading ? null : _saveTeacher,
                       icon: _isLoading
                           ? const SizedBox.shrink()
-                          : Icon(isEditing ? Icons.save_rounded : Icons.person_add_alt_1_rounded),
+                          : Icon(
+                              isEditing ? AppIcons.save : AppIcons.personAddAlt,
+                            ),
                       label: _isLoading
-                          ? const SpinKitThreeBounce(color: Colors.white, size: 20)
+                          ? const SpinKitThreeBounce(
+                              color: Colors.white,
+                              size: 20,
+                            )
                           : Text(
-                              isEditing ? 'Update Teacher & Scope' : 'Create Teacher & Assign Permissions',
-                              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                              isEditing
+                                  ? 'Update Teacher & Scope'
+                                  : 'Create Teacher & Assign Permissions',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
                             ),
                     ),
                   ),

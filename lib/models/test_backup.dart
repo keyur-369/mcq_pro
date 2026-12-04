@@ -7,7 +7,8 @@ class TestBackup {
   final String? drivePath;
   final String filename;
   final String? fileChecksum;
-  final String status; // 'pending', 'uploading', 'completed', 'failed', 'needs_configuration'
+  final String
+  status; // 'pending', 'uploading', 'completed', 'failed', 'needs_configuration'
   final String? errorMessage;
   final int retryCount;
   final DateTime? lastAttemptAt;
@@ -50,9 +51,15 @@ class TestBackup {
       status: map['status'] ?? 'pending',
       errorMessage: map['error_message'],
       retryCount: map['retry_count'] ?? 0,
-      lastAttemptAt: map['last_attempt_at'] != null ? DateTime.parse(map['last_attempt_at']) : null,
-      completedAt: map['completed_at'] != null ? DateTime.parse(map['completed_at']) : null,
-      createdAt: map['created_at'] != null ? DateTime.parse(map['created_at']) : null,
+      lastAttemptAt: map['last_attempt_at'] != null
+          ? DateTime.parse(map['last_attempt_at'])
+          : null,
+      completedAt: map['completed_at'] != null
+          ? DateTime.parse(map['completed_at'])
+          : null,
+      createdAt: map['created_at'] != null
+          ? DateTime.parse(map['created_at'])
+          : null,
     );
   }
 

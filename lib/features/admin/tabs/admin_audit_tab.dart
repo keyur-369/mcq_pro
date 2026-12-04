@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminAuditTab extends StatefulWidget {
   const AdminAuditTab({super.key});
@@ -73,7 +75,11 @@ class _AdminAuditTabState extends State<AdminAuditTab>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline_rounded, size: 48, color: AppColors.error),
+                  const Icon(
+                    AppIcons.errorOutline,
+                    size: 48,
+                    color: AppColors.error,
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'Failed to load audit history',
@@ -83,7 +89,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                   Text(
                     _errorMessage!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                    style: AppTextStyles.caption,
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
@@ -92,7 +98,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                       foregroundColor: Colors.white,
                     ),
                     onPressed: _loadAuditLogs,
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(AppIcons.refresh),
                     label: const Text('Retry'),
                   ),
                 ],
@@ -114,7 +120,11 @@ class _AdminAuditTabState extends State<AdminAuditTab>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.history_edu_rounded, size: 56, color: AppColors.textMuted),
+                  const Icon(
+                    AppIcons.historyEdu,
+                    size: 56,
+                    color: AppColors.textMuted,
+                  ),
                   const SizedBox(height: 14),
                   const Text(
                     'No audit logs recorded yet',
@@ -124,12 +134,12 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                   const Text(
                     'Administrative events and security actions will be recorded here.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                    style: AppTextStyles.caption,
                   ),
                   const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: _loadAuditLogs,
-                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    icon: const Icon(AppIcons.refresh, size: 16),
                     label: const Text('Refresh'),
                   ),
                 ],
@@ -163,7 +173,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(
-                    Icons.shield_outlined,
+                    AppIcons.shieldOutline,
                     color: AppColors.primary,
                     size: 18,
                   ),
@@ -184,10 +194,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                       const SizedBox(height: 3),
                       Text(
                         'Target: ${log["target_type"] ?? "N/A"} (${log["target_id"] ?? ""}) by ${log["actor_email"] ?? "admin"}',
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
-                          fontSize: 12,
-                        ),
+                        style: AppTextStyles.caption,
                       ),
                       if (date != null) ...[
                         const SizedBox(height: 4),

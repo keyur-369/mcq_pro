@@ -1,152 +1,21 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/widgets/glass_card.dart';
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:mcq_test_app/models/test.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/widgets/app_content_width.dart';
 
 /// ---------------------------------------------------------------------------
 /// Liquid glass primitive (same look as the dashboard and create-test screens).
 /// Tip: move this into core/widgets/glass_card.dart and share it everywhere.
 /// ---------------------------------------------------------------------------
-class _GlassCard extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final double radius;
-  final double blur;
-  final Color? tint;
-  final VoidCallback? onTap;
-
-  const _GlassCard({
-    required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.radius = 26,
-    this.blur = 22,
-    this.tint,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final br = BorderRadius.circular(radius);
-    final innerBr = BorderRadius.circular(radius - 1.2);
-    final base = tint ?? Colors.white;
-    final glow = tint ?? AppColors.primary;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: br,
-        boxShadow: [
-          BoxShadow(
-            color: glow.withOpacity(0.15),
-            blurRadius: 28,
-            offset: const Offset(0, 14),
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(1.2),
-        decoration: BoxDecoration(
-          borderRadius: br,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white.withOpacity(0.95),
-              Colors.white.withOpacity(0.25),
-              Colors.white.withOpacity(0.10),
-              Colors.white.withOpacity(0.55),
-            ],
-            stops: const [0.0, 0.35, 0.65, 1.0],
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: innerBr,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          base.withOpacity(0.50),
-                          base.withOpacity(0.16),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -40,
-                  bottom: -40,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 130,
-                      height: 130,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            glow.withOpacity(0.16),
-                            glow.withOpacity(0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: 56,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withOpacity(0.32),
-                            Colors.white.withOpacity(0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: onTap,
-                    borderRadius: innerBr,
-                    splashColor: Colors.white.withOpacity(0.25),
-                    highlightColor: Colors.white.withOpacity(0.10),
-                    child: Padding(padding: padding, child: child),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class TeacherStudentsScreen extends StatefulWidget {
   const TeacherStudentsScreen({super.key});
 
@@ -278,7 +147,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
     // Biology: only matches if student's group is Biology (or default/general)
     if (isBiology) {
-      return grp.isEmpty || grp == 'biology' || grp == 'bio' || grp == 'b' || grp == 'science';
+      return grp.isEmpty ||
+          grp == 'biology' ||
+          grp == 'bio' ||
+          grp == 'b' ||
+          grp == 'science';
     }
 
     // Math: only matches if student's group is Math/Maths
@@ -320,7 +193,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       if (_selectedSubject != 'all') {
         final subs = _getTeachingSubjectsForStudent(student);
         if (!subs.any(
-              (s) => s.toLowerCase() == _selectedSubject.toLowerCase(),
+          (s) => s.toLowerCase() == _selectedSubject.toLowerCase(),
         )) {
           return false;
         }
@@ -358,9 +231,9 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
         final matches =
             name.contains(query) ||
-                email.contains(query) ||
-                roll.contains(query) ||
-                div.contains(query);
+            email.contains(query) ||
+            roll.contains(query) ||
+            div.contains(query);
         if (!matches) return false;
       }
 
@@ -432,10 +305,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                         : _errorMessage != null
                         ? _buildErrorView()
                         : RefreshIndicator(
-                      onRefresh: _loadData,
-                      color: AppColors.primary,
-                      child: _buildBodyContent(),
-                    ),
+                            onRefresh: _loadData,
+                            color: AppColors.primary,
+                            child: _buildBodyContent(),
+                          ),
                   ),
                 ],
               ),
@@ -467,7 +340,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: RadialGradient(
-              colors: [color.withOpacity(opacity), color.withOpacity(0.0)],
+              colors: [
+                color.withValues(alpha: opacity),
+                color.withValues(alpha: 0.0),
+              ],
             ),
           ),
         ),
@@ -487,7 +363,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
-      child: _GlassCard(
+      child: GlassCard(
         radius: 26,
         blur: 26,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -495,13 +371,13 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           children: [
             Tooltip(
               message: 'Back',
-              child: _GlassCard(
+              child: GlassCard(
                 radius: 15,
                 blur: 12,
                 padding: const EdgeInsets.all(10),
                 onTap: () => Navigator.pop(context),
                 child: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
+                  AppIcons.backChevron,
                   size: 18,
                   color: AppColors.textPrimary,
                 ),
@@ -527,24 +403,20 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.captionStrong,
                   ),
                 ],
               ),
             ),
             Tooltip(
               message: 'Refresh',
-              child: _GlassCard(
+              child: GlassCard(
                 radius: 15,
                 blur: 12,
                 padding: const EdgeInsets.all(10),
                 onTap: _loadData,
                 child: const Icon(
-                  Icons.refresh_rounded,
+                  AppIcons.refresh,
                   size: 20,
                   color: AppColors.primary,
                 ),
@@ -561,7 +433,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   // ---------------------------------------------------------------------------
   Widget _buildLoadingView() {
     return Center(
-      child: _GlassCard(
+      child: GlassCard(
         radius: 28,
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 28),
         child: const Column(
@@ -590,13 +462,13 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
-        child: _GlassCard(
+        child: GlassCard(
           tint: AppColors.error,
           padding: const EdgeInsets.fromLTRB(22, 28, 22, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _iconOrb(Icons.error_outline_rounded, AppColors.error),
+              _iconOrb(AppIcons.errorOutline, AppColors.error),
               const SizedBox(height: 16),
               const Text(
                 'Unable to load students',
@@ -619,7 +491,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               const SizedBox(height: 20),
               _gradientButton(
                 label: 'Try Again',
-                icon: Icons.refresh_rounded,
+                icon: AppIcons.refresh,
                 onTap: _loadData,
               ),
             ],
@@ -635,14 +507,20 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
-          colors: [color.withOpacity(0.28), color.withOpacity(0.08)],
+          colors: [
+            color.withValues(alpha: 0.28),
+            color.withValues(alpha: 0.08),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: Colors.white.withOpacity(0.8), width: 1.2),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.8),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
-            color: color.withOpacity(0.25),
+            color: color.withValues(alpha: 0.25),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -665,10 +543,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: Colors.white.withOpacity(0.55)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.35),
+            color: AppColors.primary.withValues(alpha: 0.35),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),
@@ -713,11 +591,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 28),
         children: [
           _buildSimpleMessageCard(
-            icon: Icons.assignment_late_outlined,
+            icon: AppIcons.assignmentLateOutline,
             iconColor: AppColors.warning,
             title: 'No Teaching Assignments',
             message:
-            'You have not been assigned any subjects, division, language, standard, or institution yet.\n\nPlease contact the administrator to assign your classes.',
+                'You have not been assigned any subjects, division, language, standard, or institution yet.\n\nPlease contact the administrator to assign your classes.',
           ),
         ],
       );
@@ -734,11 +612,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           _buildScopeOverviewCard(),
           const SizedBox(height: 22),
           _buildSimpleMessageCard(
-            icon: Icons.people_outline_rounded,
+            icon: AppIcons.peopleOutline,
             iconColor: AppColors.secondary,
             title: 'No Students Found',
             message:
-            'There are currently no students enrolled under your assigned subjects, division, language, standard, and institution.',
+                'There are currently no students enrolled under your assigned subjects, division, language, standard, and institution.',
           ),
         ],
       );
@@ -774,7 +652,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         const SizedBox(height: 12),
         if (filtered.isEmpty)
           _buildSimpleMessageCard(
-            icon: Icons.search_off_rounded,
+            icon: AppIcons.searchOff,
             iconColor: AppColors.textMuted,
             title: 'No Matching Students',
             message: _searchQuery.isNotEmpty
@@ -815,7 +693,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     final mediums = _assignments.map((a) => a.medium).toSet().join(', ');
     final subjects = _assignments.map((a) => a.subject).toSet().join(', ');
 
-    return _GlassCard(
+    return GlassCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -825,12 +703,14 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               Container(
                 padding: const EdgeInsets.all(9),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.5),
+                  color: Colors.white.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(13),
-                  border: Border.all(color: Colors.white.withOpacity(0.75)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.75),
+                  ),
                 ),
                 child: const Icon(
-                  Icons.verified_user_rounded,
+                  AppIcons.verifiedUser,
                   size: 18,
                   color: AppColors.primary,
                 ),
@@ -847,11 +727,16 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: AppColors.success.withOpacity(0.16),
+                  color: AppColors.success.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: AppColors.success.withOpacity(0.35)),
+                  border: Border.all(
+                    color: AppColors.success.withValues(alpha: 0.35),
+                  ),
                 ),
                 child: const Text(
                   'Active Scope',
@@ -869,11 +754,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _buildScopeChip(Icons.account_balance_rounded, institutions),
-              _buildScopeChip(Icons.school_rounded, standards),
-              _buildScopeChip(Icons.meeting_room_rounded, divisions),
-              _buildScopeChip(Icons.translate_rounded, mediums),
-              _buildScopeChip(Icons.menu_book_rounded, subjects),
+              _buildScopeChip(AppIcons.institution, institutions),
+              _buildScopeChip(AppIcons.school, standards),
+              _buildScopeChip(AppIcons.meetingRoom, divisions),
+              _buildScopeChip(AppIcons.translate, mediums),
+              _buildScopeChip(AppIcons.menuBook, subjects),
             ],
           ),
         ],
@@ -884,43 +769,40 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   Widget _buildScopeChip(IconData icon, String text) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                Colors.white.withOpacity(0.60),
-                Colors.white.withOpacity(0.25),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            border: Border.all(color: Colors.white.withOpacity(0.75)),
-            borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Colors.white.withValues(alpha: 0.60),
+              Colors.white.withValues(alpha: 0.25),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
           ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 260),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 13, color: AppColors.primary),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.75)),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 260),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13, color: AppColors.primary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -942,7 +824,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           child: _buildMetricTile(
             label: 'Total',
             value: '$totalCount',
-            icon: Icons.groups_rounded,
+            icon: AppIcons.groups,
             color: AppColors.primary,
           ),
         ),
@@ -951,7 +833,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           child: _buildMetricTile(
             label: 'Active',
             value: '$activeCount',
-            icon: Icons.check_circle_rounded,
+            icon: AppIcons.checkCircle,
             color: AppColors.success,
           ),
         ),
@@ -960,7 +842,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           child: _buildMetricTile(
             label: 'Std 11',
             value: '$std11Count',
-            icon: Icons.school_rounded,
+            icon: AppIcons.school,
             color: AppColors.accent,
           ),
         ),
@@ -969,7 +851,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           child: _buildMetricTile(
             label: 'Std 12',
             value: '$std12Count',
-            icon: Icons.workspace_premium_rounded,
+            icon: AppIcons.premium,
             color: AppColors.warning,
           ),
         ),
@@ -983,7 +865,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     required IconData icon,
     required Color color,
   }) {
-    return _GlassCard(
+    return GlassCard(
       radius: 20,
       blur: 16,
       tint: color,
@@ -1048,17 +930,13 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Search bar
-        _GlassCard(
+        GlassCard(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
           radius: 20,
           blur: 18,
           child: Row(
             children: [
-              const Icon(
-                Icons.search_rounded,
-                color: AppColors.primary,
-                size: 22,
-              ),
+              const Icon(AppIcons.search, color: AppColors.primary, size: 22),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
@@ -1094,11 +972,13 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                     padding: const EdgeInsets.all(5),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.6),
-                      border: Border.all(color: Colors.white.withOpacity(0.8)),
+                      color: Colors.white.withValues(alpha: 0.6),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
                     ),
                     child: const Icon(
-                      Icons.close_rounded,
+                      AppIcons.close,
                       size: 15,
                       color: AppColors.textSecondary,
                     ),
@@ -1123,7 +1003,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               if (assignedSubjects.length > 1) ...[
                 _buildFilterDropdown(
                   label: 'Subject',
-                  icon: Icons.menu_book_rounded,
+                  icon: AppIcons.menuBook,
                   currentValue: _selectedSubject,
                   options: [
                     {'val': 'all', 'label': 'All Subjects'},
@@ -1137,12 +1017,12 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               if (assignedStandards.length > 1) ...[
                 _buildFilterDropdown(
                   label: 'Standard',
-                  icon: Icons.school_rounded,
+                  icon: AppIcons.school,
                   currentValue: _selectedClass,
                   options: [
                     {'val': 'all', 'label': 'All Standards'},
                     ...assignedStandards.map(
-                          (s) => {'val': s, 'label': 'Std $s'},
+                      (s) => {'val': s, 'label': 'Std $s'},
                     ),
                   ],
                   onSelected: (val) => setState(() => _selectedClass = val),
@@ -1153,12 +1033,12 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               if (assignedDivisions.length > 1) ...[
                 _buildFilterDropdown(
                   label: 'Division',
-                  icon: Icons.meeting_room_rounded,
+                  icon: AppIcons.meetingRoom,
                   currentValue: _selectedDivision,
                   options: [
                     {'val': 'all', 'label': 'All Divisions'},
                     ...assignedDivisions.map(
-                          (d) => {'val': d, 'label': 'Div $d'},
+                      (d) => {'val': d, 'label': 'Div $d'},
                     ),
                   ],
                   onSelected: (val) => setState(() => _selectedDivision = val),
@@ -1169,7 +1049,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               if (assignedMediums.length > 1) ...[
                 _buildFilterDropdown(
                   label: 'Language',
-                  icon: Icons.translate_rounded,
+                  icon: AppIcons.translate,
                   currentValue: _selectedMedium,
                   options: [
                     {'val': 'all', 'label': 'All Languages'},
@@ -1182,7 +1062,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
               _buildFilterDropdown(
                 label: 'Status',
-                icon: Icons.toggle_on_rounded,
+                icon: AppIcons.toggleOn,
                 currentValue: _selectedStatus,
                 options: const [
                   {'val': 'all', 'label': 'All Status'},
@@ -1201,37 +1081,34 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   Widget _buildClearPill() {
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Material(
-          color: AppColors.error.withOpacity(0.14),
-          child: InkWell(
-            onTap: _clearAllFilters,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.error.withOpacity(0.4)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.filter_alt_off_rounded,
-                    size: 14,
+      child: Material(
+        color: AppColors.error.withValues(alpha: 0.14),
+        child: InkWell(
+          onTap: _clearAllFilters,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  AppIcons.filterOff,
+                  size: 14,
+                  color: AppColors.error,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Clear ($_activeFilterCount)',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
                     color: AppColors.error,
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Clear ($_activeFilterCount)',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.error,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1248,18 +1125,18 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }) {
     final isSelected = currentValue != 'all';
     final currentLabel = options.firstWhere(
-          (opt) => opt['val'] == currentValue,
+      (opt) => opt['val'] == currentValue,
       orElse: () => {'label': label},
     )['label']!;
 
     return PopupMenuButton<String>(
       onSelected: onSelected,
-      color: Colors.white.withOpacity(0.97),
+      color: Colors.white.withValues(alpha: 0.97),
       surfaceTintColor: Colors.transparent,
       elevation: 10,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: Colors.white.withOpacity(0.9)),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.9)),
       ),
       itemBuilder: (context) {
         return options.map((opt) {
@@ -1269,11 +1146,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
             child: Row(
               children: [
                 if (isItemActive)
-                  const Icon(
-                    Icons.check_rounded,
-                    size: 16,
-                    color: AppColors.primary,
-                  )
+                  const Icon(AppIcons.check, size: 16, color: AppColors.primary)
                 else
                   const SizedBox(width: 16),
                 const SizedBox(width: 8),
@@ -1295,59 +1168,56 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       },
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: isSelected
-                    ? [
-                  AppColors.primary.withOpacity(0.24),
-                  AppColors.primary.withOpacity(0.08),
-                ]
-                    : [
-                  Colors.white.withOpacity(0.60),
-                  Colors.white.withOpacity(0.25),
-                ],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isSelected
-                    ? AppColors.primary.withOpacity(0.55)
-                    : Colors.white.withOpacity(0.8),
-                width: isSelected ? 1.4 : 1.2,
-              ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isSelected
+                  ? [
+                      AppColors.primary.withValues(alpha: 0.24),
+                      AppColors.primary.withValues(alpha: 0.08),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: 0.60),
+                      Colors.white.withValues(alpha: 0.25),
+                    ],
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 14,
-                  color: isSelected ? AppColors.primary : AppColors.textMuted,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  currentLabel,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 16,
-                  color: isSelected ? AppColors.primary : AppColors.textMuted,
-                ),
-              ],
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isSelected
+                  ? AppColors.primary.withValues(alpha: 0.55)
+                  : Colors.white.withValues(alpha: 0.8),
+              width: isSelected ? 1.4 : 1.2,
             ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: isSelected ? AppColors.primary : AppColors.textMuted,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                currentLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
+                  color: isSelected
+                      ? AppColors.primary
+                      : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                AppIcons.arrowDropDown,
+                size: 16,
+                color: isSelected ? AppColors.primary : AppColors.textMuted,
+              ),
+            ],
           ),
         ),
       ),
@@ -1369,7 +1239,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
             borderRadius: BorderRadius.circular(20),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.35),
+                color: AppColors.primary.withValues(alpha: 0.35),
                 blurRadius: 8,
               ),
             ],
@@ -1390,9 +1260,9 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.55),
+            color: Colors.white.withValues(alpha: 0.55),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withOpacity(0.8)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
           ),
           child: const Text(
             'Under Your Scope',
@@ -1429,15 +1299,15 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                 colors: active
                     ? AppColors.primaryGradient
                     : [
-                  AppColors.textMuted.withOpacity(0.55),
-                  AppColors.textMuted.withOpacity(0.35),
-                ],
+                        AppColors.textMuted.withValues(alpha: 0.55),
+                        AppColors.textMuted.withValues(alpha: 0.35),
+                      ],
               ),
-              border: Border.all(color: Colors.white.withOpacity(0.85)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.85)),
               boxShadow: [
                 BoxShadow(
                   color: (active ? AppColors.primary : AppColors.textMuted)
-                      .withOpacity(0.30),
+                      .withValues(alpha: 0.30),
                   blurRadius: 12,
                   offset: const Offset(0, 5),
                 ),
@@ -1472,7 +1342,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
   Widget _buildStudentCard(AppUser student) {
     final displayName =
-    (student.name != null && student.name!.trim().isNotEmpty)
+        (student.name != null && student.name!.trim().isNotEmpty)
         ? student.name!.trim()
         : 'Student';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
@@ -1483,7 +1353,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     final group = student.studentGroup;
     final assignedSubjects = _getTeachingSubjectsForStudent(student);
 
-    return _GlassCard(
+    return GlassCard(
       radius: 24,
       padding: const EdgeInsets.all(14),
       onTap: () => _showStudentDetailsSheet(student),
@@ -1517,10 +1387,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: AppColors.primary.withOpacity(0.3),
+                          color: AppColors.primary.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Text(
@@ -1542,7 +1412,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                     _buildBadge('Std $std • $div', AppColors.accent),
                     _buildBadge(medium, AppColors.secondary),
                     if (group != null && group.isNotEmpty)
-                      _buildBadge('Group: $group', const Color(0xFF6366F1)),
+                      _buildBadge('Group: $group', AppColors.primary),
                     if (assignedSubjects.isNotEmpty)
                       _buildBadge(
                         'Assigned: ${assignedSubjects.join(', ')}',
@@ -1556,7 +1426,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                 Row(
                   children: [
                     const Icon(
-                      Icons.mail_outline_rounded,
+                      AppIcons.mailOutline,
                       size: 13,
                       color: AppColors.textMuted,
                     ),
@@ -1564,10 +1434,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
                     Expanded(
                       child: Text(
                         student.email,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.caption,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1582,11 +1449,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withOpacity(0.45),
-              border: Border.all(color: Colors.white.withOpacity(0.7)),
+              color: Colors.white.withValues(alpha: 0.45),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
             ),
             child: const Icon(
-              Icons.arrow_forward_ios_rounded,
+              AppIcons.forwardChevron,
               size: 12,
               color: AppColors.textMuted,
             ),
@@ -1601,10 +1468,13 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [color.withOpacity(0.18), color.withOpacity(0.08)],
+          colors: [
+            color.withValues(alpha: 0.18),
+            color.withValues(alpha: 0.08),
+          ],
         ),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.30)),
+        border: Border.all(color: color.withValues(alpha: 0.30)),
       ),
       child: Text(
         text,
@@ -1627,7 +1497,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
     required String message,
     bool showResetButton = false,
   }) {
-    return _GlassCard(
+    return GlassCard(
       tint: iconColor,
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
       child: Center(
@@ -1660,7 +1530,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
               const SizedBox(height: 20),
               _gradientButton(
                 label: 'Reset All Filters',
-                icon: Icons.refresh_rounded,
+                icon: AppIcons.refresh,
                 onTap: _clearAllFilters,
               ),
             ],
@@ -1675,7 +1545,7 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   // ---------------------------------------------------------------------------
   void _showStudentDetailsSheet(AppUser student) {
     final displayName =
-    (student.name != null && student.name!.trim().isNotEmpty)
+        (student.name != null && student.name!.trim().isNotEmpty)
         ? student.name!.trim()
         : 'Student';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
@@ -1694,393 +1564,377 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       builder: (ctx) {
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-            child: Container(
-              height: MediaQuery.of(ctx).size.height * 0.85,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withOpacity(0.88),
-                    Colors.white.withOpacity(0.74),
-                  ],
-                ),
-                border: Border(
-                  top: BorderSide(
-                    color: Colors.white.withOpacity(0.9),
-                    width: 1.5,
-                  ),
+          child: Container(
+            height: MediaQuery.of(ctx).size.height * 0.85,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: 0.88),
+                  Colors.white.withValues(alpha: 0.74),
+                ],
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  width: 1.5,
                 ),
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 12),
-                  Center(
-                    child: Container(
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppColors.textMuted.withOpacity(0.4),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
+            ),
+            child: Column(
+              children: [
+                const SizedBox(height: 12),
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.textMuted.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(4),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Row(
-                      children: [
-                        _buildAvatar(initial, student.isActive, size: 52),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.3,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                student.email,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        GestureDetector(
-                          onTap: () => Navigator.pop(ctx),
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: Colors.white.withOpacity(0.6),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.9),
-                              ),
-                            ),
-                            child: const Icon(
-                              Icons.close_rounded,
-                              size: 18,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 14,
-                    ),
-                    child: Container(
-                      height: 1,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.white.withOpacity(0.0),
-                            AppColors.textMuted.withOpacity(0.35),
-                            Colors.white.withOpacity(0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      children: [
-                        _buildSectionTitle('Academic Information'),
-                        const SizedBox(height: 12),
-                        GridView.count(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                          childAspectRatio: 2.2,
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Row(
+                    children: [
+                      _buildAvatar(initial, student.isActive, size: 52),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildInfoTile(
-                              'Roll Number',
-                              '#${student.rollNo ?? "-"}',
-                              Icons.tag_rounded,
+                            Text(
+                              displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.3,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
-                            _buildInfoTile(
-                              'Class & Div',
-                              'Std ${student.studentClass ?? "-"} - ${student.division ?? "-"}',
-                              Icons.school_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Language',
-                              student.medium ?? '-',
-                              Icons.translate_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Selected Group',
-                              student.studentGroup ?? 'Biology',
-                              Icons.category_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Enrolled Subjects',
-                              student.enrolledSubjects.join(', '),
-                              Icons.collections_bookmark_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Institution',
-                              student.institution ?? 'Sharda Mandir',
-                              Icons.account_balance_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Academic Year',
-                              student.academicYear ?? '2026-2027',
-                              Icons.event_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Teaching Subject',
-                              assignedSubjects.isNotEmpty
-                                  ? assignedSubjects.join(', ')
-                                  : 'Assigned',
-                              Icons.menu_book_rounded,
-                            ),
-                            _buildInfoTile(
-                              'Account Status',
-                              student.isActive ? 'Active' : 'Disabled',
-                              student.isActive
-                                  ? Icons.check_circle_rounded
-                                  : Icons.block_rounded,
-                              valueColor: student.isActive
-                                  ? AppColors.success
-                                  : AppColors.error,
+                            const SizedBox(height: 2),
+                            Text(
+                              student.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.caption,
                             ),
                           ],
                         ),
-                        const SizedBox(height: 26),
-                        _buildSectionTitle('Recent Tests by You'),
-                        const SizedBox(height: 12),
-                        FutureBuilder<List<Map<String, dynamic>>>(
-                          future: attemptsFuture,
-                          builder: (context, snapshot) {
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting) {
-                              return const Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(24),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                      ),
+                      GestureDetector(
+                        onTap: () => Navigator.pop(ctx),
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: 0.6),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                          ),
+                          child: const Icon(
+                            AppIcons.close,
+                            size: 18,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  child: Container(
+                    height: 1,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.white.withValues(alpha: 0.0),
+                          AppColors.textMuted.withValues(alpha: 0.35),
+                          Colors.white.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    children: [
+                      _buildSectionTitle('Academic Information'),
+                      const SizedBox(height: 12),
+                      AppFixedHeightGrid(
+                        tileHeight: 76,
+                        spacing: 10,
+                        children: [
+                          _buildInfoTile(
+                            'Roll Number',
+                            '#${student.rollNo ?? "-"}',
+                            AppIcons.tag,
+                          ),
+                          _buildInfoTile(
+                            'Class & Div',
+                            'Std ${student.studentClass ?? "-"} - ${student.division ?? "-"}',
+                            AppIcons.school,
+                          ),
+                          _buildInfoTile(
+                            'Language',
+                            student.medium ?? '-',
+                            AppIcons.translate,
+                          ),
+                          _buildInfoTile(
+                            'Selected Group',
+                            student.studentGroup ?? 'Biology',
+                            AppIcons.category,
+                          ),
+                          _buildInfoTile(
+                            'Enrolled Subjects',
+                            student.enrolledSubjects.join(', '),
+                            AppIcons.collections,
+                          ),
+                          _buildInfoTile(
+                            'Institution',
+                            student.institution ?? 'Sharda Mandir',
+                            AppIcons.institution,
+                          ),
+                          _buildInfoTile(
+                            'Academic Year',
+                            student.academicYear ?? '2026-2027',
+                            AppIcons.event,
+                          ),
+                          _buildInfoTile(
+                            'Teaching Subject',
+                            assignedSubjects.isNotEmpty
+                                ? assignedSubjects.join(', ')
+                                : 'Assigned',
+                            AppIcons.menuBook,
+                          ),
+                          _buildInfoTile(
+                            'Account Status',
+                            student.isActive ? 'Active' : 'Disabled',
+                            student.isActive
+                                ? AppIcons.checkCircle
+                                : AppIcons.block,
+                            valueColor: student.isActive
+                                ? AppColors.success
+                                : AppColors.error,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 26),
+                      _buildSectionTitle('Recent Tests by You'),
+                      const SizedBox(height: 12),
+                      FutureBuilder<List<Map<String, dynamic>>>(
+                        future: attemptsFuture,
+                        builder: (context, snapshot) {
+                          if (snapshot.connectionState ==
+                              ConnectionState.waiting) {
+                            return const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(24),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
-                              );
-                            }
+                              ),
+                            );
+                          }
 
-                            final attempts = snapshot.data ?? [];
-                            if (attempts.isEmpty) {
+                          final attempts = snapshot.data ?? [];
+                          if (attempts.isEmpty) {
+                            return _glassPanel(
+                              padding: const EdgeInsets.all(22),
+                              child: const Column(
+                                children: [
+                                  Icon(
+                                    AppIcons.assignmentOutline,
+                                    size: 38,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  SizedBox(height: 10),
+                                  Text(
+                                    'No tests attempted yet',
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  SizedBox(height: 4),
+                                  Text(
+                                    'This student has not yet submitted any of your tests.',
+                                    textAlign: TextAlign.center,
+                                    style: AppTextStyles.caption,
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+
+                          return ListView.separated(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: attempts.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              final att = attempts[index];
+                              final test = att['tests'] != null
+                                  ? Test.fromMap(att['tests'])
+                                  : null;
+                              final score = att['score'] as int? ?? 0;
+                              final submittedAtStr =
+                                  att['submitted_at'] as String?;
+                              final submittedAt = submittedAtStr != null
+                                  ? DateTime.tryParse(submittedAtStr)
+                                  : null;
+                              final formattedDate = submittedAt != null
+                                  ? DateFormat(
+                                      'dd MMM yyyy, hh:mm a',
+                                    ).format(submittedAt)
+                                  : 'Recent';
+
                               return _glassPanel(
-                                padding: const EdgeInsets.all(22),
-                                child: const Column(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
                                   children: [
-                                    Icon(
-                                      Icons.assignment_outlined,
-                                      size: 38,
-                                      color: AppColors.textMuted,
-                                    ),
-                                    SizedBox(height: 10),
-                                    Text(
-                                      'No tests attempted yet',
-                                      style: TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.textPrimary,
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          colors: AppColors.primaryGradient,
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: AppColors.primary.withValues(
+                                              alpha: 0.30,
+                                            ),
+                                            blurRadius: 10,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Icon(
+                                        AppIcons.quiz,
+                                        color: Colors.white,
+                                        size: 20,
                                       ),
                                     ),
-                                    SizedBox(height: 4),
-                                    Text(
-                                      'This student has not yet submitted any of your tests.',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: AppColors.textSecondary,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            test != null
+                                                ? '${test.subject}: ${test.topic}'
+                                                : 'MCQ Test',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            formattedDate,
+                                            style: AppTextStyles.captionTight,
+                                          ),
+                                        ],
                                       ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.success.withValues(
+                                              alpha: 0.16,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              10,
+                                            ),
+                                            border: Border.all(
+                                              color: AppColors.success
+                                                  .withValues(alpha: 0.35),
+                                            ),
+                                          ),
+                                          child: Text(
+                                            'Score: $score',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                              color: AppColors.success,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        GestureDetector(
+                                          onTap: () {
+                                            Navigator.pop(ctx);
+                                            _openResultPreview(
+                                              att['id'],
+                                              att['test_id'],
+                                              score,
+                                              test: test,
+                                              studentName: displayName,
+                                              rollNumber: student.rollNo,
+                                            );
+                                          },
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                'View Paper',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.primary,
+                                                ),
+                                              ),
+                                              SizedBox(width: 2),
+                                              Icon(
+                                                AppIcons.forwardChevron,
+                                                size: 10,
+                                                color: AppColors.primary,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ],
                                 ),
                               );
-                            }
-
-                            return ListView.separated(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              itemCount: attempts.length,
-                              separatorBuilder: (_, __) =>
-                              const SizedBox(height: 10),
-                              itemBuilder: (context, index) {
-                                final att = attempts[index];
-                                final test = att['tests'] != null
-                                    ? Test.fromMap(att['tests'])
-                                    : null;
-                                final score = att['score'] as int? ?? 0;
-                                final submittedAtStr =
-                                att['submitted_at'] as String?;
-                                final submittedAt = submittedAtStr != null
-                                    ? DateTime.tryParse(submittedAtStr)
-                                    : null;
-                                final formattedDate = submittedAt != null
-                                    ? DateFormat(
-                                  'dd MMM yyyy, hh:mm a',
-                                ).format(submittedAt)
-                                    : 'Recent';
-
-                                return _glassPanel(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: AppColors.primaryGradient,
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: AppColors.primary
-                                                  .withOpacity(0.30),
-                                              blurRadius: 10,
-                                              offset: const Offset(0, 4),
-                                            ),
-                                          ],
-                                        ),
-                                        child: const Icon(
-                                          Icons.quiz_rounded,
-                                          color: Colors.white,
-                                          size: 20,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              test != null
-                                                  ? '${test.subject}: ${test.topic}'
-                                                  : 'MCQ Test',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 14,
-                                                color: AppColors.textPrimary,
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            const SizedBox(height: 3),
-                                            Text(
-                                              formattedDate,
-                                              style: const TextStyle(
-                                                fontSize: 11,
-                                                color: AppColors.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Column(
-                                        crossAxisAlignment:
-                                        CrossAxisAlignment.end,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 9,
-                                              vertical: 3,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: AppColors.success
-                                                  .withOpacity(0.16),
-                                              borderRadius:
-                                              BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: AppColors.success
-                                                    .withOpacity(0.35),
-                                              ),
-                                            ),
-                                            child: Text(
-                                              'Score: $score',
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 12,
-                                                color: AppColors.success,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          GestureDetector(
-                                            onTap: () {
-                                              Navigator.pop(ctx);
-                                              _openResultPreview(
-                                                att['id'],
-                                                att['test_id'],
-                                                score,
-                                                test: test,
-                                                studentName: displayName,
-                                                rollNumber: student.rollNo,
-                                              );
-                                            },
-                                            child: const Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  'View Paper',
-                                                  style: TextStyle(
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: AppColors.primary,
-                                                  ),
-                                                ),
-                                                SizedBox(width: 2),
-                                                Icon(
-                                                  Icons
-                                                      .arrow_forward_ios_rounded,
-                                                  size: 10,
-                                                  color: AppColors.primary,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                        const SizedBox(height: 32),
-                      ],
-                    ),
+                            },
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 32),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
@@ -2089,7 +1943,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 
   /// Lightweight glass surface for items inside the (already blurred) sheet.
-  Widget _glassPanel({required Widget child, required EdgeInsetsGeometry padding}) {
+  Widget _glassPanel({
+    required Widget child,
+    required EdgeInsetsGeometry padding,
+  }) {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
@@ -2097,15 +1954,18 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withOpacity(0.85),
-            Colors.white.withOpacity(0.50),
+            Colors.white.withValues(alpha: 0.85),
+            Colors.white.withValues(alpha: 0.50),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.95), width: 1.2),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.95),
+          width: 1.2,
+        ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.08),
+            color: AppColors.primary.withValues(alpha: 0.08),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),
@@ -2145,11 +2005,11 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   }
 
   Widget _buildInfoTile(
-      String label,
-      String value,
-      IconData icon, {
-        Color? valueColor,
-      }) {
+    String label,
+    String value,
+    IconData icon, {
+    Color? valueColor,
+  }) {
     return _glassPanel(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
@@ -2193,18 +2053,18 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
   // Uses the State's own context (not the sheet's) so it stays valid after the
   // sheet has been popped.
   void _openResultPreview(
-      String attemptId,
-      String testId,
-      int score, {
-        Test? test,
-        String? studentName,
-        String? rollNumber,
-      }) async {
+    String attemptId,
+    String testId,
+    int score, {
+    Test? test,
+    String? studentName,
+    String? rollNumber,
+  }) async {
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (_) => Center(
-        child: _GlassCard(
+        child: GlassCard(
           radius: 26,
           padding: const EdgeInsets.all(24),
           child: const SizedBox(

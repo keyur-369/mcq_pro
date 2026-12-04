@@ -8,6 +8,8 @@ import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/models/study_material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminMaterialsScreen extends StatefulWidget {
   const AdminMaterialsScreen({super.key});
@@ -54,7 +56,10 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to load study materials: $e'), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text('Failed to load study materials: $e'),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
     }
@@ -63,7 +68,8 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
   List<StudyMaterial> get _filteredMaterials {
     final query = _searchController.text.trim().toLowerCase();
     return _materials.where((m) {
-      if (_selectedSubject != 'all' && m.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
+      if (_selectedSubject != 'all' &&
+          m.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
         return false;
       }
       if (_selectedType == 'youtube' && !m.isYouTube) {
@@ -86,7 +92,10 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
         final desc = (m.description ?? '').toLowerCase();
         final teacher = m.teacherName.toLowerCase();
         final sub = m.subject.toLowerCase();
-        if (!title.contains(query) && !desc.contains(query) && !teacher.contains(query) && !sub.contains(query)) {
+        if (!title.contains(query) &&
+            !desc.contains(query) &&
+            !teacher.contains(query) &&
+            !sub.contains(query)) {
           return false;
         }
       }
@@ -103,18 +112,27 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
     final uri = Uri.tryParse(rawUrl);
     if (uri == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Invalid link URL'), backgroundColor: AppColors.error),
+        const SnackBar(
+          content: Text('Invalid link URL'),
+          backgroundColor: AppColors.error,
+        ),
       );
       return;
     }
 
     try {
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched) {
         await Clipboard.setData(ClipboardData(text: rawUrl));
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Could not open automatically. Link copied!'), backgroundColor: AppColors.primary),
+            const SnackBar(
+              content: Text('Could not open automatically. Link copied!'),
+              backgroundColor: AppColors.primary,
+            ),
           );
         }
       }
@@ -122,7 +140,10 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
       await Clipboard.setData(ClipboardData(text: rawUrl));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Link copied to clipboard: $rawUrl'), backgroundColor: AppColors.primary),
+          SnackBar(
+            content: Text('Link copied to clipboard: $rawUrl'),
+            backgroundColor: AppColors.primary,
+          ),
         );
       }
     }
@@ -133,11 +154,19 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete Study Material?'),
-        content: Text('Are you sure you want to permanently remove "${material.title}" uploaded by ${material.teacherName}? Students will lose access immediately.'),
+        content: Text(
+          'Are you sure you want to permanently remove "${material.title}" uploaded by ${material.teacherName}? Students will lose access immediately.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error, foregroundColor: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete'),
           ),
@@ -150,14 +179,20 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
         await _supabase.deleteStudyMaterial(material.id);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Material deleted successfully'), backgroundColor: AppColors.success),
+            const SnackBar(
+              content: Text('Material deleted successfully'),
+              backgroundColor: AppColors.success,
+            ),
           );
         }
         _loadMaterials();
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Failed to delete: $e'), backgroundColor: AppColors.error),
+            SnackBar(
+              content: Text('Failed to delete: $e'),
+              backgroundColor: AppColors.error,
+            ),
           );
         }
       }
@@ -166,7 +201,9 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
 
   void _showEditDialog(StudyMaterial material) {
     final titleController = TextEditingController(text: material.title);
-    final descController = TextEditingController(text: material.description ?? '');
+    final descController = TextEditingController(
+      text: material.description ?? '',
+    );
     final urlController = TextEditingController(text: material.url);
 
     showDialog(
@@ -189,21 +226,28 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
               const SizedBox(height: 12),
               TextField(
                 controller: descController,
-                decoration: const InputDecoration(labelText: 'Description (Optional)'),
+                decoration: const InputDecoration(
+                  labelText: 'Description (Optional)',
+                ),
                 maxLines: 2,
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () async {
               final newTitle = titleController.text.trim();
               final newUrl = urlController.text.trim();
               if (newTitle.isEmpty || newUrl.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Title and URL cannot be empty')),
+                  const SnackBar(
+                    content: Text('Title and URL cannot be empty'),
+                  ),
                 );
                 return;
               }
@@ -211,7 +255,9 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
               final updated = material.copyWith(
                 title: newTitle,
                 url: newUrl,
-                description: descController.text.trim().isEmpty ? null : descController.text.trim(),
+                description: descController.text.trim().isEmpty
+                    ? null
+                    : descController.text.trim(),
                 updatedAt: DateTime.now(),
               );
 
@@ -220,14 +266,20 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                 if (mounted) {
                   Navigator.pop(ctx);
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Material updated'), backgroundColor: AppColors.success),
+                    const SnackBar(
+                      content: Text('Material updated'),
+                      backgroundColor: AppColors.success,
+                    ),
                   );
                   _loadMaterials();
                 }
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Failed to update: $e'), backgroundColor: AppColors.error),
+                    SnackBar(
+                      content: Text('Failed to update: $e'),
+                      backgroundColor: AppColors.error,
+                    ),
                   );
                 }
               }
@@ -249,7 +301,7 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
         title: const Text('Manage Study Materials'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
             tooltip: 'Refresh',
             onPressed: _loadMaterials,
           ),
@@ -269,10 +321,10 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: 'Search title, teacher, or notes...',
-                        prefixIcon: const Icon(Icons.search_rounded),
+                        prefixIcon: const Icon(AppIcons.search),
                         suffixIcon: _searchController.text.isNotEmpty
                             ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 20),
+                                icon: const Icon(AppIcons.clear, size: 20),
                                 onPressed: () {
                                   _searchController.clear();
                                   setState(() {});
@@ -281,8 +333,14 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                             : null,
                         filled: true,
                         fillColor: Colors.white,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -300,20 +358,29 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                           ),
                           const SizedBox(width: 8),
                           ChoiceChip(
-                            avatar: const Icon(Icons.play_circle_fill_rounded, color: Colors.red, size: 18),
+                            avatar: const Icon(
+                              AppIcons.playCircleFill,
+                              color: Colors.red,
+                              size: 18,
+                            ),
                             label: const Text('YouTube'),
                             selected: _selectedType == 'youtube',
-                            selectedColor: Colors.red.withOpacity(0.18),
+                            selectedColor: Colors.red.withValues(alpha: 0.18),
                             onSelected: (val) {
-                              if (val) setState(() => _selectedType = 'youtube');
+                              if (val)
+                                setState(() => _selectedType = 'youtube');
                             },
                           ),
                           const SizedBox(width: 8),
                           ChoiceChip(
-                            avatar: const Icon(Icons.cloud_done_rounded, color: Colors.blue, size: 18),
+                            avatar: const Icon(
+                              AppIcons.cloudDone,
+                              color: Colors.blue,
+                              size: 18,
+                            ),
                             label: const Text('Google Drive'),
                             selected: _selectedType == 'drive',
-                            selectedColor: Colors.blue.withOpacity(0.18),
+                            selectedColor: Colors.blue.withValues(alpha: 0.18),
                             onSelected: (val) {
                               if (val) setState(() => _selectedType = 'drive');
                             },
@@ -323,7 +390,8 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                             label: const Text('All Standards'),
                             selected: _selectedStandard == 'all',
                             onSelected: (val) {
-                              if (val) setState(() => _selectedStandard = 'all');
+                              if (val)
+                                setState(() => _selectedStandard = 'all');
                             },
                           ),
                           const SizedBox(width: 8),
@@ -351,7 +419,9 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: subjects.map((sub) {
-                          final isSelected = _selectedSubject.toLowerCase() == sub.toLowerCase();
+                          final isSelected =
+                              _selectedSubject.toLowerCase() ==
+                              sub.toLowerCase();
                           return Padding(
                             padding: const EdgeInsets.only(right: 8),
                             child: FilterChip(
@@ -374,20 +444,26 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
               // Materials List
               Expanded(
                 child: _isLoading
-                    ? const Center(child: SpinKitFadingCircle(color: AppColors.primary, size: 44))
+                    ? const Center(
+                        child: SpinKitFadingCircle(
+                          color: AppColors.primary,
+                          size: 44,
+                        ),
+                      )
                     : filtered.isEmpty
-                        ? _buildEmptyState()
-                        : RefreshIndicator(
-                            onRefresh: _loadMaterials,
-                            child: ListView.separated(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: filtered.length,
-                              separatorBuilder: (_, __) => const SizedBox(height: 12),
-                              itemBuilder: (ctx, index) {
-                                return _buildMaterialCard(filtered[index]);
-                              },
-                            ),
-                          ),
+                    ? _buildEmptyState()
+                    : RefreshIndicator(
+                        onRefresh: _loadMaterials,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 12),
+                          itemBuilder: (ctx, index) {
+                            return _buildMaterialCard(filtered[index]);
+                          },
+                        ),
+                      ),
               ),
             ],
           ),
@@ -398,16 +474,16 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
 
   Widget _buildMaterialCard(StudyMaterial material) {
     Color typeColor = AppColors.primary;
-    IconData typeIcon = Icons.link_rounded;
+    IconData typeIcon = AppIcons.link;
     String typeLabel = 'Resource Link';
 
     if (material.isYouTube) {
       typeColor = Colors.red;
-      typeIcon = Icons.play_circle_fill_rounded;
+      typeIcon = AppIcons.playCircleFill;
       typeLabel = 'YouTube Video';
     } else if (material.isDrive) {
       typeColor = Colors.blue;
-      typeIcon = Icons.cloud_done_rounded;
+      typeIcon = AppIcons.cloudDone;
       typeLabel = 'Google Drive File';
     }
 
@@ -423,7 +499,7 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: typeColor.withOpacity(0.12),
+                  color: typeColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(typeIcon, color: typeColor, size: 26),
@@ -433,21 +509,22 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      material.title,
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
+                    Text(material.title, style: AppTextStyles.cardTitleBold),
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 6,
                       runSpacing: 4,
                       children: [
                         _tag(material.subject, AppColors.primary),
-                        _tag(material.scopeDisplay, const Color(0xFF6366F1)),
+                        _tag(material.scopeDisplay, AppColors.primary),
                         _tag(material.institution, Colors.teal),
                         Text(
                           typeLabel,
-                          style: TextStyle(color: typeColor, fontSize: 11, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: typeColor,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
@@ -455,25 +532,64 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                 ),
               ),
               PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert_rounded),
+                icon: const Icon(AppIcons.moreVert),
                 onSelected: (val) {
                   if (val == 'open') _openLink(material);
                   if (val == 'edit') _showEditDialog(material);
                   if (val == 'delete') _deleteMaterial(material);
                 },
                 itemBuilder: (ctx) => [
-                  const PopupMenuItem(value: 'open', child: Row(children: [Icon(Icons.open_in_new_rounded, size: 18), SizedBox(width: 8), Text('Open / Test Link')])),
-                  const PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_rounded, size: 18), SizedBox(width: 8), Text('Edit Material')])),
-                  const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.error), SizedBox(width: 8), Text('Delete Material', style: TextStyle(color: AppColors.error))])),
+                  const PopupMenuItem(
+                    value: 'open',
+                    child: Row(
+                      children: [
+                        Icon(AppIcons.openInNew, size: 18),
+                        SizedBox(width: 8),
+                        Text('Open / Test Link'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(AppIcons.edit, size: 18),
+                        SizedBox(width: 8),
+                        Text('Edit Material'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          AppIcons.deleteOutline,
+                          size: 18,
+                          color: AppColors.error,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Delete Material',
+                          style: TextStyle(color: AppColors.error),
+                        ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ],
           ),
-          if (material.description != null && material.description!.isNotEmpty) ...[
+          if (material.description != null &&
+              material.description!.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(
               material.description!,
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.35),
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.35,
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -484,24 +600,43 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.person_rounded, size: 14, color: AppColors.textSecondary),
+                  const Icon(
+                    AppIcons.person,
+                    size: 14,
+                    color: AppColors.textSecondary,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     'Teacher: ${material.teacherName}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
               ElevatedButton.icon(
                 onPressed: () => _openLink(material),
-                icon: Icon(material.isYouTube ? Icons.play_arrow_rounded : Icons.open_in_new_rounded, size: 16),
+                icon: Icon(
+                  material.isYouTube ? AppIcons.playArrow : AppIcons.openInNew,
+                  size: 16,
+                ),
                 label: Text(material.isYouTube ? 'Watch Video' : 'Open Link'),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: typeColor,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                   elevation: 0,
                 ),
               ),
@@ -516,12 +651,16 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
         text,
-        style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -536,21 +675,25 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.08),
+                color: AppColors.primary.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.menu_book_rounded, size: 54, color: AppColors.primary),
+              child: const Icon(
+                AppIcons.menuBook,
+                size: 54,
+                color: AppColors.primary,
+              ),
             ),
             const SizedBox(height: 20),
             const Text(
               'No Study Materials Found',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+              style: AppTextStyles.screenTitle,
             ),
             const SizedBox(height: 8),
             const Text(
               'No study materials have been uploaded yet or no records match your current search filters.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: AppTextStyles.supporting,
             ),
           ],
         ),
@@ -558,4 +701,3 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
     );
   }
 }
-

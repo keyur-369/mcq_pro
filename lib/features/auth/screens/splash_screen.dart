@@ -9,6 +9,7 @@ import 'package:mcq_test_app/features/auth/screens/change_password_screen.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
 import 'package:mcq_test_app/features/student/screens/student_dashboard.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -236,8 +237,8 @@ class _SplashScreenState extends State<SplashScreen>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: AppColors.primary.withOpacity(
-                          0.22 + 0.14 * pulse,
+                        color: AppColors.primary.withValues(
+                          alpha: 0.22 + 0.14 * pulse,
                         ),
                         blurRadius: 50 + 20 * pulse,
                         spreadRadius: 4 + 6 * pulse,
@@ -293,8 +294,8 @@ class _SplashScreenState extends State<SplashScreen>
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: [
-                                  Colors.white.withOpacity(0.38),
-                                  Colors.white.withOpacity(0.0),
+                                  Colors.white.withValues(alpha: 0.38),
+                                  Colors.white.withValues(alpha: 0.0),
                                 ],
                               ),
                             ),
@@ -303,7 +304,7 @@ class _SplashScreenState extends State<SplashScreen>
                         Transform.translate(
                           offset: Offset(0, -2 * math.sin(t * 2 * math.pi * 2)),
                           child: const Icon(
-                            Icons.auto_stories,
+                            AppIcons.autoStories,
                             size: 56,
                             color: Colors.white,
                           ),
@@ -403,8 +404,11 @@ class _SplashScreenState extends State<SplashScreen>
         borderRadius: BorderRadius.circular(2),
         gradient: LinearGradient(
           colors: left
-              ? [AppColors.primary.withOpacity(0.0), AppColors.primary]
-              : [AppColors.secondary, AppColors.secondary.withOpacity(0.0)],
+              ? [AppColors.primary.withValues(alpha: 0.0), AppColors.primary]
+              : [
+                  AppColors.secondary,
+                  AppColors.secondary.withValues(alpha: 0.0),
+                ],
         ),
       ),
     );
@@ -426,7 +430,7 @@ class _SplashScreenState extends State<SplashScreen>
                   children: [
                     Container(
                       height: 5,
-                      color: AppColors.primary.withOpacity(0.12),
+                      color: AppColors.primary.withValues(alpha: 0.12),
                     ),
                     FractionallySizedBox(
                       widthFactor: _progress.value.clamp(0.02, 1.0),
@@ -540,7 +544,7 @@ class _AmbientPainter extends CustomPainter {
       final paint = Paint()
         ..shader =
             RadialGradient(
-              colors: [c.withOpacity(0.20), c.withOpacity(0.0)],
+              colors: [c.withValues(alpha: 0.20), c.withValues(alpha: 0.0)],
             ).createShader(
               Rect.fromCircle(
                 center: Offset(size.width * cx + dx, size.height * cy + dy),
@@ -569,7 +573,7 @@ class _AmbientPainter extends CustomPainter {
           AppColors.primary,
           AppColors.secondary,
           p.x,
-        )!.withOpacity(0.35 * fade);
+        )!.withValues(alpha: 0.35 * fade);
       canvas.drawCircle(Offset(xx, yy), p.size, paint);
     }
   }
@@ -596,7 +600,7 @@ class _RingPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = AppColors.primary.withOpacity(0.15),
+        ..color = AppColors.primary.withValues(alpha: 0.15),
     );
 
     // Rotating sweep arc
@@ -617,7 +621,7 @@ class _RingPainter extends CustomPainter {
           startAngle: 0,
           endAngle: math.pi * 1.35,
           colors: [
-            AppColors.primary.withOpacity(0.0),
+            AppColors.primary.withValues(alpha: 0.0),
             AppColors.primary,
             AppColors.secondary,
           ],
@@ -634,7 +638,7 @@ class _RingPainter extends CustomPainter {
         3.2 - i * 0.6,
         Paint()
           ..color = (i.isEven ? AppColors.primary : AppColors.secondary)
-              .withOpacity(0.85),
+              .withValues(alpha: 0.85),
       );
     }
 
@@ -646,7 +650,7 @@ class _RingPainter extends CustomPainter {
       head,
       6,
       Paint()
-        ..color = AppColors.secondary.withOpacity(0.35)
+        ..color = AppColors.secondary.withValues(alpha: 0.35)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
     canvas.drawCircle(head, 3.4, Paint()..color = AppColors.secondary);

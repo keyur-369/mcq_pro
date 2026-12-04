@@ -10,6 +10,8 @@ import 'package:mcq_test_app/features/admin/widgets/student_progress_chart.dart'
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminStudentDetailsScreen extends StatefulWidget {
   final AppUser student;
@@ -24,7 +26,8 @@ class AdminStudentDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<AdminStudentDetailsScreen> createState() => _AdminStudentDetailsScreenState();
+  State<AdminStudentDetailsScreen> createState() =>
+      _AdminStudentDetailsScreenState();
 }
 
 class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
@@ -83,15 +86,18 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       }
 
       // 2. Fetch attempts
-      final rawAttempts = await _supabase.getStudentAttemptsByStudentId(_student.id);
+      final rawAttempts = await _supabase.getStudentAttemptsByStudentId(
+        _student.id,
+      );
 
       // 3. Fetch eligible published tests for this student's class, div, medium, and group
-      final eligible = await _supabase.getEligiblePublishedTestsForStudentProfile(
-        studentClass: _student.studentClass ?? '11',
-        division: _student.division ?? '',
-        medium: _student.medium ?? 'English',
-        studentGroup: _student.studentGroup,
-      );
+      final eligible = await _supabase
+          .getEligiblePublishedTestsForStudentProfile(
+            studentClass: _student.studentClass ?? '11',
+            division: _student.division ?? '',
+            medium: _student.medium ?? 'English',
+            studentGroup: _student.studentGroup,
+          );
 
       // 4. Identify attempted test IDs
       final attemptedTestIds = <String>{};
@@ -103,15 +109,19 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       }
 
       // 5. Eligible tests that haven't been attempted yet (tests he can give)
-      final pending = eligible.where((t) => !attemptedTestIds.contains(t.id)).toList();
+      final pending = eligible
+          .where((t) => !attemptedTestIds.contains(t.id))
+          .toList();
 
       // Fetch exact question count for each attempted test in parallel
-      await Future.wait(attemptedTestIds.map((tId) async {
-        try {
-          final qs = await _supabase.getTestQuestions(tId);
-          _testQuestionCounts[tId] = qs.length;
-        } catch (_) {}
-      }));
+      await Future.wait(
+        attemptedTestIds.map((tId) async {
+          try {
+            final qs = await _supabase.getTestQuestions(tId);
+            _testQuestionCounts[tId] = qs.length;
+          } catch (_) {}
+        }),
+      );
 
       // 6. Build chart data points
       final List<ProgressPoint> points = [];
@@ -239,7 +249,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               children: [
                 const Text(
                   'Enter a temporary password. The student will be prompted to set a new password upon login:',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  style: AppTextStyles.supporting,
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -250,16 +260,18 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         decoration: const InputDecoration(
                           labelText: 'Temporary Password',
                           border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.lock_outline_rounded),
+                          prefixIcon: Icon(AppIcons.lockOutline),
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.copy_rounded, color: AppColors.primary),
+                      icon: const Icon(AppIcons.copy, color: AppColors.primary),
                       tooltip: 'Copy',
                       onPressed: () {
-                        Clipboard.setData(ClipboardData(text: passController.text.trim()));
+                        Clipboard.setData(
+                          ClipboardData(text: passController.text.trim()),
+                        );
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text('Password copied to clipboard'),
@@ -295,7 +307,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   mustChangePassword: true,
                 );
                 Clipboard.setData(
-                  ClipboardData(text: 'Email: ${_student.email}\nTemporary Password: $newPass'),
+                  ClipboardData(
+                    text:
+                        'Email: ${_student.email}\nTemporary Password: $newPass',
+                  ),
                 );
 
                 setState(() {
@@ -305,7 +320,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('✅ Password reset! Copied ${_student.email} credentials.'),
+                      content: Text(
+                        '✅ Password reset! Copied ${_student.email} credentials.',
+                      ),
                       backgroundColor: AppColors.success,
                       duration: const Duration(seconds: 4),
                     ),
@@ -332,7 +349,8 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
   void _openAttemptReview(Map<String, dynamic> attempt) async {
     final attemptId = attempt['id']?.toString() ?? '';
     final testData = attempt['tests'];
-    final testId = (testData is Map ? testData['id']?.toString() : null) ??
+    final testId =
+        (testData is Map ? testData['id']?.toString() : null) ??
         attempt['test_id']?.toString() ??
         '';
     final score = (attempt['score'] is int)
@@ -395,26 +413,23 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final displayName = (_student.name != null && _student.name!.trim().isNotEmpty)
+    final displayName =
+        (_student.name != null && _student.name!.trim().isNotEmpty)
         ? _student.name!.trim()
         : 'Student';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        title: Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit_rounded),
+            icon: const Icon(AppIcons.edit),
             tooltip: 'Edit Student Data',
             onPressed: _openEditStudentScreen,
           ),
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
             tooltip: 'Refresh',
             onPressed: _loadAllStudentData,
           ),
@@ -426,82 +441,88 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
             : _errorMessage != null
             ? _buildErrorView()
             : LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final isWide = width >= _wideBreakpoint;
-            final isMobile = width < _tabletBreakpoint;
-            final hPad = isMobile ? 14.0 : 24.0;
-            final gap = isMobile ? 14.0 : 18.0;
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  final isWide = width >= _wideBreakpoint;
+                  final isMobile = width < _tabletBreakpoint;
+                  final hPad = isMobile ? 14.0 : 24.0;
+                  final gap = isMobile ? 14.0 : 18.0;
 
-            final Widget content = isWide
-                ? Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Left rail: who is this student
-                SizedBox(
-                  width: 360,
-                  child: Column(
-                    children: [
-                      _buildProfileCard(displayName, initial),
-                      SizedBox(height: gap),
-                      _buildAcademicInfoCard(),
-                    ],
-                  ),
-                ),
-                SizedBox(width: gap + 4),
-                // Main column: what can he give + history
-                Expanded(
-                  child: Column(
-                    children: [
-                      _buildTestOverviewCard(isMobile: false),
-                      SizedBox(height: gap),
-                      _buildSectionCard(
-                        icon: Icons.show_chart_rounded,
-                        title: 'Performance Trend',
-                        child: StudentProgressChart(dataPoints: _chartPoints),
+                  final Widget content = isWide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Left rail: who is this student
+                            SizedBox(
+                              width: 360,
+                              child: Column(
+                                children: [
+                                  _buildProfileCard(displayName, initial),
+                                  SizedBox(height: gap),
+                                  _buildAcademicInfoCard(),
+                                ],
+                              ),
+                            ),
+                            SizedBox(width: gap + 4),
+                            // Main column: what can he give + history
+                            Expanded(
+                              child: Column(
+                                children: [
+                                  _buildTestOverviewCard(isMobile: false),
+                                  SizedBox(height: gap),
+                                  _buildSectionCard(
+                                    icon: AppIcons.showChart,
+                                    title: 'Performance Trend',
+                                    child: StudentProgressChart(
+                                      dataPoints: _chartPoints,
+                                    ),
+                                  ),
+                                  SizedBox(height: gap),
+                                  _buildTestsSection(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            _buildProfileCard(displayName, initial),
+                            SizedBox(height: gap),
+                            _buildTestOverviewCard(isMobile: isMobile),
+                            SizedBox(height: gap),
+                            _buildTestsSection(),
+                            SizedBox(height: gap),
+                            _buildAcademicInfoCard(),
+                            SizedBox(height: gap),
+                            _buildSectionCard(
+                              icon: AppIcons.showChart,
+                              title: 'Performance Trend',
+                              child: StudentProgressChart(
+                                dataPoints: _chartPoints,
+                              ),
+                            ),
+                          ],
+                        );
+
+                  return RefreshIndicator(
+                    onRefresh: _loadAllStudentData,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      SizedBox(height: gap),
-                      _buildTestsSection(),
-                    ],
-                  ),
-                ),
-              ],
-            )
-                : Column(
-              children: [
-                _buildProfileCard(displayName, initial),
-                SizedBox(height: gap),
-                _buildTestOverviewCard(isMobile: isMobile),
-                SizedBox(height: gap),
-                _buildTestsSection(),
-                SizedBox(height: gap),
-                _buildAcademicInfoCard(),
-                SizedBox(height: gap),
-                _buildSectionCard(
-                  icon: Icons.show_chart_rounded,
-                  title: 'Performance Trend',
-                  child: StudentProgressChart(dataPoints: _chartPoints),
-                ),
-              ],
-            );
-
-            return RefreshIndicator(
-              onRefresh: _loadAllStudentData,
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: _maxContentWidth),
-                    child: content,
-                  ),
-                ),
+                      padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: _maxContentWidth,
+                          ),
+                          child: content,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
-        ),
       ),
     );
   }
@@ -515,7 +536,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       border: Border.all(color: AppColors.border),
       boxShadow: [
         BoxShadow(
-          color: Colors.black.withOpacity(0.04),
+          color: Colors.black.withValues(alpha: 0.04),
           blurRadius: 18,
           offset: const Offset(0, 8),
         ),
@@ -540,11 +561,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
+            style: AppTextStyles.cardTitle,
           ),
         ),
         if (trailing != null) trailing,
@@ -594,7 +611,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         borderRadius: BorderRadius.circular(26),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.25),
+            color: AppColors.primary.withValues(alpha: 0.25),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -610,7 +627,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Colors.white.withOpacity(0.25),
+                  color: Colors.white.withValues(alpha: 0.25),
                 ),
                 child: CircleAvatar(
                   radius: 30,
@@ -648,7 +665,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 12.5,
-                        color: Colors.white.withOpacity(0.85),
+                        color: Colors.white.withValues(alpha: 0.85),
                       ),
                     ),
                   ],
@@ -662,17 +679,17 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
             runSpacing: 8,
             children: [
               _buildHeroChip(
-                Icons.badge_outlined,
+                AppIcons.badgeOutline,
                 'Roll #${_student.rollNo ?? "-"}',
-                trailingIcon: Icons.edit_rounded,
+                trailingIcon: AppIcons.edit,
                 onTap: _showEditRollNumberDialog,
               ),
               _buildHeroChip(
-                active ? Icons.check_circle_rounded : Icons.block_rounded,
+                active ? AppIcons.checkCircle : AppIcons.block,
                 active ? 'Active' : 'Disabled',
               ),
               if (_student.mustChangePassword)
-                _buildHeroChip(Icons.key_rounded, 'Temp password'),
+                _buildHeroChip(AppIcons.key, 'Temp password'),
             ],
           ),
           const SizedBox(height: 18),
@@ -681,12 +698,20 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               Expanded(
                 child: OutlinedButton.icon(
                   onPressed: _showResetPasswordDialog,
-                  icon: const Icon(Icons.lock_reset_rounded, size: 18),
-                  label: const Text('Reset Pass', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  icon: const Icon(AppIcons.lockReset, size: 18),
+                  label: const Text(
+                    'Reset Pass',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
-                    side: BorderSide(color: Colors.white.withOpacity(0.7)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),
@@ -696,15 +721,23 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 child: ElevatedButton.icon(
                   onPressed: () => _toggleStatus(!active),
                   icon: Icon(
-                    active ? Icons.block_rounded : Icons.check_circle_outline_rounded,
+                    active ? AppIcons.block : AppIcons.checkCircleOutline,
                     size: 18,
                   ),
-                  label: Text(active ? 'Disable' : 'Enable', maxLines: 1, overflow: TextOverflow.ellipsis),
+                  label: Text(
+                    active ? 'Disable' : 'Enable',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
-                    foregroundColor: active ? AppColors.error : AppColors.success,
+                    foregroundColor: active
+                        ? AppColors.error
+                        : AppColors.success,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 ),
@@ -716,14 +749,19 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
             width: double.infinity,
             child: ElevatedButton.icon(
               onPressed: _openEditStudentScreen,
-              icon: const Icon(Icons.edit_rounded, size: 18),
-              label: const Text('Edit Student Data', style: TextStyle(fontWeight: FontWeight.bold)),
+              icon: const Icon(AppIcons.edit, size: 18),
+              label: const Text(
+                'Edit Student Data',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white.withOpacity(0.22),
+                backgroundColor: Colors.white.withValues(alpha: 0.22),
                 foregroundColor: Colors.white,
                 elevation: 0,
-                side: BorderSide(color: Colors.white.withOpacity(0.4)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.4)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
@@ -742,12 +780,17 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
               title: const Row(
                 children: [
-                  Icon(Icons.badge_outlined, color: AppColors.primary),
+                  Icon(AppIcons.badgeOutline, color: AppColors.primary),
                   SizedBox(width: 8),
-                  Text('Edit Roll Number', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  Text(
+                    'Edit Roll Number',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               content: Column(
@@ -756,7 +799,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 children: [
                   Text(
                     'Assign a unique roll number for ${_student.name ?? "this student"}:',
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    style: AppTextStyles.supporting,
                   ),
                   const SizedBox(height: 14),
                   TextField(
@@ -766,8 +809,13 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                     decoration: InputDecoration(
                       labelText: 'Roll Number',
                       hintText: 'e.g. 1, 2, 42',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                     ),
                   ),
                 ],
@@ -793,7 +841,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                           }
                           setDialogState(() => isSaving = true);
                           try {
-                            await _supabase.updateStudentRollNumber(_student.id, newRoll);
+                            await _supabase.updateStudentRollNumber(
+                              _student.id,
+                              newRoll,
+                            );
                             if (mounted) {
                               setState(() {
                                 _student = _student.copyWith(rollNo: newRoll);
@@ -801,7 +852,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                               Navigator.pop(ctx);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Roll number updated to #$newRoll'),
+                                  content: Text(
+                                    'Roll number updated to #$newRoll',
+                                  ),
                                   backgroundColor: AppColors.success,
                                 ),
                               );
@@ -811,7 +864,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                               setDialogState(() => isSaving = false);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Failed to update roll number: $e'),
+                                  content: Text(
+                                    'Failed to update roll number: $e',
+                                  ),
                                   backgroundColor: AppColors.error,
                                 ),
                               );
@@ -821,13 +876,18 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: isSaving
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
                         )
                       : const Text('Save'),
                 ),
@@ -839,13 +899,18 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     );
   }
 
-  Widget _buildHeroChip(IconData icon, String text, {VoidCallback? onTap, IconData? trailingIcon}) {
+  Widget _buildHeroChip(
+    IconData icon,
+    String text, {
+    VoidCallback? onTap,
+    IconData? trailingIcon,
+  }) {
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.18),
+        color: Colors.white.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.25)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -862,7 +927,11 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           ),
           if (trailingIcon != null) ...[
             const SizedBox(width: 4),
-            Icon(trailingIcon, size: 12, color: Colors.white.withOpacity(0.85)),
+            Icon(
+              trailingIcon,
+              size: 12,
+              color: Colors.white.withValues(alpha: 0.85),
+            ),
           ],
         ],
       ),
@@ -881,15 +950,45 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
 
   Widget _buildAcademicInfoCard() {
     final tiles = <Widget Function(double)>[
-          (w) => _buildAcademicTile(w, Icons.class_rounded, 'Standard', 'Std ${_student.studentClass ?? "-"}'),
-          (w) => _buildAcademicTile(w, Icons.groups_rounded, 'Division', 'Div ${_student.division ?? "-"}'),
-          (w) => _buildAcademicTile(w, Icons.translate_rounded, 'Medium', '${_student.medium ?? "English"} Medium'),
+      (w) => _buildAcademicTile(
+        w,
+        AppIcons.classRoom,
+        'Standard',
+        'Std ${_student.studentClass ?? "-"}',
+      ),
+      (w) => _buildAcademicTile(
+        w,
+        AppIcons.groups,
+        'Division',
+        'Div ${_student.division ?? "-"}',
+      ),
+      (w) => _buildAcademicTile(
+        w,
+        AppIcons.translate,
+        'Medium',
+        '${_student.medium ?? "English"} Medium',
+      ),
       if (_student.studentGroup != null && _student.studentGroup!.isNotEmpty)
-            (w) => _buildAcademicTile(w, Icons.science_outlined, 'Group', _student.studentGroup!),
+        (w) => _buildAcademicTile(
+          w,
+          AppIcons.scienceOutline,
+          'Group',
+          _student.studentGroup!,
+        ),
       if (_student.institution != null && _student.institution!.isNotEmpty)
-            (w) => _buildAcademicTile(w, Icons.account_balance_outlined, 'Tuition / School', _student.institution!),
+        (w) => _buildAcademicTile(
+          w,
+          AppIcons.institutionOutline,
+          'Tuition / School',
+          _student.institution!,
+        ),
       if (_student.academicYear != null && _student.academicYear!.isNotEmpty)
-            (w) => _buildAcademicTile(w, Icons.event_note_rounded, 'Academic Year', _student.academicYear!),
+        (w) => _buildAcademicTile(
+          w,
+          AppIcons.eventNote,
+          'Academic Year',
+          _student.academicYear!,
+        ),
     ];
 
     return Container(
@@ -900,10 +999,14 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _buildSectionHeader(
-            Icons.school_rounded,
+            AppIcons.school,
             'Academic Profile',
             trailing: IconButton(
-              icon: const Icon(Icons.edit_outlined, size: 20, color: AppColors.primary),
+              icon: const Icon(
+                AppIcons.editOutline,
+                size: 20,
+                color: AppColors.primary,
+              ),
               tooltip: 'Edit Student Data',
               onPressed: _openEditStudentScreen,
             ),
@@ -938,7 +1041,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               runSpacing: 6,
               children: _student.enrolledSubjects.map((sub) {
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primarySoft,
                     borderRadius: BorderRadius.circular(20),
@@ -960,14 +1066,19 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     );
   }
 
-  Widget _buildAcademicTile(double width, IconData icon, String label, String value) {
+  Widget _buildAcademicTile(
+    double width,
+    IconData icon,
+    String label,
+    String value,
+  ) {
     return Container(
       width: width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.cardLight.withOpacity(0.7),
+        color: AppColors.cardLight.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border.withOpacity(0.6)),
+        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
       ),
       child: Row(
         children: [
@@ -981,7 +1092,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
                 const SizedBox(height: 1),
                 Text(
@@ -1019,7 +1133,8 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     final Color headColor;
     if (total == 0) {
       headline = 'No tests published yet';
-      sub = 'There are no published tests for Std ${_student.studentClass ?? "-"} '
+      sub =
+          'There are no published tests for Std ${_student.studentClass ?? "-"} '
           '${_student.division ?? ""} yet.';
       headColor = AppColors.textSecondary;
     } else if (canGive == 0) {
@@ -1028,7 +1143,8 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       headColor = AppColors.success;
     } else {
       headline = '$canGive test${canGive == 1 ? "" : "s"} still to give';
-      sub = '$who has attempted $given of $total tests available to Std '
+      sub =
+          '$who has attempted $given of $total tests available to Std '
           '${_student.studentClass ?? "-"}'
           '${(_student.division ?? "").isNotEmpty ? " • Div ${_student.division}" : ""}.';
       headColor = AppColors.warning;
@@ -1058,7 +1174,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               value: completion,
               strokeWidth: 8,
               strokeCap: StrokeCap.round,
-              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                AppColors.primary,
+              ),
             ),
           ),
           Column(
@@ -1089,7 +1207,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildSectionHeader(Icons.assessment_rounded, 'Test Availability'),
+          _buildSectionHeader(AppIcons.assessment, 'Test Availability'),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -1132,13 +1250,19 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               child: total == 0
                   ? Container(color: AppColors.border)
                   : Row(
-                children: [
-                  if (given > 0)
-                    Expanded(flex: given, child: Container(color: AppColors.primary)),
-                  if (canGive > 0)
-                    Expanded(flex: canGive, child: Container(color: AppColors.warning)),
-                ],
-              ),
+                      children: [
+                        if (given > 0)
+                          Expanded(
+                            flex: given,
+                            child: Container(color: AppColors.primary),
+                          ),
+                        if (canGive > 0)
+                          Expanded(
+                            flex: canGive,
+                            child: Container(color: AppColors.warning),
+                          ),
+                      ],
+                    ),
             ),
           ),
           const SizedBox(height: 14),
@@ -1152,7 +1276,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   value: '$canGive',
                   subtitle: 'Not attempted',
                   color: AppColors.warning,
-                  icon: Icons.pending_actions_rounded,
+                  icon: AppIcons.pendingActions,
                   onTap: () => _tabController.animateTo(_tabCanGive),
                 ),
               ),
@@ -1163,7 +1287,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   value: '$given',
                   subtitle: 'Attempted',
                   color: AppColors.primary,
-                  icon: Icons.check_circle_outline_rounded,
+                  icon: AppIcons.checkCircleOutline,
                   onTap: () => _tabController.animateTo(_tabGiven),
                 ),
               ),
@@ -1174,7 +1298,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   value: '$total',
                   subtitle: 'Total for class',
                   color: AppColors.textSecondary,
-                  icon: Icons.menu_book_rounded,
+                  icon: AppIcons.menuBook,
                 ),
               ),
             ],
@@ -1199,9 +1323,11 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 return Container(
                   padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
                   decoration: BoxDecoration(
-                    color: AppColors.warning.withOpacity(0.1),
+                    color: AppColors.warning.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.warning.withOpacity(0.25)),
+                    border: Border.all(
+                      color: AppColors.warning.withValues(alpha: 0.25),
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1216,7 +1342,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       ),
                       const SizedBox(width: 6),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.warning,
                           borderRadius: BorderRadius.circular(12),
@@ -1250,7 +1379,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     VoidCallback? onTap,
   }) {
     return Material(
-      color: color.withOpacity(0.08),
+      color: color.withValues(alpha: 0.08),
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -1259,7 +1388,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withOpacity(0.22)),
+            border: Border.all(color: color.withValues(alpha: 0.22)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1294,7 +1423,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ],
           ),
@@ -1320,7 +1452,13 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     return AnimatedBuilder(
       animation: _tabController,
       builder: (context, _) {
-        Widget seg(int index, IconData icon, String label, int count, Color accent) {
+        Widget seg(
+          int index,
+          IconData icon,
+          String label,
+          int count,
+          Color accent,
+        ) {
           final selected = _tabController.index == index;
           return Expanded(
             child: GestureDetector(
@@ -1329,24 +1467,31 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOut,
-                padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 8),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 11,
+                  horizontal: 8,
+                ),
                 decoration: BoxDecoration(
                   color: selected ? Colors.white : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                   boxShadow: selected
                       ? [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.07),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
-                    ),
-                  ]
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.07),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ]
                       : null,
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(icon, size: 16, color: selected ? accent : AppColors.textMuted),
+                    Icon(
+                      icon,
+                      size: 16,
+                      color: selected ? accent : AppColors.textMuted,
+                    ),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -1355,14 +1500,21 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                          color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                          color: selected
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
                         ),
                       ),
                     ),
                     const SizedBox(width: 6),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: selected ? accent : AppColors.border,
                         borderRadius: BorderRadius.circular(10),
@@ -1372,7 +1524,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w800,
-                          color: selected ? Colors.white : AppColors.textSecondary,
+                          color: selected
+                              ? Colors.white
+                              : AppColors.textSecondary,
                         ),
                       ),
                     ),
@@ -1392,10 +1546,20 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           ),
           child: Row(
             children: [
-              seg(_tabCanGive, Icons.pending_actions_rounded, 'Can Give',
-                  _pendingTests.length, AppColors.warning),
-              seg(_tabGiven, Icons.task_alt_rounded, 'Given', _attempts.length,
-                  AppColors.primary),
+              seg(
+                _tabCanGive,
+                AppIcons.pendingActions,
+                'Can Give',
+                _pendingTests.length,
+                AppColors.warning,
+              ),
+              seg(
+                _tabGiven,
+                AppIcons.taskAlt,
+                'Given',
+                _attempts.length,
+                AppColors.primary,
+              ),
             ],
           ),
         );
@@ -1430,7 +1594,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         return Wrap(
           spacing: spacing,
           runSpacing: spacing,
-          children: children.map((ch) => SizedBox(width: w, child: ch)).toList(),
+          children: children
+              .map((ch) => SizedBox(width: w, child: ch))
+              .toList(),
         );
       },
     );
@@ -1451,7 +1617,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: Icon(icon, size: 32, color: color),
@@ -1460,17 +1626,13 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
-            ),
+            style: AppTextStyles.itemTitle,
           ),
           const SizedBox(height: 4),
           Text(
             message,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            style: AppTextStyles.supportingMid,
           ),
         ],
       ),
@@ -1482,10 +1644,11 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
   Widget _buildPendingTestsList() {
     if (_pendingTests.isEmpty) {
       return _buildEmptyState(
-        icon: Icons.done_all_rounded,
+        icon: AppIcons.doneAll,
         color: AppColors.success,
         title: 'All eligible tests attempted!',
-        message: 'The student has attempted all published tests for their class and group.',
+        message:
+            'The student has attempted all published tests for their class and group.',
       );
     }
 
@@ -1530,16 +1693,14 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                     const SizedBox(width: 8),
                     Text(
                       '${entry.value.length} pending',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.captionStrong,
                     ),
                   ],
                 ),
               ),
-              _buildAdaptiveGrid(entry.value.map(_buildPendingTestCard).toList()),
+              _buildAdaptiveGrid(
+                entry.value.map(_buildPendingTestCard).toList(),
+              ),
             ],
           ),
         );
@@ -1585,9 +1746,12 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                           ),
                           const SizedBox(width: 8),
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
-                              color: AppColors.warning.withOpacity(0.14),
+                              color: AppColors.warning.withValues(alpha: 0.14),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Text(
@@ -1606,23 +1770,29 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         'Std ${test.studentClass} • ${test.medium}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.captionMid,
                       ),
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          _buildSmallBadge(Icons.timer_outlined, '${test.duration} mins',
-                              AppColors.textSecondary),
-                          _buildSmallBadge(Icons.signal_cellular_alt_rounded, '${test.level}',
-                              AppColors.textSecondary),
+                          _buildSmallBadge(
+                            AppIcons.timerOutline,
+                            '${test.duration} mins',
+                            AppColors.textSecondary,
+                          ),
+                          _buildSmallBadge(
+                            AppIcons.signalBars,
+                            '${test.level}',
+                            AppColors.textSecondary,
+                          ),
                           if (test.testCode != null)
-                            _buildSmallBadge(Icons.tag_rounded, '${test.testCode}',
-                                AppColors.primary),
+                            _buildSmallBadge(
+                              AppIcons.tag,
+                              '${test.testCode}',
+                              AppColors.primary,
+                            ),
                         ],
                       ),
                     ],
@@ -1640,7 +1810,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.09),
+        color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -1666,10 +1836,11 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
   Widget _buildAttemptsList() {
     if (_attempts.isEmpty) {
       return _buildEmptyState(
-        icon: Icons.assignment_outlined,
+        icon: AppIcons.assignmentOutline,
         color: AppColors.textMuted,
         title: 'No tests attempted yet',
-        message: 'Tests taken by this student will appear here with question review.',
+        message:
+            'Tests taken by this student will appear here with question review.',
       );
     }
 
@@ -1685,7 +1856,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         ? att['score'] as int
         : int.tryParse(att['score']?.toString() ?? '') ?? 0;
     final submittedAtStr = att['submitted_at']?.toString();
-    final submittedAt = submittedAtStr != null ? DateTime.tryParse(submittedAtStr) : null;
+    final submittedAt = submittedAtStr != null
+        ? DateTime.tryParse(submittedAtStr)
+        : null;
 
     String topic = 'MCQ Test';
     String subject = 'General';
@@ -1727,7 +1900,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       child: CircularProgressIndicator(
                         value: 1,
                         strokeWidth: 5,
-                        valueColor: AlwaysStoppedAnimation<Color>(color.withOpacity(0.15)),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          color.withValues(alpha: 0.15),
+                        ),
                       ),
                     ),
                     SizedBox.expand(
@@ -1769,10 +1944,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       '$subject • Std $studentClass',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AppColors.textSecondary,
-                      ),
+                      style: AppTextStyles.captionMid,
                     ),
                     if (submittedAt != null) ...[
                       const SizedBox(height: 2),
@@ -1794,9 +1966,12 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: color.withOpacity(0.1),
+                      color: color.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -1820,7 +1995,11 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                           color: AppColors.primary,
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, size: 16, color: AppColors.primary),
+                      Icon(
+                        AppIcons.chevronRight,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
                     ],
                   ),
                 ],
@@ -1843,7 +2022,11 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline_rounded, size: 48, color: AppColors.error),
+              const Icon(
+                AppIcons.errorOutline,
+                size: 48,
+                color: AppColors.error,
+              ),
               const SizedBox(height: 12),
               const Text(
                 'Could not load student details',
@@ -1853,12 +2036,12 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               Text(
                 '$_errorMessage',
                 textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: AppTextStyles.caption,
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _loadAllStudentData,
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const Icon(AppIcons.refresh),
                 label: const Text('Retry'),
               ),
             ],

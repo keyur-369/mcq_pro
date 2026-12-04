@@ -36,7 +36,10 @@ class AppUser {
   bool get isStudent => role == 'student';
 
   /// Default compulsory subjects for all science students
-  static const List<String> defaultCompulsorySubjects = ['Physics', 'Chemistry'];
+  static const List<String> defaultCompulsorySubjects = [
+    'Physics',
+    'Chemistry',
+  ];
 
   /// Full list of enrolled subjects for this student:
   /// Includes compulsory subjects (Physics, Chemistry) + elective stream based on studentGroup (Biology or Math)
@@ -96,7 +99,10 @@ class AppUser {
       institution: map['institution']?.toString(),
       academicYear: map['academic_year']?.toString(),
       isActive: parseBool(map['is_active'] ?? map['isActive'], true),
-      mustChangePassword: parseBool(map['must_change_password'] ?? map['mustChangePassword'], false),
+      mustChangePassword: parseBool(
+        map['must_change_password'] ?? map['mustChangePassword'],
+        false,
+      ),
       temporaryPassword: map['temporary_password']?.toString(),
     );
   }

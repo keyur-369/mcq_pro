@@ -4,6 +4,7 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/features/admin/tabs/admin_students_tab.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminStudentsScreen extends StatefulWidget {
   const AdminStudentsScreen({super.key});
@@ -52,7 +53,7 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
         title: const Text('All Registered Students'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
             tooltip: 'Refresh',
             onPressed: _loadStudents,
           ),

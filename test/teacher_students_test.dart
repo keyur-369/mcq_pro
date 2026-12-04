@@ -116,7 +116,11 @@ void main() {
 
       final aMed = a.medium.trim().toLowerCase();
       final sMed = (s.medium ?? 'English').trim().toLowerCase();
-      if (aMed.isNotEmpty && sMed.isNotEmpty && aMed != 'both' && aMed != 'all' && aMed != sMed) {
+      if (aMed.isNotEmpty &&
+          sMed.isNotEmpty &&
+          aMed != 'both' &&
+          aMed != 'all' &&
+          aMed != sMed) {
         return false;
       }
 
@@ -128,7 +132,12 @@ void main() {
       final isMath = sub == 'math' || sub == 'maths' || sub == 'mathematics';
 
       if (isPhysics || isChemistry) return true;
-      if (isBiology) return grp.isEmpty || grp == 'biology' || grp == 'bio' || grp == 'b' || grp == 'science';
+      if (isBiology)
+        return grp.isEmpty ||
+            grp == 'biology' ||
+            grp == 'bio' ||
+            grp == 'b' ||
+            grp == 'science';
       if (isMath) return grp == 'math' || grp == 'maths' || grp == 'a';
       return true;
     }
@@ -138,46 +147,72 @@ void main() {
       return list.any((a) => matchesAssignment(s, a));
     }
 
-    test('matches student by institution, standard, division, language, and subject', () {
-      expect(isStudentUnderTeacher(student1, assignments), isTrue); // Std 11-A English Physics
-      expect(isStudentUnderTeacher(student2, assignments), isTrue); // Std 12-B English Biology
-      expect(isStudentUnderTeacher(student3, assignments), isFalse); // Gujarati & Div B
-      expect(isStudentUnderTeacher(student4, assignments), isFalse); // Different institution
-      expect(isStudentUnderTeacher(student5, assignments), isFalse); // Maths group cannot take Biology
-    });
+    test(
+      'matches student by institution, standard, division, language, and subject',
+      () {
+        expect(
+          isStudentUnderTeacher(student1, assignments),
+          isTrue,
+        ); // Std 11-A English Physics
+        expect(
+          isStudentUnderTeacher(student2, assignments),
+          isTrue,
+        ); // Std 12-B English Biology
+        expect(
+          isStudentUnderTeacher(student3, assignments),
+          isFalse,
+        ); // Gujarati & Div B
+        expect(
+          isStudentUnderTeacher(student4, assignments),
+          isFalse,
+        ); // Different institution
+        expect(
+          isStudentUnderTeacher(student5, assignments),
+          isFalse,
+        ); // Maths group cannot take Biology
+      },
+    );
 
-    test('Physics and Chemistry default subjects match both Biology and Math students', () {
-      final physicsStd12 = TeacherAssignment(
-        id: 'p12',
-        teacherId: 't1',
-        institution: 'Sharda Mandir',
-        standard: '12',
-        division: 'B',
-        medium: 'English',
-        subject: 'Physics',
-      );
+    test(
+      'Physics and Chemistry default subjects match both Biology and Math students',
+      () {
+        final physicsStd12 = TeacherAssignment(
+          id: 'p12',
+          teacherId: 't1',
+          institution: 'Sharda Mandir',
+          standard: '12',
+          division: 'B',
+          medium: 'English',
+          subject: 'Physics',
+        );
 
-      final chemistryStd12 = TeacherAssignment(
-        id: 'c12',
-        teacherId: 't1',
-        institution: 'Sharda Mandir',
-        standard: '12',
-        division: 'B',
-        medium: 'English',
-        subject: 'Chemistry',
-      );
+        final chemistryStd12 = TeacherAssignment(
+          id: 'c12',
+          teacherId: 't1',
+          institution: 'Sharda Mandir',
+          standard: '12',
+          division: 'B',
+          medium: 'English',
+          subject: 'Chemistry',
+        );
 
-      // Both student2 (Biology) and student5 (Maths) must match Physics and Chemistry
-      expect(isStudentUnderTeacher(student2, [physicsStd12]), isTrue);
-      expect(isStudentUnderTeacher(student5, [physicsStd12]), isTrue);
-      expect(isStudentUnderTeacher(student2, [chemistryStd12]), isTrue);
-      expect(isStudentUnderTeacher(student5, [chemistryStd12]), isTrue);
-    });
+        // Both student2 (Biology) and student5 (Maths) must match Physics and Chemistry
+        expect(isStudentUnderTeacher(student2, [physicsStd12]), isTrue);
+        expect(isStudentUnderTeacher(student5, [physicsStd12]), isTrue);
+        expect(isStudentUnderTeacher(student2, [chemistryStd12]), isTrue);
+        expect(isStudentUnderTeacher(student5, [chemistryStd12]), isTrue);
+      },
+    );
 
-    test('returns empty when teacher has no assignments (triggers simple message)', () {
-      final noAssignmentStudents = allStudents.where((s) => isStudentUnderTeacher(s, [])).toList();
-      expect(noAssignmentStudents.isEmpty, isTrue);
-    });
+    test(
+      'returns empty when teacher has no assignments (triggers simple message)',
+      () {
+        final noAssignmentStudents = allStudents
+            .where((s) => isStudentUnderTeacher(s, []))
+            .toList();
+        expect(noAssignmentStudents.isEmpty, isTrue);
+      },
+    );
 
     test('returns empty when teacher assignments match 0 students', () {
       final dummyAssignment = TeacherAssignment(
@@ -189,7 +224,9 @@ void main() {
         medium: 'French',
         subject: 'History',
       );
-      final emptyStudents = allStudents.where((s) => isStudentUnderTeacher(s, [dummyAssignment])).toList();
+      final emptyStudents = allStudents
+          .where((s) => isStudentUnderTeacher(s, [dummyAssignment]))
+          .toList();
       expect(emptyStudents.isEmpty, isTrue);
     });
   });

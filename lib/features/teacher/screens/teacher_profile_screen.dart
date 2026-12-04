@@ -1,120 +1,20 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/widgets/glass_card.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_students_screen.dart';
-import 'package:mcq_test_app/features/teacher/screens/teacher_tests_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:mcq_test_app/models/test.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 /// ---------------------------------------------------------------------------
 /// Liquid glass card for Teacher Profile Screen
 /// ---------------------------------------------------------------------------
-class _ProfileGlassCard extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final double radius;
-  final double blur;
-  final Color? tint;
-  final VoidCallback? onTap;
-
-  const _ProfileGlassCard({
-    required this.child,
-    this.padding = const EdgeInsets.all(18),
-    this.radius = 24,
-    this.blur = 20,
-    this.tint,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final br = BorderRadius.circular(radius);
-    final base = tint ?? Colors.white;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: br,
-        boxShadow: [
-          BoxShadow(
-            color: (tint ?? AppColors.primary).withOpacity(0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: br,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: br,
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        base.withOpacity(0.42),
-                        base.withOpacity(0.14),
-                      ],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withOpacity(0.60),
-                      width: 1.2,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: 50,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.white.withOpacity(0.30),
-                          Colors.white.withOpacity(0.0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: br,
-                  splashColor: Colors.white.withOpacity(0.25),
-                  highlightColor: Colors.white.withOpacity(0.10),
-                  child: Padding(padding: padding, child: child),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class TeacherProfileScreen extends StatefulWidget {
   final AppUser? initialUser;
   const TeacherProfileScreen({super.key, this.initialUser});
@@ -195,7 +95,11 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
 
             // 1. Institution check
             if (isAAcc != isSAcc) return false;
-            if (!isAAcc && aInst.isNotEmpty && sInst.isNotEmpty && aInst != sInst) return false;
+            if (!isAAcc &&
+                aInst.isNotEmpty &&
+                sInst.isNotEmpty &&
+                aInst != sInst)
+              return false;
 
             // 2. Standard check
             if (aStd != sStd) return false;
@@ -208,7 +112,11 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
             }
 
             // 4. Medium check
-            if (aMed.isNotEmpty && sMed.isNotEmpty && aMed != 'both' && aMed != 'all' && aMed != sMed) {
+            if (aMed.isNotEmpty &&
+                sMed.isNotEmpty &&
+                aMed != 'both' &&
+                aMed != 'all' &&
+                aMed != sMed) {
               return false;
             }
 
@@ -218,10 +126,16 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
             final isPhysics = sub == 'physics' || sub == 'physical';
             final isChemistry = sub == 'chemistry';
             final isBiology = sub == 'biology' || sub == 'bio';
-            final isMath = sub == 'math' || sub == 'maths' || sub == 'mathematics';
+            final isMath =
+                sub == 'math' || sub == 'maths' || sub == 'mathematics';
 
             if (isPhysics || isChemistry) return true;
-            if (isBiology) return grp.isEmpty || grp == 'biology' || grp == 'bio' || grp == 'b' || grp == 'science';
+            if (isBiology)
+              return grp.isEmpty ||
+                  grp == 'biology' ||
+                  grp == 'bio' ||
+                  grp == 'b' ||
+                  grp == 'science';
             if (isMath) return grp == 'math' || grp == 'maths' || grp == 'a';
 
             return true;
@@ -256,7 +170,9 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('Log Out'),
-        content: const Text('Are you sure you want to log out of your account?'),
+        content: const Text(
+          'Are you sure you want to log out of your account?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -266,7 +182,9 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Log Out'),
@@ -300,10 +218,12 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
               title: const Row(
                 children: [
-                  Icon(Icons.lock_reset_rounded, color: AppColors.primary),
+                  Icon(AppIcons.lockReset, color: AppColors.primary),
                   SizedBox(width: 10),
                   Text(
                     'Change Password',
@@ -318,7 +238,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                   children: [
                     const Text(
                       'Enter your new password below.',
-                      style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                      style: AppTextStyles.supporting,
                     ),
                     const SizedBox(height: 14),
                     TextField(
@@ -326,14 +246,19 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                       obscureText: obscureNew,
                       decoration: InputDecoration(
                         labelText: 'New Password',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                        prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        prefixIcon: const Icon(AppIcons.lockOutline, size: 20),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            obscureNew ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                            obscureNew
+                                ? AppIcons.visibilityOff
+                                : AppIcons.visibility,
                             size: 18,
                           ),
-                          onPressed: () => setDialogState(() => obscureNew = !obscureNew),
+                          onPressed: () =>
+                              setDialogState(() => obscureNew = !obscureNew),
                         ),
                       ),
                     ),
@@ -343,14 +268,20 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                       obscureText: obscureConfirm,
                       decoration: InputDecoration(
                         labelText: 'Confirm Password',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-                        prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        prefixIcon: const Icon(AppIcons.lockOutline, size: 20),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            obscureConfirm ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                            obscureConfirm
+                                ? AppIcons.visibilityOff
+                                : AppIcons.visibility,
                             size: 18,
                           ),
-                          onPressed: () => setDialogState(() => obscureConfirm = !obscureConfirm),
+                          onPressed: () => setDialogState(
+                            () => obscureConfirm = !obscureConfirm,
+                          ),
                         ),
                       ),
                     ),
@@ -358,7 +289,10 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                       const SizedBox(height: 10),
                       Text(
                         localError!,
-                        style: const TextStyle(color: AppColors.error, fontSize: 12),
+                        style: const TextStyle(
+                          color: AppColors.error,
+                          fontSize: 12,
+                        ),
                       ),
                     ],
                   ],
@@ -373,7 +307,9 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: isSaving
                       ? null
@@ -381,15 +317,22 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                           final p1 = newPasswordCtrl.text.trim();
                           final p2 = confirmPasswordCtrl.text.trim();
                           if (p1.isEmpty) {
-                            setDialogState(() => localError = 'Please enter a password');
+                            setDialogState(
+                              () => localError = 'Please enter a password',
+                            );
                             return;
                           }
                           if (p1.length < 6) {
-                            setDialogState(() => localError = 'Password must be at least 6 characters');
+                            setDialogState(
+                              () => localError =
+                                  'Password must be at least 6 characters',
+                            );
                             return;
                           }
                           if (p1 != p2) {
-                            setDialogState(() => localError = 'Passwords do not match');
+                            setDialogState(
+                              () => localError = 'Passwords do not match',
+                            );
                             return;
                           }
 
@@ -399,20 +342,20 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                           });
 
                           try {
-                            final user = _supabase.currentUser;
-                            if (user != null) {
-                              await _supabase.adminSetUserPassword(
-                                userId: user.id,
-                                email: user.email ?? '',
-                                newPassword: p1,
-                                mustChangePassword: false,
-                              );
-                            }
+                            // Self-service change: update the credential through
+                            // Supabase Auth as the signed-in teacher. The
+                            // adminSetUserPassword RPC is admin-only and is not
+                            // callable here; updatePassword() also clears the
+                            // must_change_password flag and the stored temporary
+                            // password for this account.
+                            await _supabase.updatePassword(p1);
                             if (ctx.mounted) {
                               Navigator.pop(ctx);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
-                                  content: Text('Password updated successfully!'),
+                                  content: Text(
+                                    'Password updated successfully!',
+                                  ),
                                   backgroundColor: AppColors.success,
                                 ),
                               );
@@ -429,7 +372,10 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
                         )
                       : const Text('Update Password'),
                 ),
@@ -457,13 +403,21 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     final displayName = (_user?.name != null && _user!.name!.trim().isNotEmpty)
         ? _user!.name!.trim()
         : curUser?.userMetadata?['name']?.toString() ??
-            curUser?.email?.split('@').first ??
-            'Teacher';
-    final email = _user?.email.isNotEmpty == true ? _user!.email : curUser?.email ?? 'teacher@school.org';
-    final institution = _user?.institution ??
-        (_assignments.isNotEmpty ? _assignments.first.institution : 'Sharda Mandir');
-    final academicYear = _user?.academicYear ??
-        (_assignments.isNotEmpty ? _assignments.first.academicYear : '2026-2027');
+              curUser?.email?.split('@').first ??
+              'Teacher';
+    final email = _user?.email.isNotEmpty == true
+        ? _user!.email
+        : curUser?.email ?? 'teacher@school.org';
+    final institution =
+        _user?.institution ??
+        (_assignments.isNotEmpty
+            ? _assignments.first.institution
+            : 'Sharda Mandir');
+    final academicYear =
+        _user?.academicYear ??
+        (_assignments.isNotEmpty
+            ? _assignments.first.academicYear
+            : '2026-2027');
 
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -474,13 +428,13 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         leading: Padding(
           padding: const EdgeInsets.only(left: 12),
           child: Center(
-            child: _ProfileGlassCard(
+            child: GlassCard(
               radius: 14,
               blur: 16,
               padding: const EdgeInsets.all(8),
               onTap: () => Navigator.pop(context),
               child: const Icon(
-                Icons.arrow_back_ios_new_rounded,
+                AppIcons.backChevron,
                 size: 18,
                 color: AppColors.textPrimary,
               ),
@@ -498,13 +452,13 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
-            child: _ProfileGlassCard(
+            child: GlassCard(
               radius: 14,
               blur: 16,
               padding: const EdgeInsets.all(8),
               onTap: _loadProfileData,
               child: const Icon(
-                Icons.refresh_rounded,
+                AppIcons.refresh,
                 size: 20,
                 color: AppColors.textPrimary,
               ),
@@ -532,62 +486,67 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                   ),
                 )
               : _errorMessage != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.error_outline_rounded,
-                                size: 50, color: AppColors.error),
-                            const SizedBox(height: 14),
-                            Text(
-                              _errorMessage!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  color: AppColors.textSecondary, fontSize: 14),
-                            ),
-                            const SizedBox(height: 18),
-                            ElevatedButton.icon(
-                              onPressed: _loadProfileData,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('Retry'),
-                            ),
-                          ],
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          AppIcons.errorOutline,
+                          size: 50,
+                          color: AppColors.error,
                         ),
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _loadProfileData,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
-                        children: [
-                          // 1. Profile Hero Card
-                          _buildProfileHeroCard(
-                            displayName: displayName,
-                            email: email,
-                            institution: institution,
-                            academicYear: academicYear,
+                        const SizedBox(height: 14),
+                        Text(
+                          _errorMessage!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 14,
                           ),
-                          const SizedBox(height: 18),
-
-                          // 2. Statistics Counter
-                          _buildStatisticsBar(),
-                          const SizedBox(height: 22),
-
-                          // 3. Assigned Classes Section
-                          _buildAssignedClassesSection(),
-                          const SizedBox(height: 22),
-
-                          // 4. Account & Security Details
-                          _buildAccountSecurityCard(email),
-                          const SizedBox(height: 26),
-
-                          // 5. Action Buttons (View Students & Logout)
-                          _buildBottomActionButtons(),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 18),
+                        ElevatedButton.icon(
+                          onPressed: _loadProfileData,
+                          icon: const Icon(AppIcons.refresh),
+                          label: const Text('Retry'),
+                        ),
+                      ],
                     ),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadProfileData,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
+                    children: [
+                      // 1. Profile Hero Card
+                      _buildProfileHeroCard(
+                        displayName: displayName,
+                        email: email,
+                        institution: institution,
+                        academicYear: academicYear,
+                      ),
+                      const SizedBox(height: 18),
+
+                      // 2. Statistics Counter
+                      _buildStatisticsBar(),
+                      const SizedBox(height: 22),
+
+                      // 3. Assigned Classes Section
+                      _buildAssignedClassesSection(),
+                      const SizedBox(height: 22),
+
+                      // 4. Account & Security Details
+                      _buildAccountSecurityCard(email),
+                      const SizedBox(height: 26),
+
+                      // 5. Action Buttons (View Students & Logout)
+                      _buildBottomActionButtons(),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
@@ -604,7 +563,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
   }) {
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'T';
 
-    return _ProfileGlassCard(
+    return GlassCard(
       padding: const EdgeInsets.all(22),
       child: Column(
         children: [
@@ -618,14 +577,14 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                     height: 70,
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [AppColors.primary, Color(0xFF8B5CF6)],
+                        colors: [AppColors.primary, AppColors.accent],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.primary.withOpacity(0.35),
+                          color: AppColors.primary.withValues(alpha: 0.35),
                           blurRadius: 16,
                           offset: const Offset(0, 6),
                         ),
@@ -680,7 +639,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                         ),
                         const SizedBox(width: 6),
                         const Icon(
-                          Icons.verified_rounded,
+                          AppIcons.verified,
                           size: 18,
                           color: AppColors.primary,
                         ),
@@ -699,16 +658,25 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                     ),
                     const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(0.12),
+                        color: AppColors.primary.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: AppColors.primary.withOpacity(0.25)),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.25),
+                        ),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.school_rounded, size: 13, color: AppColors.primary),
+                          Icon(
+                            AppIcons.school,
+                            size: 13,
+                            color: AppColors.primary,
+                          ),
                           SizedBox(width: 5),
                           Text(
                             'Authorized Teacher',
@@ -733,15 +701,24 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
             children: [
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.60),
+                    color: Colors.white.withValues(alpha: 0.60),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withOpacity(0.85)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.account_balance_rounded, size: 16, color: AppColors.primary),
+                      const Icon(
+                        AppIcons.institution,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
@@ -749,11 +726,19 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                           children: [
                             const Text(
                               'Institution',
-                              style: TextStyle(fontSize: 10, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                             Text(
                               institution,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -767,15 +752,24 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.60),
+                    color: Colors.white.withValues(alpha: 0.60),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: Colors.white.withOpacity(0.85)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.85),
+                    ),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.calendar_month_rounded, size: 16, color: AppColors.secondary),
+                      const Icon(
+                        AppIcons.calendarMonth,
+                        size: 16,
+                        color: AppColors.secondary,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Column(
@@ -783,11 +777,19 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                           children: [
                             const Text(
                               'Academic Year',
-                              style: TextStyle(fontSize: 10, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                             Text(
                               academicYear,
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textPrimary,
+                              ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -809,7 +811,9 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
   // Statistics Bar
   // ---------------------------------------------------------------------------
   Widget _buildStatisticsBar() {
-    final publishedTests = _tests.where((t) => t.status == TestStatus.published).length;
+    final publishedTests = _tests
+        .where((t) => t.status == TestStatus.published)
+        .length;
     final totalSubjects = _assignments.map((a) => a.subject).toSet().length;
 
     return Row(
@@ -818,7 +822,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           child: _buildStatItem(
             label: 'Assigned Classes',
             value: '${_assignments.length}',
-            icon: Icons.meeting_room_rounded,
+            icon: AppIcons.meetingRoom,
             color: AppColors.primary,
           ),
         ),
@@ -827,7 +831,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           child: _buildStatItem(
             label: 'Subjects',
             value: '$totalSubjects',
-            icon: Icons.menu_book_rounded,
+            icon: AppIcons.menuBook,
             color: AppColors.secondary,
           ),
         ),
@@ -836,7 +840,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           child: _buildStatItem(
             label: 'Students',
             value: '$_studentCount',
-            icon: Icons.people_alt_rounded,
+            icon: AppIcons.peopleAlt,
             color: AppColors.success,
           ),
         ),
@@ -845,7 +849,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           child: _buildStatItem(
             label: 'Tests Created',
             value: '$publishedTests / ${_tests.length}',
-            icon: Icons.quiz_rounded,
+            icon: AppIcons.quiz,
             color: AppColors.accent,
           ),
         ),
@@ -859,7 +863,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     required IconData icon,
     required Color color,
   }) {
-    return _ProfileGlassCard(
+    return GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       radius: 18,
       child: Column(
@@ -932,12 +936,16 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
         ),
         const SizedBox(height: 12),
         if (_assignments.isEmpty)
-          _ProfileGlassCard(
+          GlassCard(
             padding: const EdgeInsets.all(20),
             child: const Center(
               child: Column(
                 children: [
-                  Icon(Icons.assignment_late_outlined, size: 36, color: AppColors.textMuted),
+                  Icon(
+                    AppIcons.assignmentLateOutline,
+                    size: 36,
+                    color: AppColors.textMuted,
+                  ),
                   SizedBox(height: 8),
                   Text(
                     'No Classes Assigned Yet',
@@ -947,7 +955,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                   Text(
                     'Please contact the main administrator to assign standards, divisions, and subjects to your profile.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    style: AppTextStyles.caption,
                   ),
                 ],
               ),
@@ -974,23 +982,23 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
 
     final subLower = a.subject.toLowerCase();
     if (subLower.contains('physic')) {
-      subjectColor = const Color(0xFF6366F1);
-      subjectIcon = Icons.bolt_rounded;
+      subjectColor = AppColors.primary;
+      subjectIcon = AppIcons.bolt;
     } else if (subLower.contains('chem')) {
       subjectColor = const Color(0xFFEC4899);
-      subjectIcon = Icons.science_rounded;
+      subjectIcon = AppIcons.science;
     } else if (subLower.contains('bio')) {
       subjectColor = const Color(0xFF10B981);
-      subjectIcon = Icons.eco_rounded;
+      subjectIcon = AppIcons.eco;
     } else if (subLower.contains('math')) {
       subjectColor = const Color(0xFFF59E0B);
-      subjectIcon = Icons.calculate_rounded;
+      subjectIcon = AppIcons.calculate;
     } else {
       subjectColor = AppColors.primary;
-      subjectIcon = Icons.menu_book_rounded;
+      subjectIcon = AppIcons.menuBook;
     }
 
-    return _ProfileGlassCard(
+    return GlassCard(
       padding: const EdgeInsets.all(14),
       radius: 18,
       child: Row(
@@ -998,9 +1006,9 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: subjectColor.withOpacity(0.14),
+              color: subjectColor.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: subjectColor.withOpacity(0.25)),
+              border: Border.all(color: subjectColor.withValues(alpha: 0.25)),
             ),
             child: Icon(subjectIcon, color: subjectColor, size: 22),
           ),
@@ -1014,18 +1022,17 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                     Flexible(
                       child: Text(
                         a.subject,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
+                        style: AppTextStyles.itemTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
                         borderRadius: BorderRadius.circular(6),
@@ -1046,8 +1053,8 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
                   spacing: 6,
                   runSpacing: 4,
                   children: [
-                    _buildSmallTag(a.medium, Icons.translate_rounded),
-                    _buildSmallTag(a.institution, Icons.account_balance_rounded),
+                    _buildSmallTag(a.medium, AppIcons.translate),
+                    _buildSmallTag(a.institution, AppIcons.institution),
                   ],
                 ),
               ],
@@ -1055,7 +1062,11 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           ),
           IconButton(
             tooltip: 'View Students in this Class',
-            icon: const Icon(Icons.people_outline_rounded, size: 20, color: AppColors.primary),
+            icon: const Icon(
+              AppIcons.peopleOutline,
+              size: 20,
+              color: AppColors.primary,
+            ),
             onPressed: () {
               Navigator.push(
                 context,
@@ -1074,9 +1085,9 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.7),
+        color: Colors.white.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white.withOpacity(0.9)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1085,7 +1096,11 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           const SizedBox(width: 4),
           Text(
             text,
-            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
           ),
         ],
       ),
@@ -1121,34 +1136,38 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        _ProfileGlassCard(
+        GlassCard(
           padding: const EdgeInsets.all(18),
           child: Column(
             children: [
               _buildDetailRow(
-                icon: Icons.email_outlined,
+                icon: AppIcons.emailOutline,
                 label: 'Email',
                 value: email,
                 action: IconButton(
-                  icon: const Icon(Icons.copy_rounded, size: 16, color: AppColors.primary),
+                  icon: const Icon(
+                    AppIcons.copy,
+                    size: 16,
+                    color: AppColors.primary,
+                  ),
                   onPressed: () => _copyToClipboard(email, 'Email'),
                 ),
               ),
               const Divider(height: 20),
               _buildDetailRow(
-                icon: Icons.verified_user_outlined,
+                icon: AppIcons.verifiedUserOutline,
                 label: 'Role Status',
                 value: 'Teacher (Active)',
                 valueColor: AppColors.success,
               ),
               const Divider(height: 20),
               _buildDetailRow(
-                icon: Icons.lock_outline_rounded,
+                icon: AppIcons.lockOutline,
                 label: 'Security',
                 value: 'Password Protected',
                 action: TextButton.icon(
                   onPressed: _showChangePasswordDialog,
-                  icon: const Icon(Icons.edit_rounded, size: 14),
+                  icon: const Icon(AppIcons.edit, size: 14),
                   label: const Text('Change', style: TextStyle(fontSize: 12)),
                 ),
               ),
@@ -1192,10 +1211,7 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (action != null) ...[
-          const SizedBox(width: 4),
-          action,
-        ],
+        if (action != null) ...[const SizedBox(width: 4), action],
       ],
     );
   }
@@ -1214,10 +1230,12 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const TeacherStudentsScreen()),
+                MaterialPageRoute(
+                  builder: (_) => const TeacherStudentsScreen(),
+                ),
               );
             },
-            icon: const Icon(Icons.people_alt_rounded),
+            icon: const Icon(AppIcons.peopleAlt),
             label: const Text(
               'View My Enrolled Students',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
@@ -1226,8 +1244,10 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
               elevation: 4,
-              shadowColor: AppColors.primary.withOpacity(0.4),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shadowColor: AppColors.primary.withValues(alpha: 0.4),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
           ),
         ),
@@ -1239,14 +1259,20 @@ class _TeacherProfileScreenState extends State<TeacherProfileScreen> {
           height: 48,
           child: OutlinedButton.icon(
             onPressed: _logout,
-            icon: const Icon(Icons.logout_rounded, size: 18, color: AppColors.error),
+            icon: const Icon(AppIcons.logout, size: 18, color: AppColors.error),
             label: const Text(
               'Sign Out',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.error),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.error,
+              ),
             ),
             style: OutlinedButton.styleFrom(
-              side: BorderSide(color: AppColors.error.withOpacity(0.4)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
           ),
         ),

@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/core/theme/app_tokens.dart';
 
+/// The app's standard surface.
+///
+/// Flat by design: a hairline border defines the edge. It previously stacked
+/// two shadows, one of them brand-tinted, which is the look that dated the UI.
+/// Pass [elevated] for the rare surface that must float above a busy
+/// background; it still gets a single neutral shadow, never a coloured glow.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -9,6 +16,9 @@ class AppCard extends StatelessWidget {
     this.margin,
     this.onTap,
     this.color,
+    this.elevated = false,
+    this.radius = AppRadius.lg,
+    this.borderColor,
   });
 
   final Widget child;
@@ -17,37 +27,39 @@ class AppCard extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
 
+  /// Adds one soft neutral shadow. Use sparingly.
+  final bool elevated;
+
+  final double radius;
+
+  /// Overrides the hairline, e.g. to tint a selected or errored card.
+  final Color? borderColor;
+
   @override
   Widget build(BuildContext context) {
+    final borderRadius = BorderRadius.circular(radius);
+
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-            spreadRadius: -2,
-          ),
-          BoxShadow(
-            color: AppColors.primary.withOpacity(0.02),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: borderRadius,
+        boxShadow: elevated ? AppShadow.subtle : AppShadow.none,
       ),
       child: Material(
         color: color ?? AppColors.surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: borderRadius,
           child: Container(
-            padding: padding ?? const EdgeInsets.all(20),
+            padding: padding ?? const EdgeInsets.all(AppSpace.lg),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppColors.border, width: 1),
+              borderRadius: borderRadius,
+              border: Border.all(
+                color: borderColor ?? AppColors.border,
+                width: 1,
+              ),
             ),
             child: child,
           ),

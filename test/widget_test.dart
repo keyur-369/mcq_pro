@@ -7,7 +7,9 @@ import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 
 void main() {
-  testWidgets('AppCard renders child and responds to tap', (WidgetTester tester) async {
+  testWidgets('AppCard renders child and responds to tap', (
+    WidgetTester tester,
+  ) async {
     bool tapped = false;
 
     await tester.pumpWidget(
@@ -32,7 +34,9 @@ void main() {
     expect(AppColors.cardBackground, equals(const Color(0xFFFFFFFF)));
   });
 
-  testWidgets('AdminEditStudentScreen renders properly with AppTheme', (WidgetTester tester) async {
+  testWidgets('AdminEditStudentScreen renders properly with AppTheme', (
+    WidgetTester tester,
+  ) async {
     final mockStudent = AppUser(
       id: 'test-student-id-12345',
       role: 'student',

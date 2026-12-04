@@ -3,6 +3,9 @@ import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_materials_screen.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_password_vault_screen.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/widgets/app_content_width.dart';
 
 class AdminAnalyticsTab extends StatefulWidget {
   final Map<String, dynamic> stats;
@@ -41,37 +44,32 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
         children: [
           _buildSectionTitle('Overview', 'Platform activity at a glance'),
           const SizedBox(height: 12),
-          GridView.count(
-            padding: EdgeInsets.zero,
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.3,
+          AppFixedHeightGrid(
+            tileHeight: 118,
+            spacing: 12,
             children: [
               _KpiTile(
                 label: 'Students',
                 value: '$totalStudents',
-                icon: Icons.school_rounded,
+                icon: AppIcons.school,
                 color: AppColors.primary,
               ),
               _KpiTile(
                 label: 'Active Teachers',
                 value: '$activeTeachers',
-                icon: Icons.badge_rounded,
+                icon: AppIcons.badge,
                 color: AppColors.success,
               ),
               _KpiTile(
                 label: 'Published Tests',
                 value: '$publishedTests',
-                icon: Icons.assignment_turned_in_rounded,
+                icon: AppIcons.assignmentDone,
                 color: AppColors.accent,
               ),
               _KpiTile(
                 label: 'Total Attempts',
                 value: '$totalAttempts',
-                icon: Icons.sports_score_rounded,
+                icon: AppIcons.sportsScore,
                 color: AppColors.secondary,
               ),
             ],
@@ -96,7 +94,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
-                    Icons.vpn_key_rounded,
+                    AppIcons.vpnKey,
                     color: AppColors.primary,
                     size: 22,
                   ),
@@ -117,16 +115,13 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                       SizedBox(height: 2),
                       Text(
                         'Look up passwords or reissue login access for students & teachers',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.caption,
                       ),
                     ],
                   ),
                 ),
                 const Icon(
-                  Icons.arrow_forward_ios_rounded,
+                  AppIcons.forwardChevron,
                   size: 14,
                   color: AppColors.textMuted,
                 ),
@@ -140,21 +135,19 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
             padding: const EdgeInsets.all(16),
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(
-                builder: (_) => const AdminMaterialsScreen(),
-              ),
+              MaterialPageRoute(builder: (_) => const AdminMaterialsScreen()),
             ),
             child: Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0D9488).withOpacity(0.14),
+                    color: AppColors.secondary.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
-                    Icons.video_library_rounded,
-                    color: Color(0xFF0D9488),
+                    AppIcons.videoLibrary,
+                    color: AppColors.secondary,
                     size: 22,
                   ),
                 ),
@@ -174,16 +167,13 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                       SizedBox(height: 2),
                       Text(
                         'Manage, view, edit & delete all teacher-shared Drive & YouTube links',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: AppColors.textSecondary,
-                        ),
+                        style: AppTextStyles.caption,
                       ),
                     ],
                   ),
                 ),
                 const Icon(
-                  Icons.arrow_forward_ios_rounded,
+                  AppIcons.forwardChevron,
                   size: 14,
                   color: AppColors.textMuted,
                 ),
@@ -199,13 +189,36 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
           Builder(
             builder: (context) {
               final rawGroups = widget.stats['performanceByGroup'];
-              final List<Map<String, dynamic>> performanceGroups = (rawGroups is List && rawGroups.isNotEmpty)
-                  ? rawGroups.map((e) => Map<String, dynamic>.from(e as Map)).toList()
+              final List<Map<String, dynamic>> performanceGroups =
+                  (rawGroups is List && rawGroups.isNotEmpty)
+                  ? rawGroups
+                        .map((e) => Map<String, dynamic>.from(e as Map))
+                        .toList()
                   : [
-                      {'standard': 'Std 12', 'medium': 'English', 'fraction': 0.0, 'attemptsCount': 0},
-                      {'standard': 'Std 12', 'medium': 'Gujarati', 'fraction': 0.0, 'attemptsCount': 0},
-                      {'standard': 'Std 11', 'medium': 'English', 'fraction': 0.0, 'attemptsCount': 0},
-                      {'standard': 'Std 11', 'medium': 'Gujarati', 'fraction': 0.0, 'attemptsCount': 0},
+                      {
+                        'standard': 'Std 12',
+                        'medium': 'English',
+                        'fraction': 0.0,
+                        'attemptsCount': 0,
+                      },
+                      {
+                        'standard': 'Std 12',
+                        'medium': 'Gujarati',
+                        'fraction': 0.0,
+                        'attemptsCount': 0,
+                      },
+                      {
+                        'standard': 'Std 11',
+                        'medium': 'English',
+                        'fraction': 0.0,
+                        'attemptsCount': 0,
+                      },
+                      {
+                        'standard': 'Std 11',
+                        'medium': 'Gujarati',
+                        'fraction': 0.0,
+                        'attemptsCount': 0,
+                      },
                     ];
 
               return AppCard(
@@ -214,15 +227,22 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                   children: [
                     for (int i = 0; i < performanceGroups.length; i++) ...[
                       _buildBarRow(
-                        performanceGroups[i]['standard']?.toString() ?? 'Std 12',
+                        performanceGroups[i]['standard']?.toString() ??
+                            'Std 12',
                         performanceGroups[i]['medium']?.toString() ?? 'English',
-                        ((performanceGroups[i]['fraction'] as num?)?.toDouble() ?? 0.0).clamp(0.0, 1.0),
+                        ((performanceGroups[i]['fraction'] as num?)
+                                    ?.toDouble() ??
+                                0.0)
+                            .clamp(0.0, 1.0),
                         (performanceGroups[i]['medium']?.toString() ?? '')
                                 .toLowerCase()
                                 .contains('guj')
                             ? AppColors.secondary
                             : AppColors.primary,
-                        count: (performanceGroups[i]['attemptsCount'] as num?)?.toInt() ?? 0,
+                        count:
+                            (performanceGroups[i]['attemptsCount'] as num?)
+                                ?.toInt() ??
+                            0,
                       ),
                       if (i < performanceGroups.length - 1)
                         const SizedBox(height: 18),
@@ -233,7 +253,10 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                       children: const [
                         _LegendDot(color: AppColors.primary, label: 'English'),
                         SizedBox(width: 20),
-                        _LegendDot(color: AppColors.secondary, label: 'Gujarati'),
+                        _LegendDot(
+                          color: AppColors.secondary,
+                          label: 'Gujarati',
+                        ),
                       ],
                     ),
                   ],
@@ -263,7 +286,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.30),
+            color: AppColors.primary.withValues(alpha: 0.30),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -279,7 +302,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
               height: 120,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(0.07),
+                color: Colors.white.withValues(alpha: 0.07),
               ),
             ),
           ),
@@ -292,7 +315,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                     Text(
                       'AVERAGE TEST PERFORMANCE',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.75),
+                        color: Colors.white.withValues(alpha: 0.75),
                         fontSize: 11,
                         letterSpacing: 0.8,
                         fontWeight: FontWeight.w700,
@@ -316,7 +339,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                         Text(
                           '/ 100',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.7),
+                            color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
                           ),
@@ -330,14 +353,14 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                         vertical: 5,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.18),
+                        color: Colors.white.withValues(alpha: 0.18),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.trending_up_rounded,
+                            AppIcons.trendingUp,
                             size: 14,
                             color: Colors.white,
                           ),
@@ -370,7 +393,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
                         value: progress,
                         strokeWidth: 8,
                         strokeCap: StrokeCap.round,
-                        backgroundColor: Colors.white.withOpacity(0.2),
+                        backgroundColor: Colors.white.withValues(alpha: 0.2),
                         valueColor: const AlwaysStoppedAnimation(Colors.white),
                       ),
                     ),
@@ -403,13 +426,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 2),
-        Text(
-          subtitle,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 12.5,
-          ),
-        ),
+        Text(subtitle, style: AppTextStyles.supportingMid),
       ],
     );
   }
@@ -435,7 +452,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.12),
+                color: color.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
@@ -484,7 +501,7 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
           child: LinearProgressIndicator(
             value: fraction,
             minHeight: 9,
-            backgroundColor: AppColors.border.withOpacity(0.6),
+            backgroundColor: AppColors.border.withValues(alpha: 0.6),
             valueColor: AlwaysStoppedAnimation(color),
           ),
         ),
@@ -519,7 +536,7 @@ class _KpiTile extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.12),
+              color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: color, size: 20),
@@ -575,14 +592,7 @@ class _LegendDot extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        Text(label, style: AppTextStyles.captionStrong),
       ],
     );
   }

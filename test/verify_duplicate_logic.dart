@@ -12,14 +12,20 @@ class DuplicateVerifier {
     var s = text.trim().toLowerCase();
     // Strip leading question numbers
     s = s.replaceAll(
-      RegExp(r'^(?:q\s*\d+[\.\:\)]|\d+[\.\:\)]|પ્રશ્ન\s*\d+[\.\:\)]|प्रश्न\s*\d+[\.\:\)])\s*', caseSensitive: false),
+      RegExp(
+        r'^(?:q\s*\d+[\.\:\)]|\d+[\.\:\)]|પ્રશ્ન\s*\d+[\.\:\)]|प्रश्न\s*\d+[\.\:\)])\s*',
+        caseSensitive: false,
+      ),
       '',
     );
     // Explicitly remove Gujarati danda (\u0964, \u0965) and abbreviation signs
     s = s.replaceAll(RegExp(r'[\u0964\u0965\u0AF0]'), ' ');
     // Keep letters (Latin, Gujarati U+0A80-U+0AFF, Devanagari U+0900-U+097F), digits, and spaces,
     // removing all punctuation and symbols without stripping non-ASCII characters
-    s = s.replaceAll(RegExp(r'[^\w\s\u0A80-\u0AFF\u0900-\u097F]+', unicode: true), ' ');
+    s = s.replaceAll(
+      RegExp(r'[^\w\s\u0A80-\u0AFF\u0900-\u097F]+', unicode: true),
+      ' ',
+    );
     // Collapse multi-spaces
     return s.replaceAll(RegExp(r'\s+'), ' ').trim();
   }
@@ -75,32 +81,59 @@ void main() {
 
   // ── TEST 1: Multilingual Normalization (English & Gujarati) ─────────────────
   print('\n[Test 1] Unicode-Safe Multilingual Normalization:');
-  
+
   // (a) English with numbers & punctuation
-  final en1 = DuplicateVerifier.normalizeText('1. What is the acceleration due to gravity, on Earth?');
-  final en2 = DuplicateVerifier.normalizeText('what is the acceleration due to gravity on earth...');
-  assert(en1 == 'what is the acceleration due to gravity on earth', 'Failed English normalization: "$en1"');
-  assert(en1 == en2, 'English variations should be identical after normalization');
+  final en1 = DuplicateVerifier.normalizeText(
+    '1. What is the acceleration due to gravity, on Earth?',
+  );
+  final en2 = DuplicateVerifier.normalizeText(
+    'what is the acceleration due to gravity on earth...',
+  );
+  assert(
+    en1 == 'what is the acceleration due to gravity on earth',
+    'Failed English normalization: "$en1"',
+  );
+  assert(
+    en1 == en2,
+    'English variations should be identical after normalization',
+  );
   print('✓ English normalization passed: "$en1"');
 
   // (b) Gujarati with Gujarati digits, danda (\u0964), and question marks
-  final gu1 = DuplicateVerifier.normalizeText('૧. પૃથ્વી પર ગુરુત્વાકર્ષણ પ્રવેગ કેટલો છે?');
-  final gu2 = DuplicateVerifier.normalizeText('પૃથ્વી પર ગુરુત્વાકર્ષણ પ્રવેગ કેટલો છે ।');
-  assert(gu1 == 'પૃથ્વી પર ગુરુત્વાકર્ષણ પ્રવેગ કેટલો છે', 'Failed Gujarati normalization: "$gu1"');
-  assert(gu1 == gu2, 'Gujarati variations with danda & punctuation should match identically');
+  final gu1 = DuplicateVerifier.normalizeText(
+    '૧. પૃથ્વી પર ગુરુત્વાકર્ષણ પ્રવેગ કેટલો છે?',
+  );
+  final gu2 = DuplicateVerifier.normalizeText(
+    'પૃથ્વી પર ગુરુત્વાકર્ષણ પ્રવેગ કેટલો છે ।',
+  );
+  assert(
+    gu1 == 'પૃથ્વી પર ગુરુત્વાકર્ષણ પ્રવેગ કેટલો છે',
+    'Failed Gujarati normalization: "$gu1"',
+  );
+  assert(
+    gu1 == gu2,
+    'Gujarati variations with danda & punctuation should match identically',
+  );
   print('✓ Gujarati normalization with danda removal passed: "$gu1"');
 
   // ── TEST 2: Jaccard Word-Overlap Detection ─────────────────────────────────
   print('\n[Test 2] Jaccard Similarity (Layer 3d):');
-  final qGuA = DuplicateVerifier.normalizeText('પ્રકાશસંશ્લેષણ દરમિયાન કયો વાયુ મુક્ત થાય છે?');
-  final qGuB = DuplicateVerifier.normalizeText('પ્રકાશસંશ્લેષણ પ્રક્રિયા દરમિયાન કયો વાયુ મુક્ત થાય છે?');
+  final qGuA = DuplicateVerifier.normalizeText(
+    'પ્રકાશસંશ્લેષણ દરમિયાન કયો વાયુ મુક્ત થાય છે?',
+  );
+  final qGuB = DuplicateVerifier.normalizeText(
+    'પ્રકાશસંશ્લેષણ પ્રક્રિયા દરમિયાન કયો વાયુ મુક્ત થાય છે?',
+  );
   final simGu = DuplicateVerifier.calculateJaccardSimilarity(qGuA, qGuB);
-  assert(simGu >= 0.80, 'Gujarati rephrasing should yield >= 0.80 Jaccard similarity, got $simGu');
+  assert(
+    simGu >= 0.80,
+    'Gujarati rephrasing should yield >= 0.80 Jaccard similarity, got $simGu',
+  );
   print('✓ Gujarati near-duplicate detected with Jaccard similarity: $simGu');
 
-  // ── TEST 3: Cross-Language Duplicate Detection via Concept Keys & Embeddings 
+  // ── TEST 3: Cross-Language Duplicate Detection via Concept Keys & Embeddings
   print('\n[Test 3] Cross-Language Duplicate Detection (Layer 3b & 3c):');
-  
+
   // English Question
   final qEnglish = QuestionCandidate(
     conceptId: 101,
@@ -114,7 +147,8 @@ void main() {
   // Gujarati Question testing the exact same fact
   final qGujarati = QuestionCandidate(
     conceptId: 101, // Same concept outline ID
-    conceptKey: 'mitochondria cellular power house', // Universal English concept key
+    conceptKey:
+        'mitochondria cellular power house', // Universal English concept key
     questionText: 'કોષનું શક્તિઘર (પાવરહાઉસ) તરીકે કઈ અંગિકા ઓળખાય છે?',
     answer: 'કણાભસૂત્ર',
     // Multilingual embedding close in vector space
@@ -124,13 +158,24 @@ void main() {
   // Layer 3(b) verification: Concept key match
   final normKeyEn = DuplicateVerifier.normalizeText(qEnglish.conceptKey);
   final normKeyGu = DuplicateVerifier.normalizeText(qGujarati.conceptKey);
-  assert(normKeyEn == normKeyGu, 'Universal concept keys must match across languages');
+  assert(
+    normKeyEn == normKeyGu,
+    'Universal concept keys must match across languages',
+  );
   print('✓ Layer 3(b) concept key cross-language match detected: "$normKeyEn"');
 
   // Layer 3(c) verification: Cosine similarity
-  final cosineSim = DuplicateVerifier.cosineSimilarity(qEnglish.embedding!, qGujarati.embedding!);
-  assert(cosineSim >= 0.85, 'Semantic cosine similarity should exceed 0.85, got $cosineSim');
-  print('✓ Layer 3(c) semantic cross-language similarity: $cosineSim >= 0.85 (FLAGGED AS DUPLICATE)');
+  final cosineSim = DuplicateVerifier.cosineSimilarity(
+    qEnglish.embedding!,
+    qGujarati.embedding!,
+  );
+  assert(
+    cosineSim >= 0.85,
+    'Semantic cosine similarity should exceed 0.85, got $cosineSim',
+  );
+  print(
+    '✓ Layer 3(c) semantic cross-language similarity: $cosineSim >= 0.85 (FLAGGED AS DUPLICATE)',
+  );
 
   // ── TEST 4: Full Pipeline Multi-Question Simulation (50-Question Scenario) ──
   print('\n[Test 4] Simulating 50-Question Test Generation Pipeline:');
@@ -140,7 +185,8 @@ void main() {
     QuestionCandidate(
       conceptId: 1,
       conceptKey: 'chloroplast chlorophyll light absorption',
-      questionText: 'Which pigment is responsible for absorbing sunlight in plants?',
+      questionText:
+          'Which pigment is responsible for absorbing sunlight in plants?',
       answer: 'Chlorophyll',
       embedding: [0.1, 0.9, 0.2, 0.1],
     ),
@@ -148,7 +194,8 @@ void main() {
     QuestionCandidate(
       conceptId: 1,
       conceptKey: 'chloroplast chlorophyll light absorption',
-      questionText: 'Which pigment is responsible for absorbing sunlight in plants?',
+      questionText:
+          'Which pigment is responsible for absorbing sunlight in plants?',
       answer: 'Chlorophyll',
       embedding: [0.1, 0.9, 0.2, 0.1],
     ),
@@ -156,7 +203,8 @@ void main() {
     QuestionCandidate(
       conceptId: 1,
       conceptKey: 'chloroplast chlorophyll light absorption',
-      questionText: 'વનસ્પતિમાં સૂર્યપ્રકાશ શોષવા માટે કયું રંજકદ્રવ્ય જવાબદાર છે?',
+      questionText:
+          'વનસ્પતિમાં સૂર્યપ્રકાશ શોષવા માટે કયું રંજકદ્રવ્ય જવાબદાર છે?',
       answer: 'હરિતદ્રવ્ય',
       embedding: [0.11, 0.88, 0.21, 0.1],
     ),
@@ -164,7 +212,8 @@ void main() {
     QuestionCandidate(
       conceptId: 2,
       conceptKey: 'stomata gas exchange regulation',
-      questionText: 'What structure regulates gas exchange and transpiration in leaves?',
+      questionText:
+          'What structure regulates gas exchange and transpiration in leaves?',
       answer: 'Stomata',
       embedding: [0.3, 0.2, 0.8, 0.4],
     ),
@@ -172,7 +221,8 @@ void main() {
     QuestionCandidate(
       conceptId: 99,
       conceptKey: 'leaf stomata gas regulation',
-      questionText: 'Which structure in leaves regulates transpiration and gas exchange?',
+      questionText:
+          'Which structure in leaves regulates transpiration and gas exchange?',
       answer: 'Stomata',
       embedding: [0.31, 0.21, 0.79, 0.41],
     ),
@@ -209,16 +259,23 @@ void main() {
     }
 
     // Layer 3(b): Concept ID or Concept Key check
-    if (usedConceptIds.contains(cand.conceptId) || acceptedNormKeys.contains(normKey)) {
+    if (usedConceptIds.contains(cand.conceptId) ||
+        acceptedNormKeys.contains(normKey)) {
       dupConceptCount++;
-      print('  • Layer 3(b) Concept key duplicate caught: "${cand.conceptKey}"');
+      print(
+        '  • Layer 3(b) Concept key duplicate caught: "${cand.conceptKey}"',
+      );
       continue;
     }
 
     // Layer 3(d): Jaccard overlap check
     bool jaccardMatch = false;
     for (final existingNorm in acceptedNormTexts) {
-      if (DuplicateVerifier.calculateJaccardSimilarity(normText, existingNorm) >= 0.80) {
+      if (DuplicateVerifier.calculateJaccardSimilarity(
+            normText,
+            existingNorm,
+          ) >=
+          0.80) {
         jaccardMatch = true;
         break;
       }
@@ -233,7 +290,8 @@ void main() {
     bool semanticMatch = false;
     if (cand.embedding != null) {
       for (final existingEmb in acceptedEmbeddings) {
-        if (DuplicateVerifier.cosineSimilarity(cand.embedding!, existingEmb) >= 0.85) {
+        if (DuplicateVerifier.cosineSimilarity(cand.embedding!, existingEmb) >=
+            0.85) {
           semanticMatch = true;
           break;
         }
@@ -256,16 +314,23 @@ void main() {
   print('\n📊 Pipeline Summary:');
   print('   Total Evaluated: ${candidatePool.length}');
   print('   Accepted Unique: ${accepted.length}');
-  print('   Duplicates Filtered: ${dupExactCount + dupConceptCount + dupSemanticCount + dupJaccardCount}');
+  print(
+    '   Duplicates Filtered: ${dupExactCount + dupConceptCount + dupSemanticCount + dupJaccardCount}',
+  );
   print('     - Exact Match (3a): $dupExactCount');
   print('     - Concept Key Match (3b): $dupConceptCount');
   print('     - Semantic Embeddings (3c): $dupSemanticCount');
   print('     - Jaccard Overlap (3d): $dupJaccardCount');
 
-  assert(accepted.length == 3, 'Expected exactly 3 unique questions accepted, got ${accepted.length}');
+  assert(
+    accepted.length == 3,
+    'Expected exactly 3 unique questions accepted, got ${accepted.length}',
+  );
   assert(dupExactCount == 1, 'Expected 1 exact duplicate caught');
   assert(dupConceptCount == 1, 'Expected 1 concept duplicate caught');
   assert(dupJaccardCount == 1, 'Expected 1 Jaccard duplicate caught');
 
-  print('\n🎉 ALL TESTS PASSED! 4-layer duplicate prevention is fully verified.');
+  print(
+    '\n🎉 ALL TESTS PASSED! 4-layer duplicate prevention is fully verified.',
+  );
 }

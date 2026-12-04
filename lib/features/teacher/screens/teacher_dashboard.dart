@@ -1,5 +1,4 @@
-import 'dart:ui';
-
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
@@ -7,6 +6,7 @@ import 'package:mcq_test_app/core/providers/api_key_provider.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/widgets/glass_card.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/create_test_screen.dart';
@@ -23,6 +23,10 @@ import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_tokens.dart';
+import 'package:mcq_test_app/core/widgets/app_content_width.dart';
 
 /// ---------------------------------------------------------------------------
 /// Liquid glass primitive
@@ -33,141 +37,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 ///  4. soft inner glow in the bottom-right corner
 ///  5. specular sheen along the top edge
 /// ---------------------------------------------------------------------------
-class GlassCard extends StatelessWidget {
-  final Widget child;
-  final EdgeInsetsGeometry padding;
-  final double radius;
-  final double blur;
-  final Color? tint;
-  final VoidCallback? onTap;
-
-  const GlassCard({
-    super.key,
-    required this.child,
-    this.padding = const EdgeInsets.all(12),
-    this.radius = 18,
-    this.blur = 20,
-    this.tint,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final br = BorderRadius.circular(radius);
-    final innerBr = BorderRadius.circular(radius - 1.2);
-    final base = tint ?? Colors.white;
-    final glow = tint ?? AppColors.primary;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: br,
-        boxShadow: [
-          BoxShadow(
-            color: glow.withOpacity(0.12),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-          BoxShadow(
-            color: Colors.black.withOpacity(0.04),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(1.2),
-        decoration: BoxDecoration(
-          borderRadius: br,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.white.withOpacity(0.95),
-              Colors.white.withOpacity(0.25),
-              Colors.white.withOpacity(0.10),
-              Colors.white.withOpacity(0.55),
-            ],
-            stops: const [0.0, 0.35, 0.65, 1.0],
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: innerBr,
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          base.withOpacity(0.50),
-                          base.withOpacity(0.16),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  right: -30,
-                  bottom: -30,
-                  child: IgnorePointer(
-                    child: Container(
-                      width: 90,
-                      height: 90,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(
-                          colors: [
-                            glow.withOpacity(0.15),
-                            glow.withOpacity(0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: 0,
-                  height: 44,
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withOpacity(0.30),
-                            Colors.white.withOpacity(0.0),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    onTap: onTap,
-                    borderRadius: innerBr,
-                    splashColor: Colors.white.withOpacity(0.25),
-                    highlightColor: Colors.white.withOpacity(0.10),
-                    child: Padding(padding: padding, child: child),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class TeacherDashboard extends ConsumerStatefulWidget {
   final AppUser? user;
   const TeacherDashboard({super.key, this.user});
@@ -213,14 +82,17 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     _realtimeSubscription = SupabaseService().subscribeToUserConversations(
       onUpdate: () {
         if (!mounted) return;
-        SupabaseService().getUserConversations().then((list) {
-          if (mounted) {
-            setState(() {
-              _conversations = list;
-              _unreadCount = list.fold(0, (sum, c) => sum + c.unreadCount);
-            });
-          }
-        }).catchError((_) {});
+        SupabaseService()
+            .getUserConversations()
+            .then((list) {
+              if (mounted) {
+                setState(() {
+                  _conversations = list;
+                  _unreadCount = list.fold(0, (sum, c) => sum + c.unreadCount);
+                });
+              }
+            })
+            .catchError((_) {});
       },
     );
   }
@@ -361,28 +233,6 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
       body: AppGradientBackground(
         child: Stack(
           children: [
-            // Ambient colour blobs so the glass has something to refract.
-            _ambientBlob(
-              top: -60,
-              left: -70,
-              size: 260,
-              color: AppColors.primary,
-              opacity: 0.35,
-            ),
-            _ambientBlob(
-              top: 300,
-              right: -90,
-              size: 260,
-              color: AppColors.secondary,
-              opacity: 0.28,
-            ),
-            _ambientBlob(
-              bottom: 40,
-              left: -80,
-              size: 240,
-              color: AppColors.accent,
-              opacity: 0.28,
-            ),
             SafeArea(
               child: Column(
                 children: [
@@ -427,7 +277,8 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                                   ? '$_unreadCount unread student message${_unreadCount > 1 ? "s" : ""}'
                                   : 'Private student questions & inquiries',
                               secondaryActionText: 'Broadcast',
-                              onSecondaryAction: () => BroadcastMessageModal.show(context),
+                              onSecondaryAction: () =>
+                                  BroadcastMessageModal.show(context),
                               actionText: 'View All',
                               onAction: _openMessages,
                             ),
@@ -454,38 +305,6 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     );
   }
 
-  Widget _ambientBlob({
-    double? top,
-    double? bottom,
-    double? left,
-    double? right,
-    required double size,
-    required Color color,
-    required double opacity,
-  }) {
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: IgnorePointer(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [color.withOpacity(opacity), color.withOpacity(0.0)],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Header
-  // ---------------------------------------------------------------------------
   Widget _buildHeader() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
@@ -509,10 +328,12 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  border: Border.all(color: Colors.white.withOpacity(0.8)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.8),
+                  ),
                   boxShadow: [
                     BoxShadow(
-                      color: AppColors.primary.withOpacity(0.35),
+                      color: AppColors.primary.withValues(alpha: 0.35),
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     ),
@@ -558,14 +379,14 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
             _headerChatButton(),
             const SizedBox(width: 6),
             _headerIconButton(
-              icon: Icons.person_rounded,
+              icon: AppIcons.person,
               tooltip: 'Faculty Profile',
               color: AppColors.primary,
               onTap: _openProfile,
             ),
             const SizedBox(width: 6),
             _headerIconButton(
-              icon: Icons.logout_rounded,
+              icon: AppIcons.logout,
               tooltip: 'Logout',
               color: AppColors.textPrimary,
               onTap: _logout,
@@ -588,13 +409,16 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
           clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            const Icon(Icons.chat_bubble_rounded, size: 18, color: AppColors.primary),
+            const Icon(AppIcons.chat, size: 18, color: AppColors.primary),
             if (_unreadCount > 0)
               Positioned(
                 top: -4,
                 right: -4,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1.5,
+                  ),
                   decoration: const BoxDecoration(
                     color: AppColors.secondary,
                     shape: BoxShape.circle,
@@ -648,7 +472,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.32),
+            color: AppColors.primary.withValues(alpha: 0.32),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
@@ -673,8 +497,8 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
               right: 16,
               top: 14,
               child: Icon(
-                Icons.auto_awesome_rounded,
-                color: Colors.white.withOpacity(0.45),
+                AppIcons.autoAwesome,
+                color: Colors.white.withValues(alpha: 0.45),
                 size: 36,
               ),
             ),
@@ -690,8 +514,8 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Colors.white.withOpacity(0.22),
-                        Colors.white.withOpacity(0.0),
+                        Colors.white.withValues(alpha: 0.22),
+                        Colors.white.withValues(alpha: 0.0),
                       ],
                     ),
                   ),
@@ -741,7 +565,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                     runSpacing: 6,
                     children: [
                       _bannerPill(
-                        icon: Icons.person_outline_rounded,
+                        icon: AppIcons.personOutline,
                         label: 'Faculty Profile',
                         onTap: _openProfile,
                       ),
@@ -764,35 +588,32 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Material(
-          color: Colors.white.withOpacity(strong ? 0.30 : 0.20),
-          child: InkWell(
-            onTap: onTap,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: Colors.white.withOpacity(strong ? 0.65 : 0.45),
-                ),
+      child: Material(
+        color: Colors.white.withValues(alpha: strong ? 0.30 : 0.20),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: strong ? 0.65 : 0.45),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 14, color: Colors.white),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                    ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: Colors.white),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -809,9 +630,12 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Colors.white.withOpacity(a), Colors.white.withOpacity(b)],
+          colors: [
+            Colors.white.withValues(alpha: a),
+            Colors.white.withValues(alpha: b),
+          ],
         ),
-        border: Border.all(color: Colors.white.withOpacity(0.32)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
       ),
     );
   }
@@ -831,7 +655,6 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
       children: [
         Expanded(
           child: _statTile(
-            Icons.menu_book_rounded,
             _isLoadingScope ? '–' : '$subjects',
             'Subjects',
             AppColors.primary,
@@ -840,7 +663,6 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
         const SizedBox(width: 8),
         Expanded(
           child: _statTile(
-            Icons.groups_rounded,
             _isLoadingScope ? '–' : '$classes',
             'Classes',
             AppColors.secondary,
@@ -849,7 +671,6 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
         const SizedBox(width: 8),
         Expanded(
           child: _statTile(
-            Icons.cloud_done_rounded,
             _isLoadingScope ? '–' : '$archived',
             'Archived',
             AppColors.success,
@@ -859,33 +680,41 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     );
   }
 
-  Widget _statTile(IconData icon, String value, String label, Color color) {
-    return GlassCard(
-      radius: 16,
-      blur: 16,
-      tint: color,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+  /// A metric tile: the number, in its metric's colour, over a label.
+  ///
+  /// These were tinted glass panels with a 16px icon above an 18px number and
+  /// a 10.5px label. At that size the icon was unreadable decoration and the
+  /// label was below comfortable reading size, so the number — the only thing
+  /// a teacher is scanning for — was the smallest-feeling element on the card.
+  /// The colour still separates the three metrics; the icon was doing nothing
+  /// the colour and label were not already doing.
+  Widget _statTile(String value, String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: AppRadius.lgAll,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(height: 6),
           Text(
             value,
-            style: const TextStyle(
-              fontSize: 18,
+            style: TextStyle(
+              fontSize: 26,
               fontWeight: FontWeight.w800,
-              color: AppColors.textPrimary,
+              color: color,
               height: 1,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 5),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 10.5,
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
               color: AppColors.textSecondary,
             ),
@@ -899,9 +728,9 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     return Container(
       padding: const EdgeInsets.all(7),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.55),
+        color: Colors.white.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withOpacity(0.75)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.75)),
       ),
       child: Icon(icon, color: color, size: 16),
     );
@@ -928,7 +757,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.30),
+                color: AppColors.primary.withValues(alpha: 0.30),
                 blurRadius: 6,
               ),
             ],
@@ -988,7 +817,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
             borderRadius: BorderRadius.circular(8),
             boxShadow: [
               BoxShadow(
-                color: AppColors.primary.withOpacity(0.30),
+                color: AppColors.primary.withValues(alpha: 0.30),
                 blurRadius: 6,
               ),
             ],
@@ -1030,7 +859,11 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
               minimumSize: Size.zero,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            icon: const Icon(Icons.campaign_rounded, size: 14, color: AppColors.primary),
+            icon: const Icon(
+              AppIcons.campaign,
+              size: 14,
+              color: AppColors.primary,
+            ),
             label: Text(
               secondaryActionText,
               style: const TextStyle(
@@ -1082,10 +915,14 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.12),
+                color: AppColors.primary.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.primary, size: 22),
+              child: const Icon(
+                AppIcons.chatOutline,
+                color: AppColors.primary,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 14),
             const Expanded(
@@ -1103,19 +940,13 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                   SizedBox(height: 2),
                   Text(
                     'Conversations with your authorized students will appear here.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
+                    style: AppTextStyles.caption,
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            TextButton(
-              onPressed: _openMessages,
-              child: const Text('Open'),
-            ),
+            TextButton(onPressed: _openMessages, child: const Text('Open')),
           ],
         ),
       );
@@ -1182,7 +1013,9 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 14.5,
-                          fontWeight: hasUnread ? FontWeight.w900 : FontWeight.w700,
+                          fontWeight: hasUnread
+                              ? FontWeight.w900
+                              : FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
                       ),
@@ -1192,8 +1025,12 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                         conv.formattedLastMessageTime,
                         style: TextStyle(
                           fontSize: 10.5,
-                          fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
-                          color: hasUnread ? AppColors.primary : AppColors.textMuted,
+                          fontWeight: hasUnread
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: hasUnread
+                              ? AppColors.primary
+                              : AppColors.textMuted,
                         ),
                       ),
                   ],
@@ -1219,14 +1056,21 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: hasUnread ? AppColors.textPrimary : AppColors.textSecondary,
-                          fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w400,
+                          color: hasUnread
+                              ? AppColors.textPrimary
+                              : AppColors.textSecondary,
+                          fontWeight: hasUnread
+                              ? FontWeight.w700
+                              : FontWeight.w400,
                         ),
                       ),
                     ),
                     if (hasUnread)
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.primary,
                           borderRadius: BorderRadius.circular(10),
@@ -1259,46 +1103,47 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
         _buildWideActionCard(
           title: 'Create Test',
           subtitle: 'Generate MCQs with AI in minutes',
-          icon: Icons.add_circle_rounded,
+          icon: AppIcons.addCircle,
           gradient: [AppColors.primary, AppColors.primaryLight],
           onTap: _openCreateTest,
         ),
         const SizedBox(height: 10),
-        GridView.count(
-          padding: EdgeInsets.zero,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisCount: 2,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: 1.30,
+        // The height is pinned, not derived from the width.
+        //
+        // This was `childAspectRatio: 1.30`, so every tile was as tall as half
+        // the window divided by 1.3 — about 140px on a phone, but over 320px
+        // on a desktop window, with the Spacer below stretching to fill it.
+        // That is where the dead gap between the icon and the label came from.
+        AppFixedHeightGrid(
+          tileHeight: 118,
+          spacing: 10,
           children: [
             _buildDashboardCard(
               title: 'My Students',
               subtitle: 'Directory & Roster',
-              icon: Icons.people_alt_rounded,
-              gradient: const [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+              icon: AppIcons.peopleAlt,
+              gradient: AppColors.primaryGradient,
               onTap: _openStudents,
             ),
             _buildDashboardCard(
               title: 'Published',
               subtitle: 'Live Tests',
-              icon: Icons.rocket_launch_rounded,
-              gradient: [AppColors.success, const Color(0xFF34D399)],
+              icon: AppIcons.rocketLaunch,
+              gradient: const [AppColors.success, AppColors.secondary],
               onTap: () => _openTests('published'),
             ),
             _buildDashboardCard(
               title: 'Drafts',
               subtitle: 'In Progress',
-              icon: Icons.edit_document,
-              gradient: [AppColors.secondary, const Color(0xFFF472B6)],
+              icon: AppIcons.editDocument,
+              gradient: const [AppColors.secondary, AppColors.accent],
               onTap: () => _openTests('draft'),
             ),
             _buildDashboardCard(
               title: 'Analytics',
               subtitle: 'Student Performance',
-              icon: Icons.analytics_rounded,
-              gradient: [AppColors.accent, const Color(0xFF67E8F9)],
+              icon: AppIcons.analytics,
+              gradient: const [AppColors.accent, AppColors.primaryLight],
               onTap: _openResults,
             ),
           ],
@@ -1307,8 +1152,8 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
         _buildWideActionCard(
           title: 'Study Materials & Links',
           subtitle: 'Share Drive notes & YouTube video lectures',
-          icon: Icons.video_library_rounded,
-          gradient: const [Color(0xFF0D9488), Color(0xFF14B8A6)],
+          icon: AppIcons.videoLibrary,
+          gradient: const [AppColors.secondary, AppColors.success],
           onTap: _openMaterials,
         ),
       ],
@@ -1325,14 +1170,10 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withOpacity(0.55)),
-        boxShadow: [
-          BoxShadow(
-            color: gradient.first.withOpacity(0.35),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
+        // No coloured glow: a brand-tinted shadow under every badge is the
+        // look that dated the rest of the app, and it was removed everywhere
+        // else. This one was still here.
       ),
       child: Icon(icon, color: Colors.white, size: pad > 8 ? 18 : 16),
     );
@@ -1343,11 +1184,11 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
       padding: const EdgeInsets.all(4.5),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withOpacity(0.45),
-        border: Border.all(color: Colors.white.withOpacity(0.7)),
+        color: Colors.white.withValues(alpha: 0.45),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
       ),
       child: const Icon(
-        Icons.arrow_outward_rounded,
+        AppIcons.arrowOutward,
         size: 11,
         color: AppColors.textPrimary,
       ),
@@ -1435,7 +1276,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontWeight: FontWeight.w800,
-              fontSize: 13,
+              fontSize: 15,
               letterSpacing: -0.2,
               color: AppColors.textPrimary,
             ),
@@ -1447,8 +1288,8 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppColors.textSecondary,
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -1476,11 +1317,11 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
           Container(
             padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
-              color: statusColor.withOpacity(0.15),
+              color: statusColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: statusColor.withOpacity(0.3)),
+              border: Border.all(color: statusColor.withValues(alpha: 0.3)),
             ),
-            child: Icon(Icons.cloud_sync_rounded, color: statusColor, size: 18),
+            child: Icon(AppIcons.cloudSync, color: statusColor, size: 18),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1515,7 +1356,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
           ),
           const SizedBox(width: 6),
           const Icon(
-            Icons.arrow_forward_ios_rounded,
+            AppIcons.forwardChevron,
             size: 12,
             color: AppColors.textMuted,
           ),
@@ -1533,175 +1374,165 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
       builder: (ctx) {
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withOpacity(0.74),
-                    Colors.white.withOpacity(0.50),
-                  ],
-                ),
-                border: Border(
-                  top: BorderSide(
-                    color: Colors.white.withOpacity(0.85),
-                    width: 1.2,
-                  ),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: 0.74),
+                  Colors.white.withValues(alpha: 0.50),
+                ],
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.85),
+                  width: 1.2,
                 ),
               ),
-              child: StatefulBuilder(
-                builder: (ctx, setModalState) {
-                  return Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: AppColors.textMuted.withOpacity(0.5),
-                              borderRadius: BorderRadius.circular(4),
-                            ),
+            ),
+            child: StatefulBuilder(
+              builder: (ctx, setModalState) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.textMuted.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(4),
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.add_to_drive_rounded,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'Drive Backup Archive',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              icon: const Icon(Icons.close_rounded),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'All published tests and answer keys are archived in Google Drive under 7-day retention rules.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textSecondary,
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Icon(
+                            AppIcons.addToDrive,
+                            color: AppColors.primary,
                           ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (_backups.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 24),
-                            child: Center(
-                              child: Text(
-                                'No backup records found yet',
-                                style: TextStyle(color: AppColors.textMuted),
-                              ),
+                          const SizedBox(width: 10),
+                          const Text(
+                            'Drive Backup Archive',
+                            style: AppTextStyles.screenTitle,
+                          ),
+                          const Spacer(),
+                          IconButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            icon: const Icon(AppIcons.close),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'All published tests and answer keys are archived in Google Drive under 7-day retention rules.',
+                        style: AppTextStyles.caption,
+                      ),
+                      const SizedBox(height: 16),
+                      if (_backups.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 24),
+                          child: Center(
+                            child: Text(
+                              'No backup records found yet',
+                              style: TextStyle(color: AppColors.textMuted),
                             ),
-                          )
-                        else
-                          Flexible(
-                            child: ListView.separated(
-                              shrinkWrap: true,
-                              itemCount: _backups.length,
-                              separatorBuilder: (_, __) => Divider(
-                                height: 1,
-                                color: Colors.white.withOpacity(0.7),
-                              ),
-                              itemBuilder: (ctx, i) {
-                                final b = _backups[i];
-                                final isFailed = b.status == 'failed';
-                                final isCompleted = b.status == 'completed';
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: _backups.length,
+                            separatorBuilder: (_, __) => Divider(
+                              height: 1,
+                              color: Colors.white.withValues(alpha: 0.7),
+                            ),
+                            itemBuilder: (ctx, i) {
+                              final b = _backups[i];
+                              final isFailed = b.status == 'failed';
+                              final isCompleted = b.status == 'completed';
 
-                                return ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  leading: Icon(
-                                    isCompleted
-                                        ? Icons.check_circle_rounded
-                                        : (isFailed
-                                              ? Icons.error_rounded
-                                              : Icons.hourglass_top_rounded),
-                                    color: isCompleted
-                                        ? AppColors.success
-                                        : (isFailed
-                                              ? AppColors.error
-                                              : AppColors.secondary),
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: Icon(
+                                  isCompleted
+                                      ? AppIcons.checkCircle
+                                      : (isFailed
+                                            ? AppIcons.error
+                                            : AppIcons.hourglass),
+                                  color: isCompleted
+                                      ? AppColors.success
+                                      : (isFailed
+                                            ? AppColors.error
+                                            : AppColors.secondary),
+                                ),
+                                title: Text(
+                                  b.driveFileName ??
+                                      'Test Backup #${b.testId.substring(0, 6)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: AppColors.textPrimary,
                                   ),
-                                  title: Text(
-                                    b.driveFileName ??
-                                        'Test Backup #${b.testId.substring(0, 6)}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                      color: AppColors.textPrimary,
-                                    ),
+                                ),
+                                subtitle: Text(
+                                  'Status: ${b.status.toUpperCase()} ${b.errorMessage != null ? "• ${b.errorMessage}" : ""}',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isFailed
+                                        ? AppColors.error
+                                        : AppColors.textSecondary,
                                   ),
-                                  subtitle: Text(
-                                    'Status: ${b.status.toUpperCase()} ${b.errorMessage != null ? "• ${b.errorMessage}" : ""}',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: isFailed
-                                          ? AppColors.error
-                                          : AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  trailing: isFailed
-                                      ? TextButton.icon(
-                                          onPressed: () async {
-                                            final success =
-                                                await SupabaseService()
-                                                    .retryBackup(b.id, 'test');
-                                            if (ctx.mounted) {
-                                              ScaffoldMessenger.of(
-                                                ctx,
-                                              ).showSnackBar(
-                                                SnackBar(
-                                                  content: Text(
-                                                    success
-                                                        ? 'Retry initiated'
-                                                        : 'Retry failed. Please contact Admin.',
-                                                  ),
-                                                  backgroundColor: success
-                                                      ? AppColors.success
-                                                      : AppColors.error,
+                                ),
+                                trailing: isFailed
+                                    ? TextButton.icon(
+                                        onPressed: () async {
+                                          final success =
+                                              await SupabaseService()
+                                                  .retryBackup(b.id, 'test');
+                                          if (ctx.mounted) {
+                                            ScaffoldMessenger.of(
+                                              ctx,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  success
+                                                      ? 'Retry initiated'
+                                                      : 'Retry failed. Please contact Admin.',
                                                 ),
-                                              );
-                                              await _loadTeacherData();
-                                              setModalState(() {});
-                                            }
-                                          },
-                                          icon: const Icon(
-                                            Icons.refresh_rounded,
-                                            size: 14,
-                                          ),
-                                          label: const Text(
-                                            'Retry',
-                                            style: TextStyle(fontSize: 12),
-                                          ),
-                                        )
-                                      : null,
-                                );
-                              },
-                            ),
+                                                backgroundColor: success
+                                                    ? AppColors.success
+                                                    : AppColors.error,
+                                              ),
+                                            );
+                                            await _loadTeacherData();
+                                            setModalState(() {});
+                                          }
+                                        },
+                                        icon: const Icon(
+                                          AppIcons.refresh,
+                                          size: 14,
+                                        ),
+                                        label: const Text(
+                                          'Retry',
+                                          style: TextStyle(fontSize: 12),
+                                        ),
+                                      )
+                                    : null,
+                              );
+                            },
                           ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+                        ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -1731,7 +1562,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              _iconBadge(Icons.vpn_key_rounded, AppColors.primary),
+              _iconBadge(AppIcons.vpnKey, AppColors.primary),
               const SizedBox(width: 10),
               Expanded(
                 child: keys.isEmpty
@@ -1767,11 +1598,8 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
                           isExpanded: true,
                           itemHeight: null,
                           borderRadius: BorderRadius.circular(16),
-                          dropdownColor: Colors.white.withOpacity(0.95),
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 20,
-                          ),
+                          dropdownColor: Colors.white.withValues(alpha: 0.95),
+                          icon: const Icon(AppIcons.arrowDropDown, size: 20),
                           items: keys.map((key) {
                             return DropdownMenuItem<ApiKey>(
                               value: key,
@@ -1805,4 +1633,3 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     );
   }
 }
-

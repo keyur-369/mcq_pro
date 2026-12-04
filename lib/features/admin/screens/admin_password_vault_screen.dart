@@ -7,12 +7,15 @@ import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminPasswordVaultScreen extends StatefulWidget {
   const AdminPasswordVaultScreen({super.key});
 
   @override
-  State<AdminPasswordVaultScreen> createState() => _AdminPasswordVaultScreenState();
+  State<AdminPasswordVaultScreen> createState() =>
+      _AdminPasswordVaultScreenState();
 }
 
 class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
@@ -97,12 +100,15 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           title: Row(
             children: [
-              const Icon(Icons.key_rounded, color: AppColors.primary, size: 24),
+              const Icon(AppIcons.key, color: AppColors.primary, size: 24),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Set Password: ${user.name ?? user.email}',
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -114,7 +120,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
             children: [
               Text(
                 'Assign a known password for ${user.email}. You can immediately give this to the user for login.',
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                style: AppTextStyles.supporting,
               ),
               const SizedBox(height: 16),
               Row(
@@ -125,7 +131,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                       decoration: const InputDecoration(
                         labelText: 'New Password',
                         border: OutlineInputBorder(),
-                        prefixIcon: Icon(Icons.lock_outline_rounded),
+                        prefixIcon: Icon(AppIcons.lockOutline),
                       ),
                     ),
                   ),
@@ -136,7 +142,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                         passController.text = generateSimplePass();
                       });
                     },
-                    icon: const Icon(Icons.refresh_rounded),
+                    icon: const Icon(AppIcons.refresh),
                     tooltip: 'Regenerate',
                   ),
                 ],
@@ -180,14 +186,19 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                   );
 
                   // Copy to clipboard immediately
-                  Clipboard.setData(ClipboardData(
-                    text: 'Login Credentials\nEmail: ${user.email}\nPassword: $newPass',
-                  ));
+                  Clipboard.setData(
+                    ClipboardData(
+                      text:
+                          'Login Credentials\nEmail: ${user.email}\nPassword: $newPass',
+                    ),
+                  );
 
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('✅ New password set for ${user.email}! Copied to clipboard.'),
+                        content: Text(
+                          '✅ New password set for ${user.email}! Copied to clipboard.',
+                        ),
                         backgroundColor: AppColors.success,
                         duration: const Duration(seconds: 4),
                       ),
@@ -214,12 +225,17 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
   }
 
   void _copyCredentials(AppUser user, String password) {
-    Clipboard.setData(ClipboardData(
-      text: 'Login Credentials\nRole: ${user.role.toUpperCase()}\nEmail: ${user.email}\nPassword: $password',
-    ));
+    Clipboard.setData(
+      ClipboardData(
+        text:
+            'Login Credentials\nRole: ${user.role.toUpperCase()}\nEmail: ${user.email}\nPassword: $password',
+      ),
+    );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Copied login credentials for ${user.email} to clipboard!'),
+        content: Text(
+          'Copied login credentials for ${user.email} to clipboard!',
+        ),
         backgroundColor: AppColors.success,
         duration: const Duration(seconds: 3),
       ),
@@ -238,7 +254,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
         title: const Text('User Passwords & Vault'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded),
+            icon: const Icon(AppIcons.refresh),
             tooltip: 'Refresh',
             onPressed: _loadUsers,
           ),
@@ -258,12 +274,18 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                     decoration: BoxDecoration(
                       color: AppColors.primarySoft,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.2),
+                      ),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.security_rounded, color: AppColors.primary, size: 22),
+                        const Icon(
+                          AppIcons.security,
+                          color: AppColors.primary,
+                          size: 22,
+                        ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -271,12 +293,16 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                             children: const [
                               Text(
                                 'Admin Password Vault',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.primary),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                  color: AppColors.primary,
+                                ),
                               ),
                               SizedBox(height: 3),
                               Text(
                                 'View active temporary passwords or immediately reissue a known password for any student or teacher who forgot their login credentials.',
-                                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                style: AppTextStyles.caption,
                               ),
                             ],
                           ),
@@ -292,11 +318,14 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       hintText: 'Search user by name, email, roll no...',
-                      hintStyle: const TextStyle(fontSize: 13, color: AppColors.textMuted),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      hintStyle: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                      prefixIcon: const Icon(AppIcons.search, size: 20),
                       suffixIcon: _searchController.text.isNotEmpty
                           ? IconButton(
-                              icon: const Icon(Icons.clear_rounded, size: 18),
+                              icon: const Icon(AppIcons.clear, size: 18),
                               onPressed: () {
                                 _searchController.clear();
                                 setState(() {});
@@ -329,7 +358,10 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                         const SizedBox(width: 8),
                         _buildFilterChip('student', 'Students ($students)'),
                         const SizedBox(width: 8),
-                        _buildFilterChip('admin', 'Admins (${total - teachers - students})'),
+                        _buildFilterChip(
+                          'admin',
+                          'Admins (${total - teachers - students})',
+                        ),
                       ],
                     ),
                   ),
@@ -347,11 +379,21 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                       child: Center(
                         child: Column(
                           children: [
-                            const Icon(Icons.error_outline_rounded, size: 48, color: AppColors.error),
+                            const Icon(
+                              AppIcons.errorOutline,
+                              size: 48,
+                              color: AppColors.error,
+                            ),
                             const SizedBox(height: 12),
-                            Text('Error: $_errorMessage', style: const TextStyle(fontSize: 13)),
+                            Text(
+                              'Error: $_errorMessage',
+                              style: const TextStyle(fontSize: 13),
+                            ),
                             const SizedBox(height: 12),
-                            ElevatedButton(onPressed: _loadUsers, child: const Text('Retry')),
+                            ElevatedButton(
+                              onPressed: _loadUsers,
+                              child: const Text('Retry'),
+                            ),
                           ],
                         ),
                       ),
@@ -362,18 +404,27 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                       child: Center(
                         child: Column(
                           children: const [
-                            Icon(Icons.search_off_rounded, size: 48, color: AppColors.textMuted),
+                            Icon(
+                              AppIcons.searchOff,
+                              size: 48,
+                              color: AppColors.textMuted,
+                            ),
                             SizedBox(height: 12),
-                            Text('No matching accounts found', style: TextStyle(fontWeight: FontWeight.bold)),
+                            Text(
+                              'No matching accounts found',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
                           ],
                         ),
                       ),
                     ),
                   ] else ...[
-                    ...filtered.map((user) => Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _buildVaultUserCard(user),
-                        )),
+                    ...filtered.map(
+                      (user) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildVaultUserCard(user),
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -393,10 +444,12 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
     final roleColor = isTeacher
         ? AppColors.primary
         : isStudent
-            ? AppColors.success
-            : AppColors.accent;
+        ? AppColors.success
+        : AppColors.accent;
 
-    final hasTempPassword = user.temporaryPassword != null && user.temporaryPassword!.trim().isNotEmpty;
+    final hasTempPassword =
+        user.temporaryPassword != null &&
+        user.temporaryPassword!.trim().isNotEmpty;
     final isRevealed = _revealedPasswords.contains(user.id);
     final passwordText = hasTempPassword ? user.temporaryPassword! : null;
 
@@ -410,10 +463,15 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
               // Avatar
               CircleAvatar(
                 radius: 20,
-                backgroundColor: roleColor.withOpacity(0.15),
+                backgroundColor: roleColor.withValues(alpha: 0.15),
                 child: Text(
-                  (user.name?.isNotEmpty == true ? user.name![0] : role[0]).toUpperCase(),
-                  style: TextStyle(fontWeight: FontWeight.bold, color: roleColor, fontSize: 16),
+                  (user.name?.isNotEmpty == true ? user.name![0] : role[0])
+                      .toUpperCase(),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: roleColor,
+                    fontSize: 16,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -428,21 +486,32 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                         Flexible(
                           child: Text(
                             user.name ?? 'User',
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimary),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: AppColors.textPrimary,
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         const SizedBox(width: 8),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
-                            color: roleColor.withOpacity(0.12),
+                            color: roleColor.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             user.role.toUpperCase(),
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: roleColor),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: roleColor,
+                            ),
                           ),
                         ),
                       ],
@@ -450,7 +519,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                     const SizedBox(height: 2),
                     Text(
                       user.email,
-                      style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                      style: AppTextStyles.supportingMid,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -473,9 +542,11 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
             child: Row(
               children: [
                 Icon(
-                  hasTempPassword ? Icons.key_rounded : Icons.lock_outline_rounded,
+                  hasTempPassword ? AppIcons.key : AppIcons.lockOutline,
                   size: 18,
-                  color: hasTempPassword ? AppColors.primary : AppColors.textMuted,
+                  color: hasTempPassword
+                      ? AppColors.primary
+                      : AppColors.textMuted,
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -485,7 +556,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                           children: [
                             const Text(
                               'Known / Temporary Password:',
-                              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                              style: AppTextStyles.captionTight,
                             ),
                             const SizedBox(height: 2),
                             Text(
@@ -493,7 +564,9 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold,
-                                color: isRevealed ? AppColors.primaryDark : AppColors.textPrimary,
+                                color: isRevealed
+                                    ? AppColors.primaryDark
+                                    : AppColors.textPrimary,
                                 letterSpacing: isRevealed ? 1.0 : 2.0,
                               ),
                             ),
@@ -504,11 +577,18 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                           children: const [
                             Text(
                               'Permanent Password Set',
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
                             ),
                             Text(
                               'Stored as secure hash. Click "Reissue Pass" to assign a new known password.',
-                              style: TextStyle(fontSize: 10.5, color: AppColors.textSecondary),
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ],
                         ),
@@ -517,7 +597,7 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                 if (hasTempPassword) ...[
                   IconButton(
                     icon: Icon(
-                      isRevealed ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                      isRevealed ? AppIcons.visibilityOff : AppIcons.visibility,
                       size: 18,
                       color: AppColors.textSecondary,
                     ),
@@ -533,7 +613,11 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
                     },
                   ),
                   IconButton(
-                    icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.primary),
+                    icon: const Icon(
+                      AppIcons.copy,
+                      size: 18,
+                      color: AppColors.primary,
+                    ),
                     tooltip: 'Copy Credentials',
                     onPressed: () => _copyCredentials(user, passwordText!),
                   ),
@@ -550,11 +634,18 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
             children: [
               TextButton.icon(
                 onPressed: () => _showSetPasswordDialog(user),
-                icon: const Icon(Icons.lock_reset_rounded, size: 16),
-                label: Text(hasTempPassword ? 'Change Password' : 'Reissue / Set Password'),
+                icon: const Icon(AppIcons.lockReset, size: 16),
+                label: Text(
+                  hasTempPassword
+                      ? 'Change Password'
+                      : 'Reissue / Set Password',
+                ),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.primary,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   visualDensity: VisualDensity.compact,
                 ),
               ),
@@ -579,7 +670,9 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
       backgroundColor: AppColors.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: isSelected ? AppColors.primary : AppColors.border),
+        side: BorderSide(
+          color: isSelected ? AppColors.primary : AppColors.border,
+        ),
       ),
       onSelected: (selected) {
         if (selected) setState(() => _filterRole = value);

@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
@@ -7,6 +6,9 @@ import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
 import 'package:mcq_test_app/models/assigned_teacher.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class StudentChatListScreen extends StatefulWidget {
   const StudentChatListScreen({super.key});
@@ -141,59 +143,51 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(10, 10, 16, 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.65),
-        border: Border(
-          bottom: BorderSide(
-            color: Colors.white.withOpacity(0.6),
-            width: 1,
-          ),
-        ),
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
       ),
       child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: Row(
-            children: [
-              IconButton(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
-                color: AppColors.textPrimary,
-                splashRadius: 22,
-              ),
-              const SizedBox(width: 4),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Chat with Teacher',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
+        child: Row(
+          children: [
+            IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(AppIcons.backChevron, size: 20),
+              color: AppColors.textPrimary,
+              splashRadius: 22,
+            ),
+            const SizedBox(width: 4),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Chat with Teacher',
+                    style: TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
                     ),
-                    SizedBox(height: 1),
-                    Text(
-                      'Ask questions to your assigned faculty',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
+                  ),
+                  SizedBox(height: 1),
+                  Text(
+                    'Ask questions to your assigned faculty',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              IconButton(
-                onPressed: () => _loadData(showLoading: true),
-                icon: const Icon(Icons.refresh_rounded, size: 21),
-                color: AppColors.primary,
-                tooltip: 'Refresh',
-              ),
-            ],
-          ),
+            ),
+            IconButton(
+              onPressed: () => _loadData(showLoading: true),
+              icon: const Icon(AppIcons.refresh, size: 21),
+              color: AppColors.primary,
+              tooltip: 'Refresh',
+            ),
+          ],
         ),
       ),
     );
@@ -222,34 +216,15 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
 
     if (_errorMessage != null) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
-              const SizedBox(height: 12),
-              const Text(
-                'Unable to Load Chat',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => _loadData(showLoading: true),
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Retry'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ],
+        child: AppEmptyState(
+          icon: AppIcons.errorOutline,
+          tone: AppColors.error,
+          title: 'Unable to load chat',
+          message: _errorMessage!,
+          action: FilledButton.icon(
+            onPressed: () => _loadData(showLoading: true),
+            icon: const Icon(AppIcons.refresh, size: 18),
+            label: const Text('Retry'),
           ),
         ),
       );
@@ -271,13 +246,13 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
       return Container(
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.70),
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.8)),
+          border: Border.all(color: AppColors.border),
         ),
         child: const Row(
           children: [
-            Icon(Icons.info_outline_rounded, color: AppColors.warning, size: 24),
+            Icon(AppIcons.infoOutline, color: AppColors.warning, size: 24),
             SizedBox(width: 12),
             Expanded(
               child: Text(
@@ -299,16 +274,9 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
       children: [
         const Row(
           children: [
-            Icon(Icons.school_rounded, size: 18, color: AppColors.primary),
+            Icon(AppIcons.school, size: 18, color: AppColors.primary),
             SizedBox(width: 8),
-            Text(
-              'Your Assigned Teachers',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
+            Text('Your Assigned Teachers', style: AppTextStyles.cardTitle),
           ],
         ),
         const SizedBox(height: 10),
@@ -335,12 +303,12 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
         width: 130,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.75),
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.85)),
+          border: Border.all(color: AppColors.border),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withOpacity(0.08),
+              color: AppColors.primary.withValues(alpha: 0.08),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -397,16 +365,9 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
       children: [
         const Row(
           children: [
-            Icon(Icons.chat_bubble_outline_rounded, size: 18, color: AppColors.primary),
+            Icon(AppIcons.chatOutline, size: 18, color: AppColors.primary),
             SizedBox(width: 8),
-            Text(
-              'Conversations',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppColors.textPrimary,
-              ),
-            ),
+            Text('Conversations', style: AppTextStyles.cardTitle),
           ],
         ),
         const SizedBox(height: 10),
@@ -414,14 +375,18 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.7),
+              color: AppColors.surface,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withOpacity(0.8)),
+              border: Border.all(color: AppColors.border),
             ),
             alignment: Alignment.center,
             child: const Column(
               children: [
-                Icon(Icons.forum_outlined, size: 36, color: AppColors.textMuted),
+                Icon(
+                  AppIcons.forumOutline,
+                  size: 36,
+                  color: AppColors.textMuted,
+                ),
                 SizedBox(height: 10),
                 Text(
                   'No conversations started yet',
@@ -435,10 +400,7 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
                 Text(
                   'Tap on an assigned teacher above to send a message.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: AppTextStyles.supportingMid,
                 ),
               ],
             ),
@@ -466,7 +428,9 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: hasUnread ? AppColors.primary.withOpacity(0.12) : Colors.black.withOpacity(0.04),
+            color: hasUnread
+                ? AppColors.primary.withValues(alpha: 0.12)
+                : Colors.black.withValues(alpha: 0.04),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -474,132 +438,142 @@ class _StudentChatListScreenState extends State<StudentChatListScreen> {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => _openConversation(conv),
-              borderRadius: BorderRadius.circular(18),
-              child: Ink(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  gradient: LinearGradient(
-                    colors: hasUnread
-                        ? [
-                            Colors.white.withOpacity(0.92),
-                            Colors.white.withOpacity(0.75),
-                          ]
-                        : [
-                            Colors.white.withOpacity(0.68),
-                            Colors.white.withOpacity(0.42),
-                          ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: hasUnread
-                        ? AppColors.primary.withOpacity(0.4)
-                        : Colors.white.withOpacity(0.65),
-                    width: hasUnread ? 1.5 : 1,
-                  ),
-                ),
-                padding: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 24,
-                      backgroundColor: AppColors.primarySoft,
-                      child: Text(
-                        conv.initials,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  conv.otherUserName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15.5,
-                                    fontWeight: hasUnread ? FontWeight.w900 : FontWeight.w700,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              if (conv.lastMessageAt != null)
-                                Text(
-                                  conv.formattedLastMessageTime,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500,
-                                    color: hasUnread ? AppColors.primary : AppColors.textMuted,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            conv.displaySubtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.primaryDark,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  conv.cleanLastMessageText.isNotEmpty
-                                      ? conv.cleanLastMessageText
-                                      : 'Tap to chat with teacher',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: hasUnread ? AppColors.textPrimary : AppColors.textSecondary,
-                                    fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                              if (hasUnread)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '${conv.unreadCount}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _openConversation(conv),
+            borderRadius: BorderRadius.circular(18),
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                gradient: LinearGradient(
+                  colors: hasUnread
+                      ? [
+                          Colors.white.withValues(alpha: 0.92),
+                          Colors.white.withValues(alpha: 0.75),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.68),
+                          Colors.white.withValues(alpha: 0.42),
                         ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border.all(
+                  color: hasUnread
+                      ? AppColors.primary.withValues(alpha: 0.4)
+                      : Colors.white.withValues(alpha: 0.65),
+                  width: hasUnread ? 1.5 : 1,
+                ),
+              ),
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: AppColors.primarySoft,
+                    child: Text(
+                      conv.initials,
+                      style: const TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                conv.otherUserName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: hasUnread
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            if (conv.lastMessageAt != null)
+                              Text(
+                                conv.formattedLastMessageTime,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: hasUnread
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: hasUnread
+                                      ? AppColors.primary
+                                      : AppColors.textMuted,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          conv.displaySubtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                conv.cleanLastMessageText.isNotEmpty
+                                    ? conv.cleanLastMessageText
+                                    : 'Tap to chat with teacher',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: hasUnread
+                                      ? AppColors.textPrimary
+                                      : AppColors.textSecondary,
+                                  fontWeight: hasUnread
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                            if (hasUnread)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '${conv.unreadCount}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

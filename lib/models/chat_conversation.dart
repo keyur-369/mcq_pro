@@ -36,7 +36,11 @@ class ChatConversation {
   bool get hasUnread => unreadCount > 0;
 
   String get initials {
-    final parts = otherUserName.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    final parts = otherUserName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
     if (parts.isEmpty) return otherUserRole == 'teacher' ? 'T' : 'S';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return (parts.first[0] + parts.last[0]).toUpperCase();
@@ -73,7 +77,10 @@ class ChatConversation {
     if (lastMessageAt == null) return '';
     final local = lastMessageAt!.toLocal();
     final now = DateTime.now();
-    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
+    final isToday =
+        local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
     if (isToday) {
       return DateFormat('h:mm a').format(local);
     }
@@ -87,17 +94,21 @@ class ChatConversation {
     return DateFormat('MMM d').format(local);
   }
 
-  factory ChatConversation.fromMap(Map<String, dynamic> map, {String? currentUserId}) {
+  factory ChatConversation.fromMap(
+    Map<String, dynamic> map, {
+    String? currentUserId,
+  }) {
     DateTime? parseDate(dynamic val) {
       if (val == null) return null;
       if (val is DateTime) return val;
       return DateTime.tryParse(val.toString());
     }
 
-    final id = map['id']?.toString() ?? map['conversation_id']?.toString() ?? '';
+    final id =
+        map['id']?.toString() ?? map['conversation_id']?.toString() ?? '';
     final studentId = map['student_id']?.toString() ?? '';
     final teacherId = map['teacher_id']?.toString() ?? '';
-    
+
     // Determine other user ID if not explicitly provided
     String otherId = map['other_user_id']?.toString() ?? '';
     if (otherId.isEmpty && currentUserId != null) {
@@ -111,12 +122,22 @@ class ChatConversation {
       studentId: studentId,
       teacherId: teacherId,
       otherUserId: otherId,
-      otherUserName: map['other_user_name']?.toString() ?? map['name']?.toString() ?? 'User',
-      otherUserEmail: map['other_user_email']?.toString() ?? map['email']?.toString() ?? '',
-      otherUserRole: map['other_user_role']?.toString() ?? (otherId == teacherId ? 'teacher' : 'student'),
-      studentClass: map['student_class']?.toString() ?? map['class']?.toString(),
-      studentDivision: map['student_division']?.toString() ?? map['division']?.toString(),
-      studentInstitution: map['student_institution']?.toString() ?? map['institution']?.toString(),
+      otherUserName:
+          map['other_user_name']?.toString() ??
+          map['name']?.toString() ??
+          'User',
+      otherUserEmail:
+          map['other_user_email']?.toString() ?? map['email']?.toString() ?? '',
+      otherUserRole:
+          map['other_user_role']?.toString() ??
+          (otherId == teacherId ? 'teacher' : 'student'),
+      studentClass:
+          map['student_class']?.toString() ?? map['class']?.toString(),
+      studentDivision:
+          map['student_division']?.toString() ?? map['division']?.toString(),
+      studentInstitution:
+          map['student_institution']?.toString() ??
+          map['institution']?.toString(),
       lastMessageAt: parseDate(map['last_message_at']),
       lastMessageText: map['last_message_text']?.toString(),
       lastMessageSenderId: map['last_message_sender_id']?.toString(),

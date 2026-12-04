@@ -33,10 +33,7 @@ class SupabaseService {
   static const String backendBaseUrl = 'http://localhost:3000';
 
   static Future<void> initialize() async {
-    await Supabase.initialize(
-      url: supabaseUrl,
-      anonKey: supabaseAnonKey,
-    );
+    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
   }
 
   // ── Auth ───────────────────────────────────────────────────────────────────
@@ -122,14 +119,19 @@ class SupabaseService {
       if (e.code == 'same_password' ||
           e.message.toLowerCase().contains('different from the old password') ||
           e.message.toLowerCase().contains('same_password')) {
-        debugPrint('Password already matches Supabase Auth credential. Clearing must_change_password flag.');
+        debugPrint(
+          'Password already matches Supabase Auth credential. Clearing must_change_password flag.',
+        );
       } else {
         rethrow;
       }
     } catch (e) {
       final str = e.toString().toLowerCase();
-      if (str.contains('same_password') || str.contains('different from the old password')) {
-        debugPrint('Password already matches Supabase Auth credential. Clearing must_change_password flag.');
+      if (str.contains('same_password') ||
+          str.contains('different from the old password')) {
+        debugPrint(
+          'Password already matches Supabase Auth credential. Clearing must_change_password flag.',
+        );
       } else {
         rethrow;
       }
@@ -137,16 +139,17 @@ class SupabaseService {
 
     // Update public.users to clear must_change_password flag
     try {
-      await supabase.from('users').update({
-        'must_change_password': false,
-        'temporary_password': null,
-      }).eq('id', user.id);
+      await supabase
+          .from('users')
+          .update({'must_change_password': false, 'temporary_password': null})
+          .eq('id', user.id);
     } catch (dbErr) {
       // If temporary_password column is not present in public.users, update only must_change_password
       try {
-        await supabase.from('users').update({
-          'must_change_password': false,
-        }).eq('id', user.id);
+        await supabase
+            .from('users')
+            .update({'must_change_password': false})
+            .eq('id', user.id);
       } catch (err2) {
         debugPrint('Could not update must_change_password: $err2');
       }
@@ -182,7 +185,8 @@ class SupabaseService {
     String academicYear = '2026-2027',
   }) async {
     final cleanEmail = email.trim().toLowerCase();
-    final effectiveGroup = (studentGroup != null && studentGroup.trim().isNotEmpty)
+    final effectiveGroup =
+        (studentGroup != null && studentGroup.trim().isNotEmpty)
         ? studentGroup.trim()
         : 'Biology';
     final response = await supabase.auth.signUp(
@@ -241,7 +245,9 @@ class SupabaseService {
         });
       } catch (profileErr) {
         // If email confirmation is enabled, public table inserts might await email verification
-        debugPrint('Profile row insertion deferred (email confirmation may be required): $profileErr');
+        debugPrint(
+          'Profile row insertion deferred (email confirmation may be required): $profileErr',
+        );
       }
     }
 
@@ -255,7 +261,8 @@ class SupabaseService {
     final meta = authUser.userMetadata;
     if (meta == null) return;
     final role = meta['role']?.toString().toLowerCase().trim();
-    if (role != 'student') return; // Security boundary: only students can be auto-completed
+    if (role != 'student')
+      return; // Security boundary: only students can be auto-completed
 
     final userId = authUser.id;
     final existing = await getUserProfile(userId);
@@ -267,7 +274,8 @@ class SupabaseService {
     final division = meta['division']?.toString() ?? 'A';
     final medium = meta['medium']?.toString() ?? 'English';
     final studentGroup = meta['student_group']?.toString();
-    final effectiveGroup = (studentGroup != null && studentGroup.trim().isNotEmpty)
+    final effectiveGroup =
+        (studentGroup != null && studentGroup.trim().isNotEmpty)
         ? studentGroup.trim()
         : 'Biology';
     final institution = meta['institution']?.toString() ?? 'Sharda Mandir';
@@ -352,7 +360,10 @@ class SupabaseService {
           .timeout(const Duration(seconds: 3), onTimeout: () => null);
 
       if (existing == null) {
-        String assignedRoll = (user.rollNo != null && user.rollNo!.isNotEmpty && user.rollNo != 'Allocated')
+        String assignedRoll =
+            (user.rollNo != null &&
+                user.rollNo!.isNotEmpty &&
+                user.rollNo != 'Allocated')
             ? user.rollNo!
             : '';
 
@@ -368,37 +379,47 @@ class SupabaseService {
                 .order('roll_no', ascending: false)
                 .limit(1)
                 .maybeSingle();
-            final lastRoll = int.tryParse(maxRes?['roll_no']?.toString() ?? '') ?? 0;
+            final lastRoll =
+                int.tryParse(maxRes?['roll_no']?.toString() ?? '') ?? 0;
             assignedRoll = (lastRoll + 1).toString();
           } catch (_) {
-            assignedRoll = DateTime.now().millisecondsSinceEpoch.toString().substring(8);
+            assignedRoll = DateTime.now().millisecondsSinceEpoch
+                .toString()
+                .substring(8);
           }
         }
 
         try {
-          await supabase.from('student_enrollments').insert({
-            'student_id': user.id,
-            'institution': user.institution ?? 'Sharda Mandir',
-            'academic_year': user.academicYear ?? '2026-2027',
-            'standard': user.studentClass ?? '11',
-            'division': user.division ?? 'A',
-            'medium': user.medium ?? 'English',
-            'student_group': user.studentGroup,
-            'roll_no': assignedRoll,
-          }).timeout(const Duration(seconds: 3));
+          await supabase
+              .from('student_enrollments')
+              .insert({
+                'student_id': user.id,
+                'institution': user.institution ?? 'Sharda Mandir',
+                'academic_year': user.academicYear ?? '2026-2027',
+                'standard': user.studentClass ?? '11',
+                'division': user.division ?? 'A',
+                'medium': user.medium ?? 'English',
+                'student_group': user.studentGroup,
+                'roll_no': assignedRoll,
+              })
+              .timeout(const Duration(seconds: 3));
         } catch (_) {
           // If conflict still occurs on roll_no, retry once with a unique discriminator
-          final uniqueRoll = '${user.rollNo ?? "1"}_${DateTime.now().millisecondsSinceEpoch % 10000}';
-          await supabase.from('student_enrollments').insert({
-            'student_id': user.id,
-            'institution': user.institution ?? 'Sharda Mandir',
-            'academic_year': user.academicYear ?? '2026-2027',
-            'standard': user.studentClass ?? '11',
-            'division': user.division ?? 'A',
-            'medium': user.medium ?? 'English',
-            'student_group': user.studentGroup,
-            'roll_no': uniqueRoll,
-          }).timeout(const Duration(seconds: 3));
+          final uniqueRoll =
+              '${user.rollNo ?? "1"}_${DateTime.now().millisecondsSinceEpoch % 10000}';
+          await supabase
+              .from('student_enrollments')
+              .insert({
+                'student_id': user.id,
+                'institution': user.institution ?? 'Sharda Mandir',
+                'academic_year': user.academicYear ?? '2026-2027',
+                'standard': user.studentClass ?? '11',
+                'division': user.division ?? 'A',
+                'medium': user.medium ?? 'English',
+                'student_group': user.studentGroup,
+                'roll_no': uniqueRoll,
+              })
+              .timeout(const Duration(seconds: 3));
         }
       }
     } catch (e) {
@@ -415,12 +436,15 @@ class SupabaseService {
   }) async {
     // 1. Try atomic RPC first
     try {
-      final rpcRes = await supabase.rpc('allocate_student_roll_no', params: {
-        if (institution != null) 'p_institution': institution,
-        if (academicYear != null) 'p_academic_year': academicYear,
-        if (studentClass != null) 'p_standard': studentClass,
-        if (division != null) 'p_division': division,
-      });
+      final rpcRes = await supabase.rpc(
+        'allocate_student_roll_no',
+        params: {
+          if (institution != null) 'p_institution': institution,
+          if (academicYear != null) 'p_academic_year': academicYear,
+          if (studentClass != null) 'p_standard': studentClass,
+          if (division != null) 'p_division': division,
+        },
+      );
       if (rpcRes != null && rpcRes.toString().trim().isNotEmpty) {
         return rpcRes.toString().trim();
       }
@@ -505,15 +529,18 @@ class SupabaseService {
           .maybeSingle();
 
       if (existingEnrollment != null) {
-        await supabase.from('student_enrollments').update({
-          'institution': institution,
-          'academic_year': academicYear,
-          'standard': studentClass,
-          'division': division,
-          'medium': medium,
-          'student_group': studentGroup,
-          'roll_no': cleanRoll,
-        }).eq('student_id', studentId);
+        await supabase
+            .from('student_enrollments')
+            .update({
+              'institution': institution,
+              'academic_year': academicYear,
+              'standard': studentClass,
+              'division': division,
+              'medium': medium,
+              'student_group': studentGroup,
+              'roll_no': cleanRoll,
+            })
+            .eq('student_id', studentId);
       } else {
         await supabase.from('student_enrollments').insert({
           'student_id': studentId,
@@ -532,18 +559,23 @@ class SupabaseService {
   }
 
   /// Updates a student's roll number in both public.users and public.student_enrollments.
-  Future<void> updateStudentRollNumber(String studentId, String newRollNo) async {
+  Future<void> updateStudentRollNumber(
+    String studentId,
+    String newRollNo,
+  ) async {
     final cleanRoll = newRollNo.trim();
     if (cleanRoll.isEmpty) throw Exception('Roll number cannot be empty');
 
-    await supabase.from('users').update({
-      'roll_no': cleanRoll,
-    }).eq('id', studentId);
+    await supabase
+        .from('users')
+        .update({'roll_no': cleanRoll})
+        .eq('id', studentId);
 
     try {
-      await supabase.from('student_enrollments').update({
-        'roll_no': cleanRoll,
-      }).eq('student_id', studentId);
+      await supabase
+          .from('student_enrollments')
+          .update({'roll_no': cleanRoll})
+          .eq('student_id', studentId);
     } catch (e) {
       debugPrint('Notice: student_enrollments update on roll change: $e');
     }
@@ -561,7 +593,9 @@ class SupabaseService {
           .eq('role', 'student')
           .order('created_at', ascending: true);
 
-      final list = (res as List).map((e) => Map<String, dynamic>.from(e)).toList();
+      final list = (res as List)
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
       if (list.isEmpty) return 0;
 
       // Check if duplicates or missing roll numbers exist
@@ -585,20 +619,24 @@ class SupabaseService {
         final studentId = list[i]['id']?.toString();
 
         if (studentId != null && currentRoll != expectedRoll) {
-          await supabase.from('users').update({
-            'roll_no': expectedRoll,
-          }).eq('id', studentId);
+          await supabase
+              .from('users')
+              .update({'roll_no': expectedRoll})
+              .eq('id', studentId);
 
           try {
-            await supabase.from('student_enrollments').update({
-              'roll_no': expectedRoll,
-            }).eq('student_id', studentId);
+            await supabase
+                .from('student_enrollments')
+                .update({'roll_no': expectedRoll})
+                .eq('student_id', studentId);
           } catch (_) {}
 
           updatedCount++;
         }
       }
-      debugPrint('Successfully repaired $updatedCount student roll numbers to unique values.');
+      debugPrint(
+        'Successfully repaired $updatedCount student roll numbers to unique values.',
+      );
       return updatedCount;
     } catch (e) {
       debugPrint('Error repairing duplicate student roll numbers: $e');
@@ -617,7 +655,9 @@ class SupabaseService {
             .eq('role', 'student')
             .order('roll_no', ascending: true);
       } catch (err1) {
-        debugPrint('Direct eq student query error: $err1, trying client-side filtered select');
+        debugPrint(
+          'Direct eq student query error: $err1, trying client-side filtered select',
+        );
         try {
           final allUsers = await supabase.from('users').select();
           response = (allUsers as List).where((u) {
@@ -630,14 +670,17 @@ class SupabaseService {
         }
       }
       final list = (response as List? ?? []);
-      final students = list.map((e) {
-        try {
-          return AppUser.fromMap(Map<String, dynamic>.from(e));
-        } catch (err) {
-          debugPrint('Error parsing student row: $err');
-          return null;
-        }
-      }).whereType<AppUser>().toList();
+      final students = list
+          .map((e) {
+            try {
+              return AppUser.fromMap(Map<String, dynamic>.from(e));
+            } catch (err) {
+              debugPrint('Error parsing student row: $err');
+              return null;
+            }
+          })
+          .whereType<AppUser>()
+          .toList();
 
       // Sort numerically by roll number if possible
       students.sort((a, b) {
@@ -663,10 +706,12 @@ class SupabaseService {
 
       if (hasDupes && students.length > 1) {
         // Auto-repair in background so next fetch/screen load is clean
-        unawaited(repairDuplicateStudentRollNumbers().catchError((e) {
-          debugPrint('Notice: background roll repair: $e');
-          return 0;
-        }));
+        unawaited(
+          repairDuplicateStudentRollNumbers().catchError((e) {
+            debugPrint('Notice: background roll repair: $e');
+            return 0;
+          }),
+        );
       }
 
       return students;
@@ -677,9 +722,10 @@ class SupabaseService {
   }
 
   Future<void> setStudentStatus(String studentId, bool isActive) async {
-    await supabase.from('users').update({
-      'is_active': isActive,
-    }).eq('id', studentId);
+    await supabase
+        .from('users')
+        .update({'is_active': isActive})
+        .eq('id', studentId);
   }
 
   // ── Main Admin: Password Vault & User Credential Management ───────────────
@@ -690,13 +736,16 @@ class SupabaseService {
           .select()
           .order('name', ascending: true);
       final list = (response as List? ?? []);
-      return list.map((e) {
-        try {
-          return AppUser.fromMap(Map<String, dynamic>.from(e));
-        } catch (_) {
-          return null;
-        }
-      }).whereType<AppUser>().toList();
+      return list
+          .map((e) {
+            try {
+              return AppUser.fromMap(Map<String, dynamic>.from(e));
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<AppUser>()
+          .toList();
     } catch (e) {
       debugPrint('Error getting all users for vault: $e');
       rethrow;
@@ -714,13 +763,18 @@ class SupabaseService {
 
     // 1. Try atomic PostgreSQL RPC function
     try {
-      await supabase.rpc('admin_set_user_password', params: {
-        'p_user_id': userId,
-        'p_email': cleanEmail,
-        'p_new_password': cleanPw,
-        'p_must_change': mustChangePassword,
-      });
-      debugPrint('✅ Password set via admin_set_user_password RPC for: $cleanEmail');
+      await supabase.rpc(
+        'admin_set_user_password',
+        params: {
+          'p_user_id': userId,
+          'p_email': cleanEmail,
+          'p_new_password': cleanPw,
+          'p_must_change': mustChangePassword,
+        },
+      );
+      debugPrint(
+        '✅ Password set via admin_set_user_password RPC for: $cleanEmail',
+      );
       return;
     } catch (rpcErr) {
       debugPrint('admin_set_user_password RPC error, trying fallback: $rpcErr');
@@ -728,25 +782,31 @@ class SupabaseService {
 
     // 2. Fallback: Try admin_reset_teacher_password RPC
     try {
-      await supabase.rpc('admin_reset_teacher_password', params: {
-        'p_teacher_id': userId,
-        'p_new_password': cleanPw,
-      });
+      await supabase.rpc(
+        'admin_reset_teacher_password',
+        params: {'p_teacher_id': userId, 'p_new_password': cleanPw},
+      );
     } catch (_) {}
 
     // 3. Fallback: Update public.users
     try {
-      await supabase.from('users').update({
-        'temporary_password': cleanPw,
-        'must_change_password': mustChangePassword,
-        'is_active': true,
-      }).eq('id', userId);
+      await supabase
+          .from('users')
+          .update({
+            'temporary_password': cleanPw,
+            'must_change_password': mustChangePassword,
+            'is_active': true,
+          })
+          .eq('id', userId);
     } catch (_) {
       try {
-        await supabase.from('users').update({
-          'must_change_password': mustChangePassword,
-          'is_active': true,
-        }).eq('id', userId);
+        await supabase
+            .from('users')
+            .update({
+              'must_change_password': mustChangePassword,
+              'is_active': true,
+            })
+            .eq('id', userId);
       } catch (err) {
         debugPrint('Could not update user password flag: $err');
       }
@@ -758,12 +818,11 @@ class SupabaseService {
     try {
       dynamic response;
       try {
-        response = await supabase
-            .from('users')
-            .select()
-            .eq('role', 'teacher');
+        response = await supabase.from('users').select().eq('role', 'teacher');
       } catch (err1) {
-        debugPrint('Direct eq teacher query error: $err1, trying client-side filtered select');
+        debugPrint(
+          'Direct eq teacher query error: $err1, trying client-side filtered select',
+        );
         try {
           final allUsers = await supabase.from('users').select();
           response = (allUsers as List).where((u) {
@@ -776,27 +835,34 @@ class SupabaseService {
         }
       }
       final list = (response as List? ?? []);
-      return list.map((e) {
-        try {
-          return AppUser.fromMap(Map<String, dynamic>.from(e));
-        } catch (err) {
-          debugPrint('Error parsing teacher row: $err');
-          return null;
-        }
-      }).whereType<AppUser>().toList();
+      return list
+          .map((e) {
+            try {
+              return AppUser.fromMap(Map<String, dynamic>.from(e));
+            } catch (err) {
+              debugPrint('Error parsing teacher row: $err');
+              return null;
+            }
+          })
+          .whereType<AppUser>()
+          .toList();
     } catch (e) {
       debugPrint('Error getting all teachers: $e');
       rethrow;
     }
   }
 
-  Future<List<TeacherAssignment>> getTeacherAssignments(String teacherId) async {
+  Future<List<TeacherAssignment>> getTeacherAssignments(
+    String teacherId,
+  ) async {
     try {
       final response = await supabase
           .from('teacher_assignments')
           .select()
           .eq('teacher_id', teacherId);
-      return (response as List).map((e) => TeacherAssignment.fromMap(e)).toList();
+      return (response as List)
+          .map((e) => TeacherAssignment.fromMap(e))
+          .toList();
     } catch (e) {
       debugPrint('Error fetching teacher assignments: $e');
       return [];
@@ -844,43 +910,53 @@ class SupabaseService {
     // 1. Try hitting the backend API first
     try {
       final url = Uri.parse('$backendBaseUrl/api/admin/teachers');
-      final res = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'name': name,
-          'email': cleanEmail,
-          'password': temporaryPassword,
-          'standards': standards,
-          'divisions': divisions,
-          if (standardDivisions != null) 'standardDivisions': standardDivisions,
-          'mediums': mediums,
-          'subjects': subjects,
-          'institution': institution,
-          'academicYear': academicYear,
-        }),
-      ).timeout(const Duration(seconds: 2));
+      final res = await http
+          .post(
+            url,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'name': name,
+              'email': cleanEmail,
+              'password': temporaryPassword,
+              'standards': standards,
+              'divisions': divisions,
+              if (standardDivisions != null)
+                'standardDivisions': standardDivisions,
+              'mediums': mediums,
+              'subjects': subjects,
+              'institution': institution,
+              'academicYear': academicYear,
+            }),
+          )
+          .timeout(const Duration(seconds: 2));
 
       if (res.statusCode >= 200 && res.statusCode < 300) {
         return;
       }
     } catch (err) {
-      debugPrint('Backend server call skipped or failed, falling back to direct DB: $err');
+      debugPrint(
+        'Backend server call skipped or failed, falling back to direct DB: $err',
+      );
     }
 
     // 1. Try atomic PostgreSQL RPC function (Pre-confirms email, updates password directly in auth.users!)
     String? teacherId;
     try {
-      final rpcRes = await supabase.rpc('admin_create_teacher', params: {
-        'p_email': cleanEmail,
-        'p_password': temporaryPassword,
-        'p_name': name,
-        'p_institution': institution,
-        'p_academic_year': academicYear,
-      });
+      final rpcRes = await supabase.rpc(
+        'admin_create_teacher',
+        params: {
+          'p_email': cleanEmail,
+          'p_password': temporaryPassword,
+          'p_name': name,
+          'p_institution': institution,
+          'p_academic_year': academicYear,
+        },
+      );
       if (rpcRes != null) {
         teacherId = rpcRes.toString();
-        debugPrint('✅ Teacher account created/updated via admin_create_teacher RPC: $teacherId');
+        debugPrint(
+          '✅ Teacher account created/updated via admin_create_teacher RPC: $teacherId',
+        );
       }
     } catch (rpcErr) {
       debugPrint('admin_create_teacher RPC error or not installed: $rpcErr');
@@ -909,13 +985,14 @@ class SupabaseService {
         if (signupRes.statusCode == 200 || signupRes.statusCode == 201) {
           teacherId = resBody['id'] ?? resBody['user']?['id'];
         } else {
-          final errorMsg = (resBody['msg'] ??
-                  resBody['message'] ??
-                  resBody['error_description'] ??
-                  '')
+          final errorMsg =
+              (resBody['msg'] ??
+                      resBody['message'] ??
+                      resBody['error_description'] ??
+                      '')
+                  .toString();
+          final errorCode = (resBody['code'] ?? resBody['error'] ?? '')
               .toString();
-          final errorCode =
-              (resBody['code'] ?? resBody['error'] ?? '').toString();
 
           if (errorCode == 'user_already_exists' ||
               errorMsg.toLowerCase().contains('already registered') ||
@@ -983,7 +1060,8 @@ class SupabaseService {
 
     final assignments = <Map<String, dynamic>>[];
     for (var std in standards) {
-      final stdDivs = (standardDivisions != null && standardDivisions.containsKey(std))
+      final stdDivs =
+          (standardDivisions != null && standardDivisions.containsKey(std))
           ? standardDivisions[std]!
           : divisions;
       for (var div in stdDivs) {
@@ -1044,11 +1122,14 @@ class SupabaseService {
     }
 
     // 1. Update user profile in public.users
-    await supabase.from('users').update({
-      'name': name.trim(),
-      'institution': canonicalInstitution,
-      'academic_year': academicYear,
-    }).eq('id', teacherId);
+    await supabase
+        .from('users')
+        .update({
+          'name': name.trim(),
+          'institution': canonicalInstitution,
+          'academic_year': academicYear,
+        })
+        .eq('id', teacherId);
 
     // 2. Handle mediums shortcut
     List<String> targetMediums = List.from(mediums);
@@ -1064,7 +1145,8 @@ class SupabaseService {
 
     final assignments = <Map<String, dynamic>>[];
     for (var std in standards) {
-      final stdDivs = (standardDivisions != null && standardDivisions.containsKey(std))
+      final stdDivs =
+          (standardDivisions != null && standardDivisions.containsKey(std))
           ? standardDivisions[std]!
           : divisions;
       for (var div in stdDivs) {
@@ -1089,26 +1171,36 @@ class SupabaseService {
     }
   }
 
-  Future<void> resetTeacherPassword(String teacherId, String temporaryPassword) async {
+  Future<void> resetTeacherPassword(
+    String teacherId,
+    String temporaryPassword,
+  ) async {
     final cleanPw = temporaryPassword.trim();
     // 1. Try atomic PostgreSQL RPC function
     try {
-      await supabase.rpc('admin_reset_teacher_password', params: {
-        'p_teacher_id': teacherId,
-        'p_new_password': cleanPw,
-      });
-      debugPrint('✅ Password reset via admin_reset_teacher_password RPC for: $teacherId');
+      await supabase.rpc(
+        'admin_reset_teacher_password',
+        params: {'p_teacher_id': teacherId, 'p_new_password': cleanPw},
+      );
+      debugPrint(
+        '✅ Password reset via admin_reset_teacher_password RPC for: $teacherId',
+      );
       return;
     } catch (rpcErr) {
-      debugPrint('admin_reset_teacher_password RPC error / not installed: $rpcErr');
+      debugPrint(
+        'admin_reset_teacher_password RPC error / not installed: $rpcErr',
+      );
     }
 
     // 2. Direct fallback
-    await supabase.from('users').update({
-      'temporary_password': cleanPw,
-      'must_change_password': true,
-      'is_active': true,
-    }).eq('id', teacherId);
+    await supabase
+        .from('users')
+        .update({
+          'temporary_password': cleanPw,
+          'must_change_password': true,
+          'is_active': true,
+        })
+        .eq('id', teacherId);
 
     try {
       await supabase.rpc('repair_auth_users');
@@ -1116,9 +1208,10 @@ class SupabaseService {
   }
 
   Future<void> setTeacherStatus(String teacherId, bool isActive) async {
-    await supabase.from('users').update({
-      'is_active': isActive,
-    }).eq('id', teacherId);
+    await supabase
+        .from('users')
+        .update({'is_active': isActive})
+        .eq('id', teacherId);
   }
 
   // ── Academic Configurations ───────────────────────────────────────────────
@@ -1128,7 +1221,9 @@ class SupabaseService {
           .from('academic_configurations')
           .select()
           .eq('is_active', true);
-      return (response as List).map((e) => AcademicConfiguration.fromMap(e)).toList();
+      return (response as List)
+          .map((e) => AcademicConfiguration.fromMap(e))
+          .toList();
     } catch (e) {
       debugPrint('Error getting academic configurations: $e');
       return [];
@@ -1138,7 +1233,11 @@ class SupabaseService {
   // ── Tests & Question Management ───────────────────────────────────────────
   Future<String> createTest(Test test) async {
     try {
-      final response = await supabase.from('tests').insert(test.toMap()).select().single();
+      final response = await supabase
+          .from('tests')
+          .insert(test.toMap())
+          .select()
+          .single();
       return response['id'];
     } catch (e) {
       // If optional columns ('title', 'scheduled_at', 'shuffle_questions') do not exist
@@ -1157,13 +1256,18 @@ class SupabaseService {
           topicStr = '$topicStr:::no_shuffle';
         }
         if (test.scheduledAt != null) {
-          topicStr = '$topicStr:::scheduled_at:${test.scheduledAt!.toUtc().toIso8601String()}';
+          topicStr =
+              '$topicStr:::scheduled_at:${test.scheduledAt!.toUtc().toIso8601String()}';
         }
         if (test.title != null && test.title!.trim().isNotEmpty) {
           topicStr = '$topicStr:::title:${test.title!.trim()}';
         }
         fallbackMap['topic'] = topicStr;
-        final response = await supabase.from('tests').insert(fallbackMap).select().single();
+        final response = await supabase
+            .from('tests')
+            .insert(fallbackMap)
+            .select()
+            .single();
         return response['id'];
       }
       rethrow;
@@ -1171,9 +1275,10 @@ class SupabaseService {
   }
 
   Future<void> updateTest(String testId, TestStatus status) async {
-    await supabase.from('tests').update({
-      'status': status.name,
-    }).eq('id', testId);
+    await supabase
+        .from('tests')
+        .update({'status': status.name})
+        .eq('id', testId);
 
     // If published, trigger background Drive backup
     if (status == TestStatus.published) {
@@ -1183,9 +1288,10 @@ class SupabaseService {
 
   Future<void> updateTestSchedule(String testId, DateTime? scheduledAt) async {
     try {
-      await supabase.from('tests').update({
-        'scheduled_at': scheduledAt?.toUtc().toIso8601String(),
-      }).eq('id', testId);
+      await supabase
+          .from('tests')
+          .update({'scheduled_at': scheduledAt?.toUtc().toIso8601String()})
+          .eq('id', testId);
     } catch (e) {
       final errStr = e.toString().toLowerCase();
       if (errStr.contains('scheduled_at') || errStr.contains('pgrst204')) {
@@ -1199,7 +1305,8 @@ class SupabaseService {
         var topic = (row['topic'] ?? '').toString();
         topic = topic.replaceAll(RegExp(r':::scheduled_at:[^\s]+'), '').trim();
         if (scheduledAt != null) {
-          topic = '$topic:::scheduled_at:${scheduledAt.toUtc().toIso8601String()}';
+          topic =
+              '$topic:::scheduled_at:${scheduledAt.toUtc().toIso8601String()}';
         }
         await supabase.from('tests').update({'topic': topic}).eq('id', testId);
       } else {
@@ -1277,7 +1384,11 @@ class SupabaseService {
               .order('created_at', ascending: false)
               .timeout(const Duration(seconds: 5));
           responseList = (fallback as List)
-              .where((t) => (t['status'] ?? '').toString().toLowerCase().trim() == 'published')
+              .where(
+                (t) =>
+                    (t['status'] ?? '').toString().toLowerCase().trim() ==
+                    'published',
+              )
               .toList();
         } catch (err2) {
           debugPrint('Fallback tests query error: $err2');
@@ -1285,14 +1396,17 @@ class SupabaseService {
         }
       }
 
-      final allTests = responseList.map((e) {
-        try {
-          return Test.fromMap(Map<String, dynamic>.from(e));
-        } catch (err) {
-          debugPrint('Error parsing test item: $err');
-          return null;
-        }
-      }).whereType<Test>().toList();
+      final allTests = responseList
+          .map((e) {
+            try {
+              return Test.fromMap(Map<String, dynamic>.from(e));
+            } catch (err) {
+              debugPrint('Error parsing test item: $err');
+              return null;
+            }
+          })
+          .whereType<Test>()
+          .toList();
 
       final studentClassNum = RegExp(r'\d+').firstMatch(studentClass)?.group(0);
       final sDivClean = division.trim().toUpperCase();
@@ -1303,16 +1417,22 @@ class SupabaseService {
         if (attemptedTestIds.contains(test.id)) return false;
 
         // Match Class / Standard (digit-based or string comparison)
-        final testClassNum = RegExp(r'\d+').firstMatch(test.studentClass)?.group(0);
+        final testClassNum = RegExp(
+          r'\d+',
+        ).firstMatch(test.studentClass)?.group(0);
         if (studentClassNum != null && testClassNum != null) {
           if (studentClassNum != testClassNum) return false;
-        } else if (test.studentClass.trim().toLowerCase() != studentClass.trim().toLowerCase()) {
+        } else if (test.studentClass.trim().toLowerCase() !=
+            studentClass.trim().toLowerCase()) {
           return false;
         }
 
         // Match Medium ('Both' or 'All' applies to all mediums)
         final tMed = test.medium.trim().toLowerCase();
-        if (tMed.isNotEmpty && sMedClean.isNotEmpty && tMed != 'both' && tMed != 'all') {
+        if (tMed.isNotEmpty &&
+            sMedClean.isNotEmpty &&
+            tMed != 'both' &&
+            tMed != 'all') {
           if (tMed != sMedClean) return false;
         }
 
@@ -1320,7 +1440,11 @@ class SupabaseService {
         if (test.division != null && test.division!.trim().isNotEmpty) {
           final tDiv = test.division!.trim().toUpperCase();
           if (tDiv != 'ALL' && tDiv != 'BOTH' && sDivClean.isNotEmpty) {
-            final allowedDivs = tDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+            final allowedDivs = tDiv
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toSet();
             if (!allowedDivs.contains(sDivClean)) {
               return false;
             }
@@ -1329,10 +1453,16 @@ class SupabaseService {
 
         // Group filtering (Maths / Biology)
         final subjLower = test.subject.trim().toLowerCase();
-        if (subjLower.contains('math') && studentGroup != null && studentGroup.isNotEmpty && !studentGroup.toLowerCase().contains('math')) {
+        if (subjLower.contains('math') &&
+            studentGroup != null &&
+            studentGroup.isNotEmpty &&
+            !studentGroup.toLowerCase().contains('math')) {
           return false;
         }
-        if (subjLower.contains('bio') && studentGroup != null && studentGroup.isNotEmpty && !studentGroup.toLowerCase().contains('bio')) {
+        if (subjLower.contains('bio') &&
+            studentGroup != null &&
+            studentGroup.isNotEmpty &&
+            !studentGroup.toLowerCase().contains('bio')) {
           return false;
         }
 
@@ -1402,11 +1532,11 @@ class SupabaseService {
     final userId = currentUser!.id;
 
     // 1. Save attempt
-    final attemptResponse = await supabase.from('attempts').insert({
-      'student_id': userId,
-      'test_id': testId,
-      'score': score,
-    }).select().single();
+    final attemptResponse = await supabase
+        .from('attempts')
+        .insert({'student_id': userId, 'test_id': testId, 'score': score})
+        .select()
+        .single();
 
     final attemptId = attemptResponse['id'] as String;
 
@@ -1431,7 +1561,10 @@ class SupabaseService {
   }
 
   Future<List<Question>> getTestQuestions(String testId) async {
-    final response = await supabase.from('questions').select().eq('test_id', testId);
+    final response = await supabase
+        .from('questions')
+        .select()
+        .eq('test_id', testId);
     return (response as List).map((e) => Question.fromMap(e)).toList();
   }
 
@@ -1457,20 +1590,26 @@ class SupabaseService {
     final teacherId = currentUser!.id;
     final response = await supabase
         .from('attempts')
-        .select('*, tests!inner(*), users!student_id(email, name, class, division, roll_no, student_group)')
+        .select(
+          '*, tests!inner(*), users!student_id(email, name, class, division, roll_no, student_group)',
+        )
         .eq('tests.teacher_id', teacherId)
         .order('submitted_at', ascending: false);
 
     return List<Map<String, dynamic>>.from(response as List);
   }
 
-  Future<List<Map<String, dynamic>>> getTeacherTestAttemptsForStudent(String studentId) async {
+  Future<List<Map<String, dynamic>>> getTeacherTestAttemptsForStudent(
+    String studentId,
+  ) async {
     final teacherId = currentUser?.id;
     if (teacherId == null) return [];
     try {
       final response = await supabase
           .from('attempts')
-          .select('*, tests!inner(*), users!student_id(email, name, class, division, roll_no, student_group)')
+          .select(
+            '*, tests!inner(*), users!student_id(email, name, class, division, roll_no, student_group)',
+          )
           .eq('tests.teacher_id', teacherId)
           .eq('student_id', studentId)
           .order('submitted_at', ascending: false);
@@ -1483,7 +1622,9 @@ class SupabaseService {
   }
 
   /// Fetch all attempts for a student by studentId (for Admin / reporting)
-  Future<List<Map<String, dynamic>>> getStudentAttemptsByStudentId(String studentId) async {
+  Future<List<Map<String, dynamic>>> getStudentAttemptsByStudentId(
+    String studentId,
+  ) async {
     try {
       final response = await supabase
           .from('attempts')
@@ -1514,7 +1655,9 @@ class SupabaseService {
           }
         }
       } catch (e) {
-        debugPrint('Notice: Error loading question counts for performance analytics: $e');
+        debugPrint(
+          'Notice: Error loading question counts for performance analytics: $e',
+        );
       }
 
       // 2. Fetch attempts with test information
@@ -1525,7 +1668,9 @@ class SupabaseService {
             .select('id, score, test_id, student_id, tests(class, medium)');
         attemptsList = res as List;
       } catch (e1) {
-        debugPrint('Direct attempts+tests query error: $e1, falling back to raw attempts');
+        debugPrint(
+          'Direct attempts+tests query error: $e1, falling back to raw attempts',
+        );
         try {
           final resFallback = await supabase.from('attempts').select();
           attemptsList = resFallback as List;
@@ -1564,17 +1709,23 @@ class SupabaseService {
         final totalQ = questionCounts[testId] ?? 0;
         final double pct = totalQ > 0
             ? ((score / totalQ) * 100.0).clamp(0.0, 100.0)
-            : (score > 20 ? score.clamp(0.0, 100.0) : (score > 0 ? 100.0 : 0.0));
+            : (score > 20
+                  ? score.clamp(0.0, 100.0)
+                  : (score > 0 ? 100.0 : 0.0));
 
         allPercentages.add(pct);
 
         // Standard: e.g. '11', '12' -> 'Std 11', 'Std 12'
-        final rawClass = (testData?['class'] ?? student?.studentClass ?? '12').toString();
+        final rawClass = (testData?['class'] ?? student?.studentClass ?? '12')
+            .toString();
         final match = RegExp(r'\d+').firstMatch(rawClass);
         final stdStr = match != null ? 'Std ${match.group(0)}' : 'Std 12';
 
         // Medium: 'English' or 'Gujarati'
-        final rawMed = (testData?['medium'] ?? student?.medium ?? 'English').toString().trim().toLowerCase();
+        final rawMed = (testData?['medium'] ?? student?.medium ?? 'English')
+            .toString()
+            .trim()
+            .toLowerCase();
         final medStr = rawMed.contains('guj') ? 'Gujarati' : 'English';
 
         final key = '$stdStr|$medStr';
@@ -1626,10 +1777,34 @@ class SupabaseService {
         'totalAttempts': 0,
         'averageScore': 0.0,
         'performanceByGroup': [
-          {'standard': 'Std 12', 'medium': 'English', 'average': 0.0, 'fraction': 0.0, 'attemptsCount': 0},
-          {'standard': 'Std 12', 'medium': 'Gujarati', 'average': 0.0, 'fraction': 0.0, 'attemptsCount': 0},
-          {'standard': 'Std 11', 'medium': 'English', 'average': 0.0, 'fraction': 0.0, 'attemptsCount': 0},
-          {'standard': 'Std 11', 'medium': 'Gujarati', 'average': 0.0, 'fraction': 0.0, 'attemptsCount': 0},
+          {
+            'standard': 'Std 12',
+            'medium': 'English',
+            'average': 0.0,
+            'fraction': 0.0,
+            'attemptsCount': 0,
+          },
+          {
+            'standard': 'Std 12',
+            'medium': 'Gujarati',
+            'average': 0.0,
+            'fraction': 0.0,
+            'attemptsCount': 0,
+          },
+          {
+            'standard': 'Std 11',
+            'medium': 'English',
+            'average': 0.0,
+            'fraction': 0.0,
+            'attemptsCount': 0,
+          },
+          {
+            'standard': 'Std 11',
+            'medium': 'Gujarati',
+            'average': 0.0,
+            'fraction': 0.0,
+            'attemptsCount': 0,
+          },
         ],
       };
     }
@@ -1660,17 +1835,24 @@ class SupabaseService {
             .order('created_at', ascending: false)
             .timeout(const Duration(seconds: 6));
         responseList = (fallback as List)
-            .where((t) => (t['status'] ?? '').toString().toLowerCase().trim() == 'published')
+            .where(
+              (t) =>
+                  (t['status'] ?? '').toString().toLowerCase().trim() ==
+                  'published',
+            )
             .toList();
       }
 
-      final allTests = responseList.map((e) {
-        try {
-          return Test.fromMap(Map<String, dynamic>.from(e));
-        } catch (_) {
-          return null;
-        }
-      }).whereType<Test>().toList();
+      final allTests = responseList
+          .map((e) {
+            try {
+              return Test.fromMap(Map<String, dynamic>.from(e));
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<Test>()
+          .toList();
 
       final studentClassNum = RegExp(r'\d+').firstMatch(studentClass)?.group(0);
       final sDivClean = division.trim().toUpperCase();
@@ -1678,16 +1860,22 @@ class SupabaseService {
 
       return allTests.where((test) {
         // Match Class / Standard
-        final testClassNum = RegExp(r'\d+').firstMatch(test.studentClass)?.group(0);
+        final testClassNum = RegExp(
+          r'\d+',
+        ).firstMatch(test.studentClass)?.group(0);
         if (studentClassNum != null && testClassNum != null) {
           if (studentClassNum != testClassNum) return false;
-        } else if (test.studentClass.trim().toLowerCase() != studentClass.trim().toLowerCase()) {
+        } else if (test.studentClass.trim().toLowerCase() !=
+            studentClass.trim().toLowerCase()) {
           return false;
         }
 
         // Match Medium ('Both' or 'All' applies to all mediums)
         final tMed = test.medium.trim().toLowerCase();
-        if (tMed.isNotEmpty && sMedClean.isNotEmpty && tMed != 'both' && tMed != 'all') {
+        if (tMed.isNotEmpty &&
+            sMedClean.isNotEmpty &&
+            tMed != 'both' &&
+            tMed != 'all') {
           if (tMed != sMedClean) return false;
         }
 
@@ -1695,7 +1883,11 @@ class SupabaseService {
         if (test.division != null && test.division!.trim().isNotEmpty) {
           final tDiv = test.division!.trim().toUpperCase();
           if (tDiv != 'ALL' && tDiv != 'BOTH' && sDivClean.isNotEmpty) {
-            final allowedDivs = tDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+            final allowedDivs = tDiv
+                .split(',')
+                .map((e) => e.trim())
+                .where((e) => e.isNotEmpty)
+                .toSet();
             if (!allowedDivs.contains(sDivClean)) {
               return false;
             }
@@ -1704,10 +1896,16 @@ class SupabaseService {
 
         // Group filtering (Maths / Biology)
         final subjLower = test.subject.trim().toLowerCase();
-        if (subjLower.contains('math') && studentGroup != null && studentGroup.isNotEmpty && !studentGroup.toLowerCase().contains('math')) {
+        if (subjLower.contains('math') &&
+            studentGroup != null &&
+            studentGroup.isNotEmpty &&
+            !studentGroup.toLowerCase().contains('math')) {
           return false;
         }
-        if (subjLower.contains('bio') && studentGroup != null && studentGroup.isNotEmpty && !studentGroup.toLowerCase().contains('bio')) {
+        if (subjLower.contains('bio') &&
+            studentGroup != null &&
+            studentGroup.isNotEmpty &&
+            !studentGroup.toLowerCase().contains('bio')) {
           return false;
         }
 
@@ -1733,7 +1931,9 @@ class SupabaseService {
   }
 
   // ── Growth Analytics & Retention Aggregates ───────────────────────────────
-  Future<List<PerformanceAggregate>> getStudentGrowthHistory(String studentId) async {
+  Future<List<PerformanceAggregate>> getStudentGrowthHistory(
+    String studentId,
+  ) async {
     try {
       final response = await supabase
           .from('student_performance_aggregates')
@@ -1741,7 +1941,9 @@ class SupabaseService {
           .eq('student_id', studentId)
           .order('submitted_at', ascending: true);
 
-      return (response as List).map((e) => PerformanceAggregate.fromMap(e)).toList();
+      return (response as List)
+          .map((e) => PerformanceAggregate.fromMap(e))
+          .toList();
     } catch (e) {
       debugPrint('Error getting student growth history: $e');
       return [];
@@ -1824,7 +2026,11 @@ class SupabaseService {
   }
 
   /// Adds a new Gemini API key (Admin only).
-  Future<void> addApiKey(String name, String key, {bool isActive = true}) async {
+  Future<void> addApiKey(
+    String name,
+    String key, {
+    bool isActive = true,
+  }) async {
     await supabase.from('gemini_api_keys').insert({
       'name': name.trim(),
       'api_key': key.trim(),
@@ -1840,11 +2046,14 @@ class SupabaseService {
     required String key,
     required bool isActive,
   }) async {
-    await supabase.from('gemini_api_keys').update({
-      'name': name.trim(),
-      'api_key': key.trim(),
-      'is_active': isActive,
-    }).eq('id', id);
+    await supabase
+        .from('gemini_api_keys')
+        .update({
+          'name': name.trim(),
+          'api_key': key.trim(),
+          'is_active': isActive,
+        })
+        .eq('id', id);
   }
 
   /// Toggles active status of an API key (Admin only).
@@ -1864,10 +2073,10 @@ class SupabaseService {
   Future<void> incrementTokenUsage(String keyId, int tokens) async {
     try {
       // Try security-definer RPC function first
-      await supabase.rpc('increment_gemini_token_usage', params: {
-        'p_key_id': keyId,
-        'p_tokens': tokens,
-      });
+      await supabase.rpc(
+        'increment_gemini_token_usage',
+        params: {'p_key_id': keyId, 'p_tokens': tokens},
+      );
     } catch (_) {
       // Fallback to direct table update if RPC is not yet created
       try {
@@ -1902,7 +2111,9 @@ class SupabaseService {
     try {
       final res = await supabase.rpc('get_student_assigned_teachers');
       if (res is List) {
-        return res.map((e) => AssignedTeacher.fromMap(Map<String, dynamic>.from(e))).toList();
+        return res
+            .map((e) => AssignedTeacher.fromMap(Map<String, dynamic>.from(e)))
+            .toList();
       }
     } catch (rpcErr) {
       debugPrint('Notice: get_student_assigned_teachers RPC fallback: $rpcErr');
@@ -1916,7 +2127,9 @@ class SupabaseService {
       final studentClass = (student.studentClass ?? '11').trim();
       final studentDiv = (student.division ?? 'A').trim().toUpperCase();
       final studentMed = (student.medium ?? 'English').trim().toLowerCase();
-      final studentInst = (student.institution ?? 'Sharda Mandir').trim().toLowerCase();
+      final studentInst = (student.institution ?? 'Sharda Mandir')
+          .trim()
+          .toLowerCase();
       final isAcc = studentInst.contains('acc');
 
       // Fetch active teachers
@@ -1946,7 +2159,11 @@ class SupabaseService {
         final aInst = a.institution.trim().toLowerCase();
         final isAAcc = aInst.contains('acc');
         if (isAcc != isAAcc) continue;
-        if (!isAcc && aInst.isNotEmpty && studentInst.isNotEmpty && aInst != studentInst) continue;
+        if (!isAcc &&
+            aInst.isNotEmpty &&
+            studentInst.isNotEmpty &&
+            aInst != studentInst)
+          continue;
 
         // Standard check
         if (a.standard.trim() != studentClass) continue;
@@ -1958,26 +2175,34 @@ class SupabaseService {
 
         // Medium check
         final aMed = a.medium.trim().toLowerCase();
-        if (aMed.isNotEmpty && studentMed.isNotEmpty && aMed != 'both' && aMed != 'all' && aMed != studentMed) {
+        if (aMed.isNotEmpty &&
+            studentMed.isNotEmpty &&
+            aMed != 'both' &&
+            aMed != 'all' &&
+            aMed != studentMed) {
           continue;
         }
 
         // Subject check
         if (!student.takesSubject(a.subject)) continue;
 
-        teacherSubjectsMap.putIfAbsent(a.teacherId, () => <String>{}).add(a.subject);
+        teacherSubjectsMap
+            .putIfAbsent(a.teacherId, () => <String>{})
+            .add(a.subject);
       }
 
       final List<AssignedTeacher> result = [];
       for (var t in teachersList) {
         final tid = t['id'].toString();
         if (teacherSubjectsMap.containsKey(tid)) {
-          result.add(AssignedTeacher(
-            teacherId: tid,
-            name: t['name']?.toString() ?? 'Teacher',
-            email: t['email']?.toString() ?? '',
-            subjects: teacherSubjectsMap[tid]!.toList(),
-          ));
+          result.add(
+            AssignedTeacher(
+              teacherId: tid,
+              name: t['name']?.toString() ?? 'Teacher',
+              email: t['email']?.toString() ?? '',
+              subjects: teacherSubjectsMap[tid]!.toList(),
+            ),
+          );
         }
       }
       return result;
@@ -2001,14 +2226,18 @@ class SupabaseService {
         return assignments.any((a) {
           // 1. Institution check
           final aInst = a.institution.trim().toLowerCase();
-          final sInst = (student.institution ?? 'Sharda Mandir').trim().toLowerCase();
+          final sInst = (student.institution ?? 'Sharda Mandir')
+              .trim()
+              .toLowerCase();
           final isAAcc = aInst.contains('acc');
           final isSAcc = sInst.contains('acc');
           if (isAAcc != isSAcc) return false;
-          if (!isAAcc && aInst.isNotEmpty && sInst.isNotEmpty && aInst != sInst) return false;
+          if (!isAAcc && aInst.isNotEmpty && sInst.isNotEmpty && aInst != sInst)
+            return false;
 
           // 2. Standard check
-          if (a.standard.trim() != (student.studentClass ?? '').trim()) return false;
+          if (a.standard.trim() != (student.studentClass ?? '').trim())
+            return false;
 
           // 3. Division check
           var aDiv = a.division.trim().toUpperCase();
@@ -2020,7 +2249,11 @@ class SupabaseService {
           // 4. Medium check
           final aMed = a.medium.trim().toLowerCase();
           final sMed = (student.medium ?? 'English').trim().toLowerCase();
-          if (aMed.isNotEmpty && sMed.isNotEmpty && aMed != 'both' && aMed != 'all' && aMed != sMed) {
+          if (aMed.isNotEmpty &&
+              sMed.isNotEmpty &&
+              aMed != 'both' &&
+              aMed != 'all' &&
+              aMed != sMed) {
             return false;
           }
 
@@ -2044,7 +2277,12 @@ class SupabaseService {
       final res = await supabase.rpc('get_user_conversations');
       if (res is List) {
         return res
-            .map((e) => ChatConversation.fromMap(Map<String, dynamic>.from(e), currentUserId: user.id))
+            .map(
+              (e) => ChatConversation.fromMap(
+                Map<String, dynamic>.from(e),
+                currentUserId: user.id,
+              ),
+            )
             .toList();
       }
     } catch (rpcErr) {
@@ -2063,18 +2301,27 @@ class SupabaseService {
       if (convList.isEmpty) return [];
 
       final otherUserIds = convList
-          .map((c) => (c['student_id'] == user.id ? c['teacher_id'] : c['student_id']).toString())
+          .map(
+            (c) =>
+                (c['student_id'] == user.id ? c['teacher_id'] : c['student_id'])
+                    .toString(),
+          )
           .toSet()
           .toList();
 
-      final studentIds = convList.map((c) => c['student_id'].toString()).toSet().toList();
+      final studentIds = convList
+          .map((c) => c['student_id'].toString())
+          .toSet()
+          .toList();
 
       // Fetch user profiles for other participants
       final usersRes = await supabase
           .from('users')
           .select('id, name, email, role, class, division, institution')
           .inFilter('id', otherUserIds);
-      final usersMap = {for (var u in (usersRes as List)) u['id'].toString(): u};
+      final usersMap = {
+        for (var u in (usersRes as List)) u['id'].toString(): u,
+      };
 
       // Fetch student enrollments for class/div metadata
       Map<String, dynamic> enrollmentsMap = {};
@@ -2083,7 +2330,9 @@ class SupabaseService {
             .from('student_enrollments')
             .select('student_id, standard, division, institution')
             .inFilter('student_id', studentIds);
-        enrollmentsMap = {for (var e in (enrollRes as List)) e['student_id'].toString(): e};
+        enrollmentsMap = {
+          for (var e in (enrollRes as List)) e['student_id'].toString(): e,
+        };
       } catch (_) {}
 
       // Calculate unread counts
@@ -2111,22 +2360,37 @@ class SupabaseService {
         final otherUser = usersMap[otherId] ?? {};
         final enroll = enrollmentsMap[sId] ?? {};
 
-        result.add(ChatConversation(
-          id: cid,
-          studentId: sId,
-          teacherId: c['teacher_id'].toString(),
-          otherUserId: otherId,
-          otherUserName: otherUser['name']?.toString() ?? otherUser['email']?.toString().split('@').first ?? 'User',
-          otherUserEmail: otherUser['email']?.toString() ?? '',
-          otherUserRole: otherUser['role']?.toString() ?? (otherId == sId ? 'student' : 'teacher'),
-          studentClass: enroll['standard']?.toString() ?? otherUser['class']?.toString(),
-          studentDivision: enroll['division']?.toString() ?? otherUser['division']?.toString(),
-          studentInstitution: enroll['institution']?.toString() ?? otherUser['institution']?.toString(),
-          lastMessageAt: c['last_message_at'] != null ? DateTime.tryParse(c['last_message_at'].toString()) : null,
-          lastMessageText: c['last_message_text']?.toString(),
-          lastMessageSenderId: c['last_message_sender_id']?.toString(),
-          unreadCount: unreadMap[cid] ?? 0,
-        ));
+        result.add(
+          ChatConversation(
+            id: cid,
+            studentId: sId,
+            teacherId: c['teacher_id'].toString(),
+            otherUserId: otherId,
+            otherUserName:
+                otherUser['name']?.toString() ??
+                otherUser['email']?.toString().split('@').first ??
+                'User',
+            otherUserEmail: otherUser['email']?.toString() ?? '',
+            otherUserRole:
+                otherUser['role']?.toString() ??
+                (otherId == sId ? 'student' : 'teacher'),
+            studentClass:
+                enroll['standard']?.toString() ??
+                otherUser['class']?.toString(),
+            studentDivision:
+                enroll['division']?.toString() ??
+                otherUser['division']?.toString(),
+            studentInstitution:
+                enroll['institution']?.toString() ??
+                otherUser['institution']?.toString(),
+            lastMessageAt: c['last_message_at'] != null
+                ? DateTime.tryParse(c['last_message_at'].toString())
+                : null,
+            lastMessageText: c['last_message_text']?.toString(),
+            lastMessageSenderId: c['last_message_sender_id']?.toString(),
+            unreadCount: unreadMap[cid] ?? 0,
+          ),
+        );
       }
 
       return result;
@@ -2143,10 +2407,10 @@ class SupabaseService {
   }) async {
     // 1. Try atomic RPC
     try {
-      final res = await supabase.rpc('get_or_create_conversation', params: {
-        'p_teacher_id': teacherId,
-        'p_student_id': studentId,
-      });
+      final res = await supabase.rpc(
+        'get_or_create_conversation',
+        params: {'p_teacher_id': teacherId, 'p_student_id': studentId},
+      );
       if (res != null) return res.toString();
     } catch (rpcErr) {
       debugPrint('Notice: get_or_create_conversation RPC fallback: $rpcErr');
@@ -2167,10 +2431,7 @@ class SupabaseService {
 
       final inserted = await supabase
           .from('chat_conversations')
-          .insert({
-            'student_id': studentId,
-            'teacher_id': teacherId,
-          })
+          .insert({'student_id': studentId, 'teacher_id': teacherId})
           .select('id')
           .single();
 
@@ -2227,11 +2488,14 @@ class SupabaseService {
 
       // Keep conversation last message in sync in case trigger is pending
       try {
-        await supabase.from('chat_conversations').update({
-          'last_message_at': DateTime.now().toIso8601String(),
-          'last_message_text': cleanText,
-          'last_message_sender_id': user.id,
-        }).eq('id', conversationId);
+        await supabase
+            .from('chat_conversations')
+            .update({
+              'last_message_at': DateTime.now().toIso8601String(),
+              'last_message_text': cleanText,
+              'last_message_sender_id': user.id,
+            })
+            .eq('id', conversationId);
       } catch (_) {}
 
       return ChatMessage.fromMap(Map<String, dynamic>.from(inserted));
@@ -2287,7 +2551,11 @@ class SupabaseService {
 
       // Division match (if test specifies a division that is not ALL/BOTH, supports comma-separated e.g. 'A, B')
       if (testDiv.isNotEmpty && testDiv != 'ALL' && testDiv != 'BOTH') {
-        final allowedDivs = testDiv.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toSet();
+        final allowedDivs = testDiv
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toSet();
         if (sDiv.isNotEmpty && !allowedDivs.contains(sDiv)) {
           return false;
         }
@@ -2324,7 +2592,8 @@ class SupabaseService {
   /// Broadcasts a text announcement message to all authorized students matching the target standard & division(s)
   Future<int> broadcastMessageToClass({
     required String standard,
-    required List<String> divisions, // empty or ['All'] means all assigned divisions; or ['A'], ['A', 'B']
+    required List<String>
+    divisions, // empty or ['All'] means all assigned divisions; or ['A'], ['A', 'B']
     required String messageText,
   }) async {
     final user = currentUser;
@@ -2378,7 +2647,9 @@ class SupabaseService {
         );
         sentCount++;
       } catch (e) {
-        debugPrint('Failed to send broadcast message to student ${student.id}: $e');
+        debugPrint(
+          'Failed to send broadcast message to student ${student.id}: $e',
+        );
       }
     }
     return sentCount;
@@ -2391,9 +2662,10 @@ class SupabaseService {
 
     // 1. Try atomic RPC
     try {
-      await supabase.rpc('mark_messages_as_read', params: {
-        'p_conversation_id': conversationId,
-      });
+      await supabase.rpc(
+        'mark_messages_as_read',
+        params: {'p_conversation_id': conversationId},
+      );
       return;
     } catch (rpcErr) {
       debugPrint('Notice: mark_messages_as_read RPC fallback: $rpcErr');
@@ -2460,7 +2732,9 @@ class SupabaseService {
         ),
         callback: (payload) {
           try {
-            final msg = ChatMessage.fromMap(Map<String, dynamic>.from(payload.newRecord));
+            final msg = ChatMessage.fromMap(
+              Map<String, dynamic>.from(payload.newRecord),
+            );
             onInsert(msg);
           } catch (e) {
             debugPrint('Error parsing realtime insert payload: $e');
@@ -2478,7 +2752,9 @@ class SupabaseService {
         ),
         callback: (payload) {
           try {
-            final msg = ChatMessage.fromMap(Map<String, dynamic>.from(payload.newRecord));
+            final msg = ChatMessage.fromMap(
+              Map<String, dynamic>.from(payload.newRecord),
+            );
             onUpdate(msg);
           } catch (e) {
             debugPrint('Error parsing realtime update payload: $e');
@@ -2519,7 +2795,9 @@ class SupabaseService {
           .select()
           .eq('teacher_id', teacherId)
           .order('created_at', ascending: false);
-      return (res as List).map((e) => StudyMaterial.fromMap(Map<String, dynamic>.from(e))).toList();
+      return (res as List)
+          .map((e) => StudyMaterial.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
     } catch (e) {
       debugPrint('Error fetching teacher study materials: $e');
       return [];
@@ -2532,7 +2810,8 @@ class SupabaseService {
 
   Future<void> updateStudyMaterial(StudyMaterial material) async {
     if (material.id.isEmpty) throw 'Material ID required for update';
-    final map = material.toMap()..['updated_at'] = DateTime.now().toIso8601String();
+    final map = material.toMap()
+      ..['updated_at'] = DateTime.now().toIso8601String();
     await supabase.from('study_materials').update(map).eq('id', material.id);
   }
 
@@ -2616,7 +2895,9 @@ class SupabaseService {
           .select()
           .order('created_at', ascending: false);
 
-      final list = (res as List).map((e) => StudyMaterial.fromMap(Map<String, dynamic>.from(e))).toList();
+      final list = (res as List)
+          .map((e) => StudyMaterial.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
 
       final cleanStd = standard.trim();
       final cleanDiv = division.trim().toUpperCase();
@@ -2638,13 +2919,17 @@ class SupabaseService {
         if (m.standard != 'all' && m.standard != cleanStd) return false;
 
         // 3. Division check
-        if (m.division != 'all' && m.division.toUpperCase() != cleanDiv) return false;
+        if (m.division != 'all' && m.division.toUpperCase() != cleanDiv)
+          return false;
 
         // 4. Medium check
-        if (m.medium != 'all' && m.medium.toLowerCase() != cleanMed) return false;
+        if (m.medium != 'all' && m.medium.toLowerCase() != cleanMed)
+          return false;
 
         // 5. Student Group check
-        if (m.studentGroup != 'all' && m.studentGroup != 'Both' && cleanGrp.isNotEmpty) {
+        if (m.studentGroup != 'all' &&
+            m.studentGroup != 'Both' &&
+            cleanGrp.isNotEmpty) {
           final mGrp = m.studentGroup.toLowerCase();
           if (cleanGrp.contains('bio') && !mGrp.contains('bio')) return false;
           if (cleanGrp.contains('math') && !mGrp.contains('math')) return false;

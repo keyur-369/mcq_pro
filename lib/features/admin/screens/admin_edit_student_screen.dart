@@ -8,14 +8,13 @@ import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminEditStudentScreen extends StatefulWidget {
   final AppUser student;
 
-  const AdminEditStudentScreen({
-    super.key,
-    required this.student,
-  });
+  const AdminEditStudentScreen({super.key, required this.student});
 
   @override
   State<AdminEditStudentScreen> createState() => _AdminEditStudentScreenState();
@@ -69,11 +68,15 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
 
     // Medium resolution
     final rawMedium = (student.medium ?? 'English').trim();
-    _selectedMedium = rawMedium.toLowerCase().contains('guj') ? 'Gujarati' : 'English';
+    _selectedMedium = rawMedium.toLowerCase().contains('guj')
+        ? 'Gujarati'
+        : 'English';
 
     // Group resolution
     final rawGroup = (student.studentGroup ?? 'Biology').trim().toLowerCase();
-    _selectedGroup = (rawGroup.contains('math') || rawGroup == 'a') ? 'Math' : 'Biology';
+    _selectedGroup = (rawGroup.contains('math') || rawGroup == 'a')
+        ? 'Math'
+        : 'Biology';
 
     // Academic Year
     _availableAcademicYears = AcademicYearUtils.getDynamicAcademicYears(
@@ -138,7 +141,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
     );
 
     if (pickedDate != null) {
-      final formattedYear = AcademicYearUtils.formatFromStartYear(pickedDate.year);
+      final formattedYear = AcademicYearUtils.formatFromStartYear(
+        pickedDate.year,
+      );
       setState(() {
         if (!_availableAcademicYears.contains(formattedYear)) {
           _availableAcademicYears.add(formattedYear);
@@ -155,14 +160,16 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text('Reset Password: ${widget.student.name ?? widget.student.email}'),
+        title: Text(
+          'Reset Password: ${widget.student.name ?? widget.student.email}',
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               'Set a temporary password. The student will be prompted to change it upon their next login:',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              style: AppTextStyles.supporting,
             ),
             const SizedBox(height: 14),
             Row(
@@ -172,17 +179,21 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                     controller: passController,
                     decoration: InputDecoration(
                       labelText: 'Temporary Password',
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      prefixIcon: const Icon(Icons.lock_outline_rounded),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(AppIcons.lockOutline),
                     ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 IconButton(
-                  icon: const Icon(Icons.copy_rounded, color: AppColors.primary),
+                  icon: const Icon(AppIcons.copy, color: AppColors.primary),
                   tooltip: 'Copy',
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: passController.text.trim()));
+                    Clipboard.setData(
+                      ClipboardData(text: passController.text.trim()),
+                    );
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('Password copied to clipboard'),
@@ -204,7 +215,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
             ),
             onPressed: () async {
               Navigator.pop(ctx);
@@ -217,13 +230,18 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                   mustChangePassword: true,
                 );
                 Clipboard.setData(
-                  ClipboardData(text: 'Email: ${widget.student.email}\nTemporary Password: $newPass'),
+                  ClipboardData(
+                    text:
+                        'Email: ${widget.student.email}\nTemporary Password: $newPass',
+                  ),
                 );
 
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('Password reset for ${widget.student.email}. Credentials copied!'),
+                      content: Text(
+                        'Password reset for ${widget.student.email}. Credentials copied!',
+                      ),
                       backgroundColor: AppColors.success,
                       duration: const Duration(seconds: 4),
                     ),
@@ -311,7 +329,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         title: const Text('Edit Student Data'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.lock_reset_rounded),
+            icon: const Icon(AppIcons.lockReset),
             tooltip: 'Reset Password',
             onPressed: _showResetPasswordDialog,
           ),
@@ -350,10 +368,14 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                         children: [
                           Expanded(
                             child: OutlinedButton(
-                              onPressed: _isSaving ? null : () => Navigator.pop(context),
+                              onPressed: _isSaving
+                                  ? null
+                                  : () => Navigator.pop(context),
                               style: OutlinedButton.styleFrom(
                                 minimumSize: const Size(0, 48),
-                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -369,9 +391,12 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                               onPressed: _isSaving ? null : _saveChanges,
                               icon: _isSaving
                                   ? const SizedBox.shrink()
-                                  : const Icon(Icons.check_circle_rounded),
+                                  : const Icon(AppIcons.checkCircle),
                               label: _isSaving
-                                  ? const SpinKitThreeBounce(color: Colors.white, size: 20)
+                                  ? const SpinKitThreeBounce(
+                                      color: Colors.white,
+                                      size: 20,
+                                    )
                                   : const Text(
                                       'Save Student Data',
                                       style: TextStyle(
@@ -382,7 +407,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: AppColors.primary,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(vertical: 14),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
@@ -415,7 +442,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withOpacity(0.2),
+            color: AppColors.primary.withValues(alpha: 0.2),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -456,16 +483,19 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                   widget.student.email,
                   style: TextStyle(
                     fontSize: 13,
-                    color: Colors.white.withOpacity(0.9),
+                    color: Colors.white.withValues(alpha: 0.9),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
@@ -493,15 +523,11 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.person_outline_rounded, color: AppColors.primary, size: 20),
+              Icon(AppIcons.personOutline, color: AppColors.primary, size: 20),
               SizedBox(width: 8),
               Text(
                 'Personal & Identity Info',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
+                style: AppTextStyles.cardTitleBold,
               ),
             ],
           ),
@@ -513,8 +539,10 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             decoration: InputDecoration(
               labelText: 'Student Full Name *',
               hintText: 'e.g. John Doe',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              prefixIcon: const Icon(Icons.person_rounded),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              prefixIcon: const Icon(AppIcons.person),
             ),
             validator: (val) {
               if (val == null || val.trim().isEmpty) {
@@ -533,8 +561,10 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
               labelText: 'Roll Number *',
               hintText: 'e.g. 1, 14, 25',
               helperText: 'Assigned sequential roll number for this student',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              prefixIcon: const Icon(Icons.badge_outlined),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              prefixIcon: const Icon(AppIcons.badgeOutline),
             ),
             validator: (val) {
               if (val == null || val.trim().isEmpty) {
@@ -552,10 +582,12 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             decoration: InputDecoration(
               labelText: 'Login Email Address',
               helperText: 'Registered authentication email (managed by auth)',
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              prefixIcon: const Icon(Icons.alternate_email_rounded),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              prefixIcon: const Icon(AppIcons.atSign),
               filled: true,
-              fillColor: AppColors.surface.withOpacity(0.5),
+              fillColor: AppColors.surface.withValues(alpha: 0.5),
             ),
           ),
         ],
@@ -573,15 +605,11 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.school_outlined, color: AppColors.primary, size: 20),
+              Icon(AppIcons.schoolOutline, color: AppColors.primary, size: 20),
               SizedBox(width: 8),
               Text(
                 'Academic & Class Enrollment',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
+                style: AppTextStyles.cardTitleBold,
               ),
             ],
           ),
@@ -590,7 +618,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           // Institution / School Selector
           const Text(
             'Institution / School',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
           Row(
@@ -615,10 +643,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           const SizedBox(height: 16),
 
           // Standard / Class
-          const Text(
-            'Standard / Class',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-          ),
+          const Text('Standard / Class', style: AppTextStyles.supportingStrong),
           const SizedBox(height: 8),
           Row(
             children: [
@@ -644,7 +669,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           // Division
           const Text(
             'Division / Section',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
           if (isAcc) ...[
@@ -674,7 +699,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           // Medium of Instruction
           const Text(
             'Medium of Instruction',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
           Row(
@@ -691,7 +716,8 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                 child: _buildChoiceChip(
                   label: 'Gujarati Medium',
                   selected: _selectedMedium == 'Gujarati',
-                  onSelected: () => setState(() => _selectedMedium = 'Gujarati'),
+                  onSelected: () =>
+                      setState(() => _selectedMedium = 'Gujarati'),
                 ),
               ),
             ],
@@ -701,7 +727,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           // Subject Stream / Group
           const Text(
             'Subject Stream / Elective Group',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
           Row(
@@ -728,7 +754,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           // Academic Year
           const Text(
             'Academic Session / Year',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
           Row(
@@ -739,14 +765,22 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                       ? _selectedAcademicYear
                       : null,
                   decoration: InputDecoration(
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    prefixIcon: const Icon(Icons.calendar_today_rounded, size: 20),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    prefixIcon: const Icon(AppIcons.calendarToday, size: 20),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                   ),
                   items: _availableAcademicYears.map((yr) {
                     return DropdownMenuItem<String>(
                       value: yr,
-                      child: Text(yr, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      child: Text(
+                        yr,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     );
                   }).toList(),
                   onChanged: (val) {
@@ -758,11 +792,13 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
               ),
               const SizedBox(width: 8),
               IconButton.filledTonal(
-                icon: const Icon(Icons.date_range_rounded),
+                icon: const Icon(AppIcons.dateRange),
                 tooltip: 'Pick Academic Year from Calendar',
                 onPressed: _pickAcademicYearFromCalendar,
                 style: IconButton.styleFrom(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   padding: const EdgeInsets.all(12),
                 ),
               ),
@@ -781,15 +817,11 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         children: [
           const Row(
             children: [
-              Icon(Icons.shield_outlined, color: AppColors.primary, size: 20),
+              Icon(AppIcons.shieldOutline, color: AppColors.primary, size: 20),
               SizedBox(width: 8),
               Text(
                 'Account Controls & Status',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
+                style: AppTextStyles.cardTitleBold,
               ),
             ],
           ),
@@ -797,7 +829,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(
-              _isActive ? 'Student Account is Active' : 'Student Account is Disabled',
+              _isActive
+                  ? 'Student Account is Active'
+                  : 'Student Account is Disabled',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
                 color: _isActive ? AppColors.success : AppColors.error,
@@ -807,7 +841,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
               _isActive
                   ? 'The student can log in, take tests, view performance, and send messages.'
                   : 'The student is blocked from logging in until re-enabled by an admin.',
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+              style: AppTextStyles.caption,
             ),
             value: _isActive,
             activeColor: AppColors.success,
@@ -822,26 +856,34 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                   children: [
                     Text(
                       'Temporary Password',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
                     ),
                     Text(
                       'Issue a new temporary password if student forgot credentials',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      style: AppTextStyles.captionMid,
                     ),
                   ],
                 ),
               ),
               OutlinedButton.icon(
                 onPressed: _showResetPasswordDialog,
-                icon: const Icon(Icons.lock_reset_rounded, size: 16),
+                icon: const Icon(AppIcons.lockReset, size: 16),
                 label: const Text('Reset Pass'),
                 style: OutlinedButton.styleFrom(
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   foregroundColor: AppColors.primary,
                   side: const BorderSide(color: AppColors.primary),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                 ),
               ),
             ],
@@ -872,7 +914,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withOpacity(0.2),
+                    color: AppColors.primary.withValues(alpha: 0.2),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -893,4 +935,3 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
     );
   }
 }
-

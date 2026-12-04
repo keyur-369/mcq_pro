@@ -13,7 +13,8 @@ class StudyMaterial {
   final String studentGroup; // 'Biology', 'Math', 'all'
   final String institution; // 'Sharda Mandir', 'Tuition ACC'
   final String academicYear;
-  final List<String>? assignedStudentIds; // null = entire class section; list = specific students
+  final List<String>?
+  assignedStudentIds; // null = entire class section; list = specific students
   final DateTime createdAt;
   final DateTime? updatedAt;
 
@@ -64,7 +65,9 @@ class StudyMaterial {
     final stdText = 'Std $standard';
     final divText = 'Div $division';
     final medText = ' • $medium';
-    final grpText = (studentGroup == 'all' || studentGroup.isEmpty) ? '' : ' • $studentGroup';
+    final grpText = (studentGroup == 'all' || studentGroup.isEmpty)
+        ? ''
+        : ' • $studentGroup';
     final targetedText = isTargetedToSpecificStudents
         ? ' (${assignedStudentIds!.length} students)'
         : '';

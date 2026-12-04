@@ -46,6 +46,7 @@ dependencies:
   permission_handler: ^11.3.1
   flutter_windowmanager_plus: any
   url_launcher: ^6.3.0
+  lottie: ^3.1.2
 
 dev_dependencies:
   flutter_test:
@@ -74,6 +75,7 @@ flutter:
   assets:
     - asset/images/
     - asset/
+    - asset/lottie/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -90,6 +92,10 @@ flutter:
     - family: NotoSansGujarati
       fonts:
         - asset: asset/NotoSansGujarati.ttf
+    - family: PhosphorBold
+      fonts:
+        - asset: asset/fonts/Phosphor-Bold.ttf
+          weight: 700
 
 
 flutter_launcher_icons:

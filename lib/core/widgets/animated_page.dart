@@ -31,9 +31,7 @@ class _AnimatedPageState extends State<AnimatedPage>
   late final Animation<Offset> _slide = Tween<Offset>(
     begin: widget.offset,
     end: Offset.zero,
-  ).animate(
-    CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
-  );
+  ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
 
   @override
   void dispose() {
@@ -45,10 +43,7 @@ class _AnimatedPageState extends State<AnimatedPage>
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _fade,
-      child: SlideTransition(
-        position: _slide,
-        child: widget.child,
-      ),
+      child: SlideTransition(position: _slide, child: widget.child),
     );
   }
 }

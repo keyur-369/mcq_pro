@@ -5,17 +5,18 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/utils/academic_year_utils.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_create_teacher_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 void main() {
   group('Admin Teacher & Scope - Institution and Division Chips UI', () {
-    testWidgets('Renders fields in exact required layout order', (tester) async {
+    testWidgets('Renders fields in exact required layout order', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() async => await tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: AdminCreateTeacherScreen(),
-        ),
+        const MaterialApp(home: AdminCreateTeacherScreen()),
       );
       await tester.pumpAndSettle();
 
@@ -36,21 +37,33 @@ void main() {
       final medY = tester.getTopLeft(find.text('Mediums')).dy;
       final subY = tester.getTopLeft(find.text('Assigned Subjects')).dy;
 
-      expect(stdY < instY, isTrue, reason: 'Standards should be above Institution');
-      expect(instY < acadY, isTrue, reason: 'Institution should be above Academic Year');
-      expect(acadY < divY, isTrue, reason: 'Academic Year should be above Divisions');
+      expect(
+        stdY < instY,
+        isTrue,
+        reason: 'Standards should be above Institution',
+      );
+      expect(
+        instY < acadY,
+        isTrue,
+        reason: 'Institution should be above Academic Year',
+      );
+      expect(
+        acadY < divY,
+        isTrue,
+        reason: 'Academic Year should be above Divisions',
+      );
       expect(divY < medY, isTrue, reason: 'Divisions should be above Mediums');
       expect(medY < subY, isTrue, reason: 'Mediums should be above Subjects');
     });
 
-    testWidgets('Requires institution selection before displaying divisions', (tester) async {
+    testWidgets('Requires institution selection before displaying divisions', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() async => await tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: AdminCreateTeacherScreen(),
-        ),
+        const MaterialApp(home: AdminCreateTeacherScreen()),
       );
       await tester.pumpAndSettle();
 
@@ -59,109 +72,170 @@ void main() {
       expect(find.text('Tuition ACC'), findsOneWidget);
 
       // Before selecting institution, placeholder is shown
-      expect(find.text('Please select an institution above to choose divisions'), findsOneWidget);
+      expect(
+        find.text('Please select an institution above to choose divisions'),
+        findsOneWidget,
+      );
       expect(find.text('Div A'), findsNothing);
       expect(find.text('ACC'), findsNothing);
     });
 
-    testWidgets('Selecting Sharda mandir shows only Div A, Div B, Div C and allows multiple selection', (tester) async {
+    // The screen renders one division chip group per selected standard, and
+    // both 11 and 12 are selected by default, so every division label appears
+    // once per standard. Groups are rendered in sorted standard order, so
+    // index 0 is Standard 11 and index 1 is Standard 12.
+    const standardCount = 2;
+
+    void expectGroupOrder(WidgetTester tester) {
+      final headers = tester
+          .widgetList<Text>(find.textContaining('Standard '))
+          .map((t) => t.data)
+          .toList();
+      expect(
+        headers,
+        containsAllInOrder(<String>['Standard 11', 'Standard 12']),
+        reason: 'index-based group lookups below rely on this order',
+      );
+    }
+
+    testWidgets('Selecting Sharda mandir offers Div A, B, C per standard and '
+        'tracks each standard independently', (tester) async {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() async => await tester.binding.setSurfaceSize(null));
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: AdminCreateTeacherScreen(),
-        ),
+        const MaterialApp(home: AdminCreateTeacherScreen()),
       );
       await tester.pumpAndSettle();
 
-      // Tap Sharda mandir
       await tester.tap(find.text('Sharda mandir'));
       await tester.pumpAndSettle();
 
-      // Sharda mandir chip should be selected with white text
-      final shardaChip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sharda mandir'));
-      final accChip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Tuition ACC'));
+      final shardaChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Sharda mandir'),
+      );
+      final accChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Tuition ACC'),
+      );
       expect(shardaChip.selected, isTrue);
       expect(shardaChip.labelStyle?.color, equals(Colors.white));
       expect(accChip.selected, isFalse);
       expect(accChip.labelStyle?.color, equals(AppColors.textSecondary));
 
-      // Divisions for Sharda Mandir appear
-      expect(find.text('Div A'), findsOneWidget);
-      expect(find.text('Div B'), findsOneWidget);
-      expect(find.text('Div C'), findsOneWidget);
+      expectGroupOrder(tester);
 
-      // Excluded divisions must NOT appear
+      // One chip per division, per standard.
+      expect(find.text('Div A'), findsNWidgets(standardCount));
+      expect(find.text('Div B'), findsNWidgets(standardCount));
+      expect(find.text('Div C'), findsNWidgets(standardCount));
+
+      // Divisions belonging to the other institution must not appear.
       expect(find.text('Div AB'), findsNothing);
       expect(find.text('Div Science'), findsNothing);
       expect(find.widgetWithText(FilterChip, 'ACC'), findsNothing);
 
-      // Select multiple divisions (Div A and Div B)
-      await tester.tap(find.text('Div A'));
+      FilterChip chip(String label, int standardIndex) =>
+          tester.widget<FilterChip>(
+            find.widgetWithText(FilterChip, label).at(standardIndex),
+          );
+
+      // Select Div A and Div B for Standard 11 only.
+      await tester.tap(find.widgetWithText(FilterChip, 'Div A').at(0));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Div B'));
+      await tester.tap(find.widgetWithText(FilterChip, 'Div B').at(0));
       await tester.pumpAndSettle();
 
-      final chipA = tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Div A'));
-      final chipB = tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Div B'));
-      final chipC = tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Div C'));
-
-      expect(chipA.selected, isTrue);
-      expect(chipA.labelStyle?.color, equals(Colors.white));
-      expect(chipB.selected, isTrue);
-      expect(chipB.labelStyle?.color, equals(Colors.white));
-      expect(chipC.selected, isFalse);
-      expect(chipC.labelStyle?.color, equals(AppColors.textSecondary));
-    });
-
-    testWidgets('Switching to Tuition ACC clears previously selected divisions and displays only ACC chip', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 1600));
-      addTearDown(() async => await tester.binding.setSurfaceSize(null));
-
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: AdminCreateTeacherScreen(),
-        ),
+      expect(chip('Div A', 0).selected, isTrue);
+      expect(chip('Div A', 0).labelStyle?.color, equals(Colors.white));
+      expect(chip('Div B', 0).selected, isTrue);
+      expect(chip('Div C', 0).selected, isFalse);
+      expect(
+        chip('Div C', 0).labelStyle?.color,
+        equals(AppColors.textSecondary),
       );
-      await tester.pumpAndSettle();
 
-      // Select Sharda mandir and Div A, Div B
-      await tester.tap(find.text('Sharda mandir'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Div A'));
-      await tester.tap(find.text('Div B'));
-      await tester.pumpAndSettle();
-
-      // Switch to Tuition ACC
-      await tester.tap(find.text('Tuition ACC'));
-      await tester.pumpAndSettle();
-
-      // Tuition ACC is selected, Sharda mandir is not
-      final shardaChip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sharda mandir'));
-      final accChip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Tuition ACC'));
-      expect(shardaChip.selected, isFalse);
-      expect(accChip.selected, isTrue);
-
-      // Div A, B, C are gone
-      expect(find.text('Div A'), findsNothing);
-      expect(find.text('Div B'), findsNothing);
-      expect(find.text('Div C'), findsNothing);
-
-      // Only ACC chip is shown
-      expect(find.text('ACC'), findsOneWidget);
-      final accDivChip = tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'ACC'));
-      expect(accDivChip.selected, isFalse, reason: 'Division selection must be cleared on institution change');
-
-      // Select ACC
-      await tester.tap(find.text('ACC'));
-      await tester.pumpAndSettle();
-
-      final accDivChipSelected = tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'ACC'));
-      expect(accDivChipSelected.selected, isTrue);
+      // Standard 12 must be untouched: divisions are tracked per standard so a
+      // teacher can take Div A in one year group without taking it in the other.
+      expect(chip('Div A', 1).selected, isFalse);
+      expect(chip('Div B', 1).selected, isFalse);
+      expect(chip('Div C', 1).selected, isFalse);
     });
 
-    testWidgets('Restores saved selections when editing teacher', (tester) async {
+    testWidgets(
+      'Switching to Tuition ACC clears divisions and offers only ACC',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(800, 1600));
+        addTearDown(() async => await tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          const MaterialApp(home: AdminCreateTeacherScreen()),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Sharda mandir'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilterChip, 'Div A').at(0));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilterChip, 'Div B').at(0));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Tuition ACC'));
+        await tester.pumpAndSettle();
+
+        final shardaChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, 'Sharda mandir'),
+        );
+        final accChip = tester.widget<ChoiceChip>(
+          find.widgetWithText(ChoiceChip, 'Tuition ACC'),
+        );
+        expect(shardaChip.selected, isFalse);
+        expect(accChip.selected, isTrue);
+
+        // Sharda Mandir's divisions are gone entirely.
+        expect(find.text('Div A'), findsNothing);
+        expect(find.text('Div B'), findsNothing);
+        expect(find.text('Div C'), findsNothing);
+
+        // ACC is the only division, once per standard, and starts unselected.
+        expect(
+          find.widgetWithText(FilterChip, 'ACC'),
+          findsNWidgets(standardCount),
+        );
+        for (var i = 0; i < standardCount; i++) {
+          final chip = tester.widget<FilterChip>(
+            find.widgetWithText(FilterChip, 'ACC').at(i),
+          );
+          expect(
+            chip.selected,
+            isFalse,
+            reason:
+                'division selection must be cleared when institution changes',
+          );
+        }
+
+        await tester.tap(find.widgetWithText(FilterChip, 'ACC').at(0));
+        await tester.pumpAndSettle();
+
+        expect(
+          tester
+              .widget<FilterChip>(find.widgetWithText(FilterChip, 'ACC').at(0))
+              .selected,
+          isTrue,
+        );
+        expect(
+          tester
+              .widget<FilterChip>(find.widgetWithText(FilterChip, 'ACC').at(1))
+              .selected,
+          isFalse,
+          reason:
+              'selecting ACC for one standard must not select it for the other',
+        );
+      },
+    );
+
+    testWidgets('Restores saved selections when editing teacher', (
+      tester,
+    ) async {
       await tester.binding.setSurfaceSize(const Size(800, 1600));
       addTearDown(() async => await tester.binding.setSurfaceSize(null));
 
@@ -175,9 +249,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: AdminCreateTeacherScreen(teacher: existingTeacher),
-        ),
+        MaterialApp(home: AdminCreateTeacherScreen(teacher: existingTeacher)),
       );
       await tester.pumpAndSettle();
 
@@ -186,8 +258,12 @@ void main() {
       expect(find.text('prof.sharma@school.org'), findsOneWidget);
 
       // Institution restored as Tuition ACC
-      final accChip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Tuition ACC'));
-      final shardaChip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sharda mandir'));
+      final accChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Tuition ACC'),
+      );
+      final shardaChip = tester.widget<ChoiceChip>(
+        find.widgetWithText(ChoiceChip, 'Sharda mandir'),
+      );
       expect(accChip.selected, isTrue);
       expect(shardaChip.selected, isFalse);
 
@@ -198,123 +274,142 @@ void main() {
   });
 
   group('Backend Validation - Institution and Division Compatibility', () {
-    test('Throws error when assigning invalid division to Sharda Mandir in createTeacher', () async {
-      final service = SupabaseService();
+    test(
+      'Throws error when assigning invalid division to Sharda Mandir in createTeacher',
+      () async {
+        final service = SupabaseService();
 
-      expect(
-        () => service.createTeacher(
-          name: 'Test Teacher',
-          email: 'test@school.org',
-          temporaryPassword: 'Password123',
-          standards: ['11'],
-          divisions: ['ACC'], // Invalid for Sharda Mandir
-          mediums: ['English'],
-          subjects: ['Physics'],
-          institution: 'Sharda Mandir',
-        ),
-        throwsA(contains('Invalid division "ACC" for Sharda Mandir')),
-      );
-    });
+        expect(
+          () => service.createTeacher(
+            name: 'Test Teacher',
+            email: 'test@school.org',
+            temporaryPassword: 'Password123',
+            standards: ['11'],
+            divisions: ['ACC'], // Invalid for Sharda Mandir
+            mediums: ['English'],
+            subjects: ['Physics'],
+            institution: 'Sharda Mandir',
+          ),
+          throwsA(contains('Invalid division "ACC" for Sharda Mandir')),
+        );
+      },
+    );
 
-    test('Throws error when assigning invalid division to Tuition ACC in createTeacher', () async {
-      final service = SupabaseService();
+    test(
+      'Throws error when assigning invalid division to Tuition ACC in createTeacher',
+      () async {
+        final service = SupabaseService();
 
-      expect(
-        () => service.createTeacher(
-          name: 'Test Teacher',
-          email: 'test@school.org',
-          temporaryPassword: 'Password123',
-          standards: ['11'],
-          divisions: ['A'], // Invalid for Tuition ACC
-          mediums: ['English'],
-          subjects: ['Physics'],
-          institution: 'Tuition ACC',
-        ),
-        throwsA(contains('Invalid division "A" for Tuition ACC')),
-      );
-    });
+        expect(
+          () => service.createTeacher(
+            name: 'Test Teacher',
+            email: 'test@school.org',
+            temporaryPassword: 'Password123',
+            standards: ['11'],
+            divisions: ['A'], // Invalid for Tuition ACC
+            mediums: ['English'],
+            subjects: ['Physics'],
+            institution: 'Tuition ACC',
+          ),
+          throwsA(contains('Invalid division "A" for Tuition ACC')),
+        );
+      },
+    );
 
-    test('Throws error when assigning invalid division to Sharda Mandir in updateTeacher', () async {
-      final service = SupabaseService();
+    test(
+      'Throws error when assigning invalid division to Sharda Mandir in updateTeacher',
+      () async {
+        final service = SupabaseService();
 
-      expect(
-        () => service.updateTeacher(
-          teacherId: 't-123',
-          name: 'Test Teacher',
-          standards: ['12'],
-          divisions: ['Science'], // Invalid
-          mediums: ['English'],
-          subjects: ['Physics'],
-          institution: 'Sharda Mandir',
-        ),
-        throwsA(contains('Invalid division "Science" for Sharda Mandir')),
-      );
-    });
+        expect(
+          () => service.updateTeacher(
+            teacherId: 't-123',
+            name: 'Test Teacher',
+            standards: ['12'],
+            divisions: ['Science'], // Invalid
+            mediums: ['English'],
+            subjects: ['Physics'],
+            institution: 'Sharda Mandir',
+          ),
+          throwsA(contains('Invalid division "Science" for Sharda Mandir')),
+        );
+      },
+    );
 
-    test('Throws error when assigning invalid division to Tuition ACC in updateTeacher', () async {
-      final service = SupabaseService();
+    test(
+      'Throws error when assigning invalid division to Tuition ACC in updateTeacher',
+      () async {
+        final service = SupabaseService();
 
-      expect(
-        () => service.updateTeacher(
-          teacherId: 't-123',
-          name: 'Test Teacher',
-          standards: ['12'],
-          divisions: ['B'], // Invalid for Tuition ACC
-          mediums: ['English'],
-          subjects: ['Physics'],
-          institution: 'Tuition ACC',
-        ),
-        throwsA(contains('Invalid division "B" for Tuition ACC')),
-      );
-    });
+        expect(
+          () => service.updateTeacher(
+            teacherId: 't-123',
+            name: 'Test Teacher',
+            standards: ['12'],
+            divisions: ['B'], // Invalid for Tuition ACC
+            mediums: ['English'],
+            subjects: ['Physics'],
+            institution: 'Tuition ACC',
+          ),
+          throwsA(contains('Invalid division "B" for Tuition ACC')),
+        );
+      },
+    );
   });
 
   group('Dynamic Academic Year & Calendar Picker', () {
-    test('AcademicYearUtils generates future years beyond 2027-2028 dynamically', () {
-      final years = AcademicYearUtils.getDynamicAcademicYears();
-      expect(years.contains('2026-2027'), isTrue);
-      expect(years.contains('2027-2028'), isTrue);
-      expect(years.contains('2028-2029'), isTrue);
-      expect(years.contains('2029-2030'), isTrue);
-      expect(years.contains('2030-2031'), isTrue);
-      expect(years.contains('2031-2032'), isTrue);
-    });
+    test(
+      'AcademicYearUtils generates future years beyond 2027-2028 dynamically',
+      () {
+        final years = AcademicYearUtils.getDynamicAcademicYears();
+        expect(years.contains('2026-2027'), isTrue);
+        expect(years.contains('2027-2028'), isTrue);
+        expect(years.contains('2028-2029'), isTrue);
+        expect(years.contains('2029-2030'), isTrue);
+        expect(years.contains('2030-2031'), isTrue);
+        expect(years.contains('2031-2032'), isTrue);
+      },
+    );
 
     test('AcademicYearUtils formats start year correctly', () {
       expect(AcademicYearUtils.formatFromStartYear(2028), equals('2028-2029'));
       expect(AcademicYearUtils.formatFromStartYear(2032), equals('2032-2033'));
     });
 
-    testWidgets('Academic year dropdown includes future batches and calendar picker button', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(800, 1600));
-      addTearDown(() async => await tester.binding.setSurfaceSize(null));
+    testWidgets(
+      'Academic year dropdown includes future batches and calendar picker button',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(800, 1600));
+        addTearDown(() async => await tester.binding.setSurfaceSize(null));
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: AdminCreateTeacherScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
+        await tester.pumpWidget(
+          const MaterialApp(home: AdminCreateTeacherScreen()),
+        );
+        await tester.pumpAndSettle();
 
-      // Calendar button is present
-      expect(find.byIcon(Icons.calendar_month_rounded), findsOneWidget);
+        // Calendar button is present
+        expect(find.byIcon(AppIcons.calendarMonth), findsOneWidget);
 
-      // Open dropdown
-      await tester.tap(find.text('2026-2027'));
-      await tester.pumpAndSettle();
+        // Open dropdown
+        await tester.tap(find.text('2026-2027'));
+        await tester.pumpAndSettle();
 
-      // Check future batches are available in the dropdown
-      expect(find.text('2027-2028').hitTestable(), findsOneWidget);
-      expect(find.text('2028-2029').hitTestable(), findsOneWidget);
-      expect(find.text('2029-2030').hitTestable(), findsOneWidget);
-      expect(find.text('2030-2031').hitTestable(), findsOneWidget);
-      expect(find.text('+ Custom Batch / Year...').hitTestable(), findsOneWidget);
+        // Check future batches are available in the dropdown
+        expect(find.text('2027-2028').hitTestable(), findsOneWidget);
+        expect(find.text('2028-2029').hitTestable(), findsOneWidget);
+        expect(find.text('2029-2030').hitTestable(), findsOneWidget);
+        expect(find.text('2030-2031').hitTestable(), findsOneWidget);
+        expect(
+          find.text('+ Custom Batch / Year...').hitTestable(),
+          findsOneWidget,
+        );
 
-      // Select 2028-2029
-      await tester.tap(find.text('2028-2029').hitTestable());
-      await tester.pumpAndSettle();
+        // Select 2028-2029
+        await tester.tap(find.text('2028-2029').hitTestable());
+        await tester.pumpAndSettle();
 
-      expect(find.text('2028-2029'), findsOneWidget);
-    });
+        expect(find.text('2028-2029'), findsOneWidget);
+      },
+    );
   });
 }

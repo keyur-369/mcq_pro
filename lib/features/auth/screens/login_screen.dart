@@ -11,6 +11,7 @@ import 'package:mcq_test_app/features/auth/screens/change_password_screen.dart';
 import 'package:mcq_test_app/features/auth/screens/signup_screen.dart';
 import 'package:mcq_test_app/features/student/screens/student_dashboard.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -176,7 +177,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             content: Row(
               children: [
                 const Icon(
-                  Icons.error_outline_rounded,
+                  AppIcons.errorOutline,
                   color: Colors.white,
                   size: 20,
                 ),
@@ -199,8 +200,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       }
     }
   }
-
-
 
   // ───────────────────────── UI COMPONENTS ─────────────────────────
 
@@ -275,11 +274,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 ),
               ),
               child: const Center(
-                child: Icon(
-                  Icons.school_rounded,
-                  size: 64,
-                  color: Colors.white,
-                ),
+                child: Icon(AppIcons.school, size: 64, color: Colors.white),
               ),
             );
           },
@@ -296,27 +291,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }) {
     return InputDecoration(
       hintText: hint,
-      hintStyle: GoogleFonts.outfit(
+      hintStyle: GoogleFonts.nunito(
         fontSize: 15,
         fontWeight: FontWeight.w400,
         color: const Color(0xFF94A3B8),
       ),
       filled: true,
-      fillColor: isFocused
-          ? const Color(0xFFF1F3FF)
-          : const Color(0xFFF4F6FB),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 18,
-      ),
+      fillColor: isFocused ? const Color(0xFFF1F3FF) : const Color(0xFFF4F6FB),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
       prefixIcon: Padding(
         padding: const EdgeInsets.only(left: 16, right: 12),
         child: Icon(
           icon,
           size: 22,
-          color: isFocused
-              ? const Color(0xFF5B4DFF)
-              : const Color(0xFF64748B),
+          color: isFocused ? const Color(0xFF5B4DFF) : const Color(0xFF64748B),
         ),
       ),
       prefixIconConstraints: const BoxConstraints(minWidth: 48),
@@ -337,24 +325,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(
-          color: Color(0xFF5B4DFF),
-          width: 1.6,
-        ),
+        borderSide: const BorderSide(color: Color(0xFF5B4DFF), width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(
-          color: AppColors.error,
-          width: 1.2,
-        ),
+        borderSide: const BorderSide(color: AppColors.error, width: 1.2),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(
-          color: AppColors.error,
-          width: 1.6,
-        ),
+        borderSide: const BorderSide(color: AppColors.error, width: 1.6),
       ),
     );
   }
@@ -413,7 +392,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     children: [
                       Text(
                         'Log In',
-                        style: GoogleFonts.outfit(
+                        style: GoogleFonts.nunito(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
@@ -422,7 +401,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                       ),
                       const SizedBox(width: 8),
                       const Icon(
-                        Icons.arrow_forward_rounded,
+                        AppIcons.arrowForward,
                         color: Colors.white,
                         size: 20,
                       ),
@@ -447,9 +426,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           return SingleChildScrollView(
             physics: const ClampingScrollPhysics(),
             child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight,
-              ),
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Stack(
                 children: [
                   // ── Full-height background: pure white with gentle ambient lavender warmth at the bottom ──
@@ -484,7 +461,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         height: 240,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFFEDE9FE).withValues(alpha: 0.55),
+                          color: const Color(
+                            0xFFEDE9FE,
+                          ).withValues(alpha: 0.55),
                         ),
                       ),
                     ),
@@ -498,7 +477,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                         height: 260,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xFFE0E7FF).withValues(alpha: 0.45),
+                          color: const Color(
+                            0xFFE0E7FF,
+                          ).withValues(alpha: 0.45),
                         ),
                       ),
                     ),
@@ -525,7 +506,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                             child: ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 460),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 26),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 26,
+                                ),
                                 child: Form(
                                   key: _formKey,
                                   child: AnimatedBuilder(
@@ -533,14 +516,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                     builder: (_, child) {
                                       final t = _shakeCtrl.value;
                                       final dx =
-                                          math.sin(t * math.pi * 5) * 10 * (1 - t);
+                                          math.sin(t * math.pi * 5) *
+                                          10 *
+                                          (1 - t);
                                       return Transform.translate(
                                         offset: Offset(dx, 0),
                                         child: child,
                                       );
                                     },
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         // ── Header Title & Subtitle ──
                                         _stagger(
@@ -553,20 +539,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                             children: [
                                               Text(
                                                 'Welcome Back',
-                                                style: GoogleFonts.outfit(
+                                                style: GoogleFonts.nunito(
                                                   fontSize: 29,
                                                   fontWeight: FontWeight.w800,
-                                                  color: const Color(0xFF1E2434),
+                                                  color: const Color(
+                                                    0xFF1E2434,
+                                                  ),
                                                   letterSpacing: -0.5,
                                                 ),
                                               ),
                                               const SizedBox(height: 6),
                                               Text(
                                                 'Log in to continue learning',
-                                                style: GoogleFonts.outfit(
+                                                style: GoogleFonts.nunito(
                                                   fontSize: 15.5,
                                                   fontWeight: FontWeight.w500,
-                                                  color: const Color(0xFF64748B),
+                                                  color: const Color(
+                                                    0xFF64748B,
+                                                  ),
                                                   letterSpacing: 0.1,
                                                 ),
                                               ),
@@ -588,7 +578,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                 TextInputType.emailAddress,
                                             textInputAction:
                                                 TextInputAction.next,
-                                            style: GoogleFonts.outfit(
+                                            style: GoogleFonts.nunito(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w500,
                                               color: const Color(0xFF1E2434),
@@ -597,7 +587,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                 _passwordFocus.requestFocus(),
                                             decoration: _inputDecoration(
                                               hint: 'Email address',
-                                              icon: Icons.mail_outline_rounded,
+                                              icon: AppIcons.mailOutline,
                                               isFocused: _emailFocus.hasFocus,
                                             ),
                                             validator: (val) {
@@ -627,7 +617,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                             obscureText: _obscurePassword,
                                             textInputAction:
                                                 TextInputAction.done,
-                                            style: GoogleFonts.outfit(
+                                            style: GoogleFonts.nunito(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w500,
                                               color: const Color(0xFF1E2434),
@@ -635,7 +625,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                             onFieldSubmitted: (_) => _login(),
                                             decoration: _inputDecoration(
                                               hint: 'Password',
-                                              icon: Icons.lock_outline_rounded,
+                                              icon: AppIcons.lockOutline,
                                               isFocused:
                                                   _passwordFocus.hasFocus,
                                               suffix: IconButton(
@@ -645,20 +635,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                   ),
                                                   transitionBuilder: (c, a) =>
                                                       ScaleTransition(
-                                                    scale: a,
-                                                    child: c,
-                                                  ),
+                                                        scale: a,
+                                                        child: c,
+                                                      ),
                                                   child: Icon(
                                                     _obscurePassword
                                                         ? Icons
-                                                            .visibility_off_outlined
+                                                              .visibility_off_outlined
                                                         : Icons
-                                                            .visibility_outlined,
+                                                              .visibility_outlined,
                                                     key: ValueKey(
-                                                        _obscurePassword),
+                                                      _obscurePassword,
+                                                    ),
                                                     size: 20,
-                                                    color:
-                                                        const Color(0xFF64748B),
+                                                    color: const Color(
+                                                      0xFF64748B,
+                                                    ),
                                                   ),
                                                 ),
                                                 onPressed: () => setState(
@@ -704,51 +696,63 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                                                   PageRouteBuilder(
                                                     transitionDuration:
                                                         const Duration(
-                                                      milliseconds: 400,
-                                                    ),
+                                                          milliseconds: 400,
+                                                        ),
                                                     pageBuilder:
                                                         (context, _, _) =>
                                                             const SignupScreen(),
                                                     transitionsBuilder:
-                                                        (context, anim, _,
-                                                            child) {
-                                                      final curved =
-                                                          CurvedAnimation(
-                                                        parent: anim,
-                                                        curve: Curves
-                                                            .easeOutCubic,
-                                                      );
-                                                      return FadeTransition(
-                                                        opacity: curved,
-                                                        child: SlideTransition(
-                                                          position:
-                                                              Tween<Offset>(
-                                                            begin: const Offset(
-                                                                0, 0.06),
-                                                            end: Offset.zero,
-                                                          ).animate(curved),
-                                                          child: child,
-                                                        ),
-                                                      );
-                                                    },
+                                                        (
+                                                          context,
+                                                          anim,
+                                                          _,
+                                                          child,
+                                                        ) {
+                                                          final curved =
+                                                              CurvedAnimation(
+                                                                parent: anim,
+                                                                curve: Curves
+                                                                    .easeOutCubic,
+                                                              );
+                                                          return FadeTransition(
+                                                            opacity: curved,
+                                                            child: SlideTransition(
+                                                              position:
+                                                                  Tween<Offset>(
+                                                                    begin:
+                                                                        const Offset(
+                                                                          0,
+                                                                          0.06,
+                                                                        ),
+                                                                    end: Offset
+                                                                        .zero,
+                                                                  ).animate(
+                                                                    curved,
+                                                                  ),
+                                                              child: child,
+                                                            ),
+                                                          );
+                                                        },
                                                   ),
                                                 );
                                               },
                                               child: RichText(
                                                 text: TextSpan(
                                                   text: 'New to MCQ Pro? ',
-                                                  style: GoogleFonts.outfit(
-                                                    color:
-                                                        const Color(0xFF64748B),
+                                                  style: GoogleFonts.nunito(
+                                                    color: const Color(
+                                                      0xFF64748B,
+                                                    ),
                                                     fontSize: 14.5,
                                                     fontWeight: FontWeight.w500,
                                                   ),
                                                   children: [
                                                     TextSpan(
                                                       text: 'Create Account',
-                                                      style: GoogleFonts.outfit(
-                                                        color:
-                                                            const Color(0xFF4338CA),
+                                                      style: GoogleFonts.nunito(
+                                                        color: const Color(
+                                                          0xFF4338CA,
+                                                        ),
                                                         fontWeight:
                                                             FontWeight.w700,
                                                       ),

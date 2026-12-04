@@ -64,37 +64,49 @@ void main() {
       expect(user.division, equals('A'));
     });
 
-    test('resiliently handles nullable values and boolean types for is_active', () {
-      final t1 = AppUser.fromMap({
-        'id': 't-1',
-        'role': 'teacher',
-        'email': 't1@school.org',
-        'name': null,
-        'is_active': 'true',
-      });
-      expect(t1.name, isNull);
-      expect(t1.isActive, isTrue);
+    test(
+      'resiliently handles nullable values and boolean types for is_active',
+      () {
+        final t1 = AppUser.fromMap({
+          'id': 't-1',
+          'role': 'teacher',
+          'email': 't1@school.org',
+          'name': null,
+          'is_active': 'true',
+        });
+        expect(t1.name, isNull);
+        expect(t1.isActive, isTrue);
 
-      final t2 = AppUser.fromMap({
-        'id': 't-2',
-        'role': 'teacher',
-        'email': 't2@school.org',
-        'is_active': 0,
-      });
-      expect(t2.isActive, isFalse);
+        final t2 = AppUser.fromMap({
+          'id': 't-2',
+          'role': 'teacher',
+          'email': 't2@school.org',
+          'is_active': 0,
+        });
+        expect(t2.isActive, isFalse);
 
-      final t3 = AppUser.fromMap({
-        'id': 't-3',
-        'email': 't3@school.org',
-      });
-      expect(t3.role, equals('student'));
-      expect(t3.isActive, isTrue);
-    });
+        final t3 = AppUser.fromMap({'id': 't-3', 'email': 't3@school.org'});
+        expect(t3.role, equals('student'));
+        expect(t3.isActive, isTrue);
+      },
+    );
 
     test('correctly parses a list of 2 teacher records', () {
       final rawList = [
-        {'id': 't-1', 'role': 'teacher', 'email': 't1@test.com', 'name': 'Teacher One', 'is_active': true},
-        {'id': 't-2', 'role': 'teacher', 'email': 't2@test.com', 'name': 'Teacher Two', 'is_active': true},
+        {
+          'id': 't-1',
+          'role': 'teacher',
+          'email': 't1@test.com',
+          'name': 'Teacher One',
+          'is_active': true,
+        },
+        {
+          'id': 't-2',
+          'role': 'teacher',
+          'email': 't2@test.com',
+          'name': 'Teacher Two',
+          'is_active': true,
+        },
       ];
 
       final teachers = rawList.map((e) => AppUser.fromMap(e)).toList();
@@ -129,21 +141,24 @@ void main() {
       expect(reconstructed.medium, equals('Gujarati'));
     });
 
-    test('Both medium selection expands into Gujarati and English assignments', () {
-      final selectedMediums = ['Both'];
-      final normalizedMediums = <String>[];
+    test(
+      'Both medium selection expands into Gujarati and English assignments',
+      () {
+        final selectedMediums = ['Both'];
+        final normalizedMediums = <String>[];
 
-      for (var m in selectedMediums) {
-        if (m.toLowerCase() == 'both') {
-          normalizedMediums.addAll(['Gujarati', 'English']);
-        } else {
-          normalizedMediums.add(m);
+        for (var m in selectedMediums) {
+          if (m.toLowerCase() == 'both') {
+            normalizedMediums.addAll(['Gujarati', 'English']);
+          } else {
+            normalizedMediums.add(m);
+          }
         }
-      }
 
-      expect(normalizedMediums, containsAll(['Gujarati', 'English']));
-      expect(normalizedMediums.length, equals(2));
-    });
+        expect(normalizedMediums, containsAll(['Gujarati', 'English']));
+        expect(normalizedMediums.length, equals(2));
+      },
+    );
   });
 
   group('Student Enrollment & Roll Number Constraints', () {
@@ -202,31 +217,34 @@ void main() {
   });
 
   group('PerformanceAggregate for 30-Day Retention', () {
-    test('Stores and calculates historical performance without raw attempt data', () {
-      final aggregate = PerformanceAggregate(
-        id: 'agg-1',
-        studentId: 'stud-1',
-        testId: 'test-1',
-        score: 18,
-        totalMarks: 20,
-        percentage: 90.0,
-        subject: 'Physics',
-        topic: 'Electrostatics',
-        standard: '12',
-        division: 'A',
-        medium: 'Gujarati',
-        submittedAt: DateTime(2026, 9, 15),
-      );
+    test(
+      'Stores and calculates historical performance without raw attempt data',
+      () {
+        final aggregate = PerformanceAggregate(
+          id: 'agg-1',
+          studentId: 'stud-1',
+          testId: 'test-1',
+          score: 18,
+          totalMarks: 20,
+          percentage: 90.0,
+          subject: 'Physics',
+          topic: 'Electrostatics',
+          standard: '12',
+          division: 'A',
+          medium: 'Gujarati',
+          submittedAt: DateTime(2026, 9, 15),
+        );
 
-      expect(aggregate.percentage, equals(90.0));
-      expect(aggregate.score, equals(18));
-      expect(aggregate.totalMarks, equals(20));
+        expect(aggregate.percentage, equals(90.0));
+        expect(aggregate.score, equals(18));
+        expect(aggregate.totalMarks, equals(20));
 
-      final map = aggregate.toMap();
-      final fromMap = PerformanceAggregate.fromMap(map);
-      expect(fromMap.percentage, equals(90.0));
-      expect(fromMap.topic, equals('Electrostatics'));
-    });
+        final map = aggregate.toMap();
+        final fromMap = PerformanceAggregate.fromMap(map);
+        expect(fromMap.percentage, equals(90.0));
+        expect(fromMap.topic, equals('Electrostatics'));
+      },
+    );
   });
 
   group('Single Role-Based Login Architecture & Routing', () {
@@ -248,7 +266,9 @@ void main() {
         if (!user.isActive) return 'deactivated';
         if (user.isAdmin) return 'admin_dashboard';
         if (user.isTeacher) {
-          return user.mustChangePassword ? 'set_password_screen' : 'teacher_dashboard';
+          return user.mustChangePassword
+              ? 'set_password_screen'
+              : 'teacher_dashboard';
         }
         if (user.isStudent) return 'student_dashboard';
         return 'unauthorized';
@@ -257,38 +277,43 @@ void main() {
       expect(resolveRoute(admin), equals('admin_dashboard'));
     });
 
-    test('First-time teacher is routed to set_password_screen, then returning teacher to teacher_dashboard', () {
-      final firstTimeTeacher = AppUser.fromMap({
-        'id': 'teacher-id-1',
-        'role': 'teacher',
-        'email': 'teacher@mcqpro.com',
-        'is_active': true,
-        'must_change_password': true,
-      });
+    test(
+      'First-time teacher is routed to set_password_screen, then returning teacher to teacher_dashboard',
+      () {
+        final firstTimeTeacher = AppUser.fromMap({
+          'id': 'teacher-id-1',
+          'role': 'teacher',
+          'email': 'teacher@mcqpro.com',
+          'is_active': true,
+          'must_change_password': true,
+        });
 
-      String resolveRoute(AppUser user) {
-        if (!user.isActive) return 'deactivated';
-        if (user.isAdmin) return 'admin_dashboard';
-        if (user.isTeacher) {
-          return user.mustChangePassword ? 'set_password_screen' : 'teacher_dashboard';
+        String resolveRoute(AppUser user) {
+          if (!user.isActive) return 'deactivated';
+          if (user.isAdmin) return 'admin_dashboard';
+          if (user.isTeacher) {
+            return user.mustChangePassword
+                ? 'set_password_screen'
+                : 'teacher_dashboard';
+          }
+          if (user.isStudent) return 'student_dashboard';
+          return 'unauthorized';
         }
-        if (user.isStudent) return 'student_dashboard';
-        return 'unauthorized';
-      }
 
-      expect(resolveRoute(firstTimeTeacher), equals('set_password_screen'));
+        expect(resolveRoute(firstTimeTeacher), equals('set_password_screen'));
 
-      // After password change, must_change_password becomes false
-      final returningTeacher = AppUser.fromMap({
-        'id': 'teacher-id-1',
-        'role': 'teacher',
-        'email': 'teacher@mcqpro.com',
-        'is_active': true,
-        'must_change_password': false,
-      });
+        // After password change, must_change_password becomes false
+        final returningTeacher = AppUser.fromMap({
+          'id': 'teacher-id-1',
+          'role': 'teacher',
+          'email': 'teacher@mcqpro.com',
+          'is_active': true,
+          'must_change_password': false,
+        });
 
-      expect(resolveRoute(returningTeacher), equals('teacher_dashboard'));
-    });
+        expect(resolveRoute(returningTeacher), equals('teacher_dashboard'));
+      },
+    );
 
     test('Student user routes directly to student_dashboard', () {
       final student = AppUser.fromMap({
@@ -303,7 +328,9 @@ void main() {
         if (!user.isActive) return 'deactivated';
         if (user.isAdmin) return 'admin_dashboard';
         if (user.isTeacher) {
-          return user.mustChangePassword ? 'set_password_screen' : 'teacher_dashboard';
+          return user.mustChangePassword
+              ? 'set_password_screen'
+              : 'teacher_dashboard';
         }
         if (user.isStudent) return 'student_dashboard';
         return 'unauthorized';
@@ -325,7 +352,9 @@ void main() {
         if (!user.isActive) return 'deactivated';
         if (user.isAdmin) return 'admin_dashboard';
         if (user.isTeacher) {
-          return user.mustChangePassword ? 'set_password_screen' : 'teacher_dashboard';
+          return user.mustChangePassword
+              ? 'set_password_screen'
+              : 'teacher_dashboard';
         }
         if (user.isStudent) return 'student_dashboard';
         return 'unauthorized';
@@ -346,7 +375,9 @@ void main() {
         if (!user.isActive) return 'deactivated';
         if (user.isAdmin) return 'admin_dashboard';
         if (user.isTeacher) {
-          return user.mustChangePassword ? 'set_password_screen' : 'teacher_dashboard';
+          return user.mustChangePassword
+              ? 'set_password_screen'
+              : 'teacher_dashboard';
         }
         if (user.isStudent) return 'student_dashboard';
         return 'unauthorized';
@@ -355,34 +386,42 @@ void main() {
       expect(resolveRoute(invalidUser), equals('unauthorized'));
     });
 
-    test('Student default compulsory subjects and stream elective subjects', () {
-      final bioStudent = AppUser.fromMap({
-        'id': 's-bio',
-        'role': 'student',
-        'email': 'bio@mcq.com',
-        'student_group': 'Biology',
-      });
+    test(
+      'Student default compulsory subjects and stream elective subjects',
+      () {
+        final bioStudent = AppUser.fromMap({
+          'id': 's-bio',
+          'role': 'student',
+          'email': 'bio@mcq.com',
+          'student_group': 'Biology',
+        });
 
-      expect(bioStudent.enrolledSubjects, equals(['Physics', 'Chemistry', 'Biology']));
-      expect(bioStudent.takesSubject('Physics'), isTrue);
-      expect(bioStudent.takesSubject('Chemistry'), isTrue);
-      expect(bioStudent.takesSubject('Biology'), isTrue);
-      expect(bioStudent.takesSubject('Math'), isFalse);
+        expect(
+          bioStudent.enrolledSubjects,
+          equals(['Physics', 'Chemistry', 'Biology']),
+        );
+        expect(bioStudent.takesSubject('Physics'), isTrue);
+        expect(bioStudent.takesSubject('Chemistry'), isTrue);
+        expect(bioStudent.takesSubject('Biology'), isTrue);
+        expect(bioStudent.takesSubject('Math'), isFalse);
 
-      final mathStudent = AppUser.fromMap({
-        'id': 's-math',
-        'role': 'student',
-        'email': 'math@mcq.com',
-        'student_group': 'Math',
-      });
+        final mathStudent = AppUser.fromMap({
+          'id': 's-math',
+          'role': 'student',
+          'email': 'math@mcq.com',
+          'student_group': 'Math',
+        });
 
-      expect(mathStudent.enrolledSubjects, equals(['Physics', 'Chemistry', 'Math']));
-      expect(mathStudent.takesSubject('Physics'), isTrue);
-      expect(mathStudent.takesSubject('Chemistry'), isTrue);
-      expect(mathStudent.takesSubject('Math'), isTrue);
-      expect(mathStudent.takesSubject('Maths'), isTrue);
-      expect(mathStudent.takesSubject('Biology'), isFalse);
-    });
+        expect(
+          mathStudent.enrolledSubjects,
+          equals(['Physics', 'Chemistry', 'Math']),
+        );
+        expect(mathStudent.takesSubject('Physics'), isTrue);
+        expect(mathStudent.takesSubject('Chemistry'), isTrue);
+        expect(mathStudent.takesSubject('Math'), isTrue);
+        expect(mathStudent.takesSubject('Maths'), isTrue);
+        expect(mathStudent.takesSubject('Biology'), isFalse);
+      },
+    );
   });
 }
-

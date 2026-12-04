@@ -83,7 +83,8 @@ class ChatTestCardData {
       'medium': medium,
       'level': level,
       'teacherId': teacherId,
-      if (scheduledAt != null) 'scheduledAt': scheduledAt!.toUtc().toIso8601String(),
+      if (scheduledAt != null)
+        'scheduledAt': scheduledAt!.toUtc().toIso8601String(),
     };
   }
 
@@ -122,14 +123,16 @@ class ChatTestCardData {
 
   /// Generates the message string containing a clean announcement header and the JSON payload
   String toMessageText() {
-    final divStr = (division != null &&
+    final divStr =
+        (division != null &&
             division!.trim().isNotEmpty &&
             division!.toUpperCase() != 'ALL' &&
             division!.toUpperCase() != 'BOTH')
         ? '-$division'
         : '';
-    final codeStr =
-        (testCode != null && testCode!.isNotEmpty) ? ' (Code: $testCode)' : '';
+    final codeStr = (testCode != null && testCode!.isNotEmpty)
+        ? ' (Code: $testCode)'
+        : '';
     final summary =
         '📝 Test Assignment: $subject - $topic • Std $studentClass$divStr$codeStr';
     final payload = jsonEncode(toMap());

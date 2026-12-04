@@ -6,6 +6,8 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -97,7 +99,9 @@ class _SignupScreenState extends State<SignupScreen> {
         password: password,
         name: name,
         studentClass: _selectedClass,
-        division: _selectedInstitution.toLowerCase().contains('acc') ? 'ACC' : _selectedDivision,
+        division: _selectedInstitution.toLowerCase().contains('acc')
+            ? 'ACC'
+            : _selectedDivision,
         medium: _selectedMedium,
         studentGroup: _selectedGroup,
         institution: _selectedInstitution,
@@ -121,10 +125,12 @@ class _SignupScreenState extends State<SignupScreen> {
           context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
-                Icon(Icons.mark_email_read_rounded, color: AppColors.primary, size: 28),
+                Icon(AppIcons.mailRead, color: AppColors.primary, size: 28),
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -140,7 +146,10 @@ class _SignupScreenState extends State<SignupScreen> {
               children: [
                 Text(
                   'Welcome, $name!',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -156,7 +165,11 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                   child: Text(
                     'Standard: $_selectedClass - Division: $_selectedDivision ($_selectedMedium Medium)',
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.primary),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
               ],
@@ -178,10 +191,12 @@ class _SignupScreenState extends State<SignupScreen> {
           context: context,
           barrierDismissible: false,
           builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
             title: const Row(
               children: [
-                Icon(Icons.check_circle_rounded, color: AppColors.success, size: 28),
+                Icon(AppIcons.checkCircle, color: AppColors.success, size: 28),
                 SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -208,12 +223,15 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.badge_rounded, color: AppColors.primary),
+                      const Icon(AppIcons.badge, color: AppColors.primary),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           'Assigned Roll Number: $allocatedRollNo',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                     ],
@@ -222,7 +240,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 const SizedBox(height: 12),
                 Text(
                   'Standard: $_selectedClass - Division: $_selectedDivision ($_selectedMedium Medium)',
-                  style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  style: AppTextStyles.supportingMid,
                 ),
               ],
             ),
@@ -241,8 +259,10 @@ class _SignupScreenState extends State<SignupScreen> {
     } catch (e) {
       if (mounted) {
         String msg = e.toString().replaceAll('Exception:', '').trim();
-        if (msg.contains('User already registered') || msg.contains('user_already_exists')) {
-          msg = 'An account with this email address already exists. Please sign in or use another email.';
+        if (msg.contains('User already registered') ||
+            msg.contains('user_already_exists')) {
+          msg =
+              'An account with this email address already exists. Please sign in or use another email.';
         } else if (msg.contains('Password should be at least')) {
           msg = 'Password is too weak. Please use at least 6 characters.';
         }
@@ -251,7 +271,11 @@ class _SignupScreenState extends State<SignupScreen> {
           SnackBar(
             content: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
+                const Icon(
+                  AppIcons.errorOutline,
+                  color: Colors.white,
+                  size: 20,
+                ),
                 const SizedBox(width: 10),
                 Expanded(child: Text(msg)),
               ],
@@ -280,7 +304,7 @@ class _SignupScreenState extends State<SignupScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          icon: const Icon(AppIcons.backChevron, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -303,8 +327,8 @@ class _SignupScreenState extends State<SignupScreen> {
                     Text(
                       'Enroll with your class and get an automatic roll number',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 24),
                     AppCard(
@@ -319,7 +343,7 @@ class _SignupScreenState extends State<SignupScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Full Name',
                               hintText: 'Enter student name',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
+                              prefixIcon: Icon(AppIcons.personOutline),
                             ),
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
@@ -338,7 +362,7 @@ class _SignupScreenState extends State<SignupScreen> {
                             decoration: const InputDecoration(
                               labelText: 'Email Address',
                               hintText: 'student@example.com',
-                              prefixIcon: Icon(Icons.alternate_email_rounded),
+                              prefixIcon: Icon(AppIcons.atSign),
                             ),
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
@@ -360,14 +384,18 @@ class _SignupScreenState extends State<SignupScreen> {
                             decoration: InputDecoration(
                               labelText: 'Password',
                               hintText: 'At least 6 characters',
-                              prefixIcon: const Icon(Icons.lock_outline_rounded),
+                              prefixIcon: const Icon(AppIcons.lockOutline),
                               suffixIcon: IconButton(
                                 icon: Icon(
-                                  _obscurePassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                  _obscurePassword
+                                      ? AppIcons.visibilityOff
+                                      : AppIcons.visibility,
                                   size: 20,
                                   color: AppColors.textSecondary,
                                 ),
-                                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
                               ),
                             ),
                             validator: (val) {
@@ -390,14 +418,19 @@ class _SignupScreenState extends State<SignupScreen> {
                             decoration: InputDecoration(
                               labelText: 'Confirm Password',
                               hintText: 'Re-enter your password',
-                              prefixIcon: const Icon(Icons.lock_clock_outlined),
+                              prefixIcon: const Icon(AppIcons.lockClock),
                               suffixIcon: IconButton(
                                 icon: Icon(
-                                  _obscureConfirmPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                                  _obscureConfirmPassword
+                                      ? AppIcons.visibilityOff
+                                      : AppIcons.visibility,
                                   size: 20,
                                   color: AppColors.textSecondary,
                                 ),
-                                onPressed: () => setState(() => _obscureConfirmPassword = !_obscureConfirmPassword),
+                                onPressed: () => setState(
+                                  () => _obscureConfirmPassword =
+                                      !_obscureConfirmPassword,
+                                ),
                               ),
                             ),
                             validator: (val) {
@@ -429,28 +462,43 @@ class _SignupScreenState extends State<SignupScreen> {
                                   ),
                                   decoration: const InputDecoration(
                                     labelText: 'Institution',
-                                    labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                    prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 24),
+                                    labelStyle: AppTextStyles.supporting,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 12,
+                                    ),
+                                    prefixIconConstraints: BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 24,
+                                    ),
                                     prefixIcon: Padding(
-                                      padding: EdgeInsets.only(left: 8, right: 6),
-                                      child: Icon(Icons.account_balance_outlined, size: 18, color: AppColors.primary),
+                                      padding: EdgeInsets.only(
+                                        left: 8,
+                                        right: 6,
+                                      ),
+                                      child: Icon(
+                                        AppIcons.institutionOutline,
+                                        size: 18,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
                                   items: ['Sharda Mandir', 'Tuition ACC']
-                                      .map((e) => DropdownMenuItem(
-                                            value: e,
-                                            child: Text(
-                                              e,
-                                              style: const TextStyle(
-                                                color: AppColors.textPrimary,
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                              maxLines: 1,
+                                      .map(
+                                        (e) => DropdownMenuItem(
+                                          value: e,
+                                          child: Text(
+                                            e,
+                                            style: const TextStyle(
+                                              color: AppColors.textPrimary,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                          ))
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      )
                                       .toList(),
                                   onChanged: (val) {
                                     if (val != null) {
@@ -474,30 +522,46 @@ class _SignupScreenState extends State<SignupScreen> {
                                   ),
                                   decoration: const InputDecoration(
                                     labelText: 'Standard',
-                                    labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                    prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 24),
+                                    labelStyle: AppTextStyles.supporting,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 12,
+                                    ),
+                                    prefixIconConstraints: BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 24,
+                                    ),
                                     prefixIcon: Padding(
-                                      padding: EdgeInsets.only(left: 8, right: 6),
-                                      child: Icon(Icons.school_outlined, size: 18, color: AppColors.primary),
+                                      padding: EdgeInsets.only(
+                                        left: 8,
+                                        right: 6,
+                                      ),
+                                      child: Icon(
+                                        AppIcons.schoolOutline,
+                                        size: 18,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
                                   items: ['11', '12']
-                                      .map((e) => DropdownMenuItem(
-                                            value: e,
-                                            child: Text(
-                                              'Std $e',
-                                              style: const TextStyle(
-                                                color: AppColors.textPrimary,
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                              maxLines: 1,
+                                      .map(
+                                        (e) => DropdownMenuItem(
+                                          value: e,
+                                          child: Text(
+                                            'Std $e',
+                                            style: const TextStyle(
+                                              color: AppColors.textPrimary,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                          ))
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      )
                                       .toList(),
-                                  onChanged: (val) => setState(() => _selectedClass = val!),
+                                  onChanged: (val) =>
+                                      setState(() => _selectedClass = val!),
                                 ),
                               ),
                             ],
@@ -520,30 +584,46 @@ class _SignupScreenState extends State<SignupScreen> {
                                   ),
                                   decoration: const InputDecoration(
                                     labelText: 'Division',
-                                    labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                    prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 24),
+                                    labelStyle: AppTextStyles.supporting,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 12,
+                                    ),
+                                    prefixIconConstraints: BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 24,
+                                    ),
                                     prefixIcon: Padding(
-                                      padding: EdgeInsets.only(left: 8, right: 6),
-                                      child: Icon(Icons.groups_outlined, size: 18, color: AppColors.primary),
+                                      padding: EdgeInsets.only(
+                                        left: 8,
+                                        right: 6,
+                                      ),
+                                      child: Icon(
+                                        AppIcons.groupsOutline,
+                                        size: 18,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
                                   items: divOptions
-                                      .map((e) => DropdownMenuItem(
-                                            value: e['val'],
-                                            child: Text(
-                                              e['label']!,
-                                              style: const TextStyle(
-                                                color: AppColors.textPrimary,
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                              maxLines: 1,
+                                      .map(
+                                        (e) => DropdownMenuItem(
+                                          value: e['val'],
+                                          child: Text(
+                                            e['label']!,
+                                            style: const TextStyle(
+                                              color: AppColors.textPrimary,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                          ))
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      )
                                       .toList(),
-                                  onChanged: (val) => setState(() => _selectedDivision = val!),
+                                  onChanged: (val) =>
+                                      setState(() => _selectedDivision = val!),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -560,30 +640,46 @@ class _SignupScreenState extends State<SignupScreen> {
                                   ),
                                   decoration: const InputDecoration(
                                     labelText: 'Medium',
-                                    labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                                    contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-                                    prefixIconConstraints: BoxConstraints(minWidth: 36, minHeight: 24),
+                                    labelStyle: AppTextStyles.supporting,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 12,
+                                    ),
+                                    prefixIconConstraints: BoxConstraints(
+                                      minWidth: 36,
+                                      minHeight: 24,
+                                    ),
                                     prefixIcon: Padding(
-                                      padding: EdgeInsets.only(left: 8, right: 6),
-                                      child: Icon(Icons.language_rounded, size: 18, color: AppColors.primary),
+                                      padding: EdgeInsets.only(
+                                        left: 8,
+                                        right: 6,
+                                      ),
+                                      child: Icon(
+                                        AppIcons.language,
+                                        size: 18,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
                                   items: ['English', 'Gujarati']
-                                      .map((e) => DropdownMenuItem(
-                                            value: e,
-                                            child: Text(
-                                              e,
-                                              style: const TextStyle(
-                                                color: AppColors.textPrimary,
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                              overflow: TextOverflow.ellipsis,
-                                              maxLines: 1,
+                                      .map(
+                                        (e) => DropdownMenuItem(
+                                          value: e,
+                                          child: Text(
+                                            e,
+                                            style: const TextStyle(
+                                              color: AppColors.textPrimary,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w500,
                                             ),
-                                          ))
+                                            overflow: TextOverflow.ellipsis,
+                                            maxLines: 1,
+                                          ),
+                                        ),
+                                      )
                                       .toList(),
-                                  onChanged: (val) => setState(() => _selectedMedium = val!),
+                                  onChanged: (val) =>
+                                      setState(() => _selectedMedium = val!),
                                 ),
                               ),
                             ],
@@ -595,19 +691,30 @@ class _SignupScreenState extends State<SignupScreen> {
                           const SizedBox(height: 16),
 
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
                             decoration: BoxDecoration(
                               color: AppColors.primarySoft,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: const Row(
                               children: [
-                                Icon(Icons.info_outline_rounded, size: 16, color: AppColors.primary),
+                                Icon(
+                                  AppIcons.infoOutline,
+                                  size: 16,
+                                  color: AppColors.primary,
+                                ),
                                 SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     'Your official Roll Number will be generated automatically upon registration.',
-                                    style: TextStyle(fontSize: 11.5, color: AppColors.primary, fontWeight: FontWeight.w600),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -621,11 +728,22 @@ class _SignupScreenState extends State<SignupScreen> {
                             child: ElevatedButton(
                               onPressed: _isLoading ? null : _signup,
                               style: ElevatedButton.styleFrom(
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
                               child: _isLoading
-                                  ? const SpinKitThreeBounce(color: Colors.white, size: 20)
-                                  : const Text('Complete Registration', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                  ? const SpinKitThreeBounce(
+                                      color: Colors.white,
+                                      size: 20,
+                                    )
+                                  : const Text(
+                                      'Complete Registration',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
+                                    ),
                             ),
                           ),
                         ],
@@ -640,7 +758,7 @@ class _SignupScreenState extends State<SignupScreen> {
                             text: 'Already registered? ',
                             style: TextStyle(
                               color: AppColors.textSecondary,
-                              fontFamily: GoogleFonts.outfit().fontFamily,
+                              fontFamily: GoogleFonts.nunito().fontFamily,
                             ),
                             children: const [
                               TextSpan(
@@ -687,7 +805,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
-                  Icons.menu_book_rounded,
+                  AppIcons.menuBook,
                   size: 16,
                   color: AppColors.primary,
                 ),
@@ -710,19 +828,15 @@ class _SignupScreenState extends State<SignupScreen> {
           // 1. Default compulsory subjects (Physics & Chemistry)
           const Text(
             'Default Subjects (Compulsory):',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-            ),
+            style: AppTextStyles.captionStrong,
           ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
             runSpacing: 6,
             children: [
-              _buildDefaultSubjectChip('Physics', Icons.bolt_rounded),
-              _buildDefaultSubjectChip('Chemistry', Icons.science_rounded),
+              _buildDefaultSubjectChip('Physics', AppIcons.bolt),
+              _buildDefaultSubjectChip('Chemistry', AppIcons.science),
             ],
           ),
 
@@ -733,11 +847,7 @@ class _SignupScreenState extends State<SignupScreen> {
           // 2. Selectable Elective Chips (Biology or Math) - Only 1 can be selected
           const Text(
             'Select Elective Subject / Group (Pick One):',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-            ),
+            style: AppTextStyles.captionStrong,
           ),
           const SizedBox(height: 8),
           Row(
@@ -745,7 +855,7 @@ class _SignupScreenState extends State<SignupScreen> {
               Expanded(
                 child: _buildElectiveChip(
                   label: 'Biology',
-                  icon: Icons.biotech_rounded,
+                  icon: AppIcons.biotech,
                   isSelected: _selectedGroup == 'Biology',
                   onSelected: () {
                     setState(() => _selectedGroup = 'Biology');
@@ -756,7 +866,7 @@ class _SignupScreenState extends State<SignupScreen> {
               Expanded(
                 child: _buildElectiveChip(
                   label: 'Math',
-                  icon: Icons.calculate_rounded,
+                  icon: AppIcons.calculate,
                   isSelected: _selectedGroup == 'Math',
                   onSelected: () {
                     setState(() => _selectedGroup = 'Math');
@@ -773,12 +883,14 @@ class _SignupScreenState extends State<SignupScreen> {
             decoration: BoxDecoration(
               color: AppColors.primarySoft,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.2),
+              ),
             ),
             child: Row(
               children: [
                 const Icon(
-                  Icons.check_circle_rounded,
+                  AppIcons.checkCircle,
                   size: 15,
                   color: AppColors.primary,
                 ),
@@ -839,7 +951,7 @@ class _SignupScreenState extends State<SignupScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
             decoration: BoxDecoration(
-              color: AppColors.success.withOpacity(0.12),
+              color: AppColors.success.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(4),
             ),
             child: const Text(
@@ -881,10 +993,10 @@ class _SignupScreenState extends State<SignupScreen> {
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: AppColors.primary.withOpacity(0.3),
+                      color: AppColors.primary.withValues(alpha: 0.3),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
-                    )
+                    ),
                   ]
                 : null,
           ),
@@ -907,11 +1019,7 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
               if (isSelected) ...[
                 const SizedBox(width: 6),
-                const Icon(
-                  Icons.check_circle_rounded,
-                  size: 14,
-                  color: Colors.white,
-                ),
+                const Icon(AppIcons.checkCircle, size: 14, color: Colors.white),
               ],
             ],
           ),

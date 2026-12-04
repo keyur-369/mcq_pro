@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class StudentCard extends StatelessWidget {
   final AppUser student;
@@ -21,7 +23,8 @@ class StudentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final displayName = (student.name != null && student.name!.trim().isNotEmpty)
+    final displayName =
+        (student.name != null && student.name!.trim().isNotEmpty)
         ? student.name!.trim()
         : 'Student';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
@@ -77,11 +80,16 @@ class StudentCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         // Roll Number Badge
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: AppColors.primarySoft,
                             borderRadius: BorderRadius.circular(6),
-                            border: Border.all(color: AppColors.primary.withOpacity(0.2)),
+                            border: Border.all(
+                              color: AppColors.primary.withValues(alpha: 0.2),
+                            ),
                           ),
                           child: Text(
                             'Roll #$rollNo',
@@ -100,7 +108,7 @@ class StudentCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.warning.withOpacity(0.15),
+                              color: AppColors.warning.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
@@ -118,10 +126,7 @@ class StudentCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       student.email,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 13,
-                      ),
+                      style: AppTextStyles.supporting,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -134,8 +139,8 @@ class StudentCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: student.isActive
-                      ? AppColors.success.withOpacity(0.12)
-                      : AppColors.error.withOpacity(0.12),
+                      ? AppColors.success.withValues(alpha: 0.12)
+                      : AppColors.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -182,11 +187,14 @@ class StudentCard extends StatelessWidget {
               if (onEdit != null)
                 TextButton.icon(
                   onPressed: onEdit,
-                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  icon: const Icon(AppIcons.editOutline, size: 15),
                   label: const Text('Edit'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -194,11 +202,14 @@ class StudentCard extends StatelessWidget {
               if (onResetPassword != null)
                 TextButton.icon(
                   onPressed: onResetPassword,
-                  icon: const Icon(Icons.lock_reset_rounded, size: 15),
+                  icon: const Icon(AppIcons.lockReset, size: 15),
                   label: const Text('Reset Pass'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -206,11 +217,14 @@ class StudentCard extends StatelessWidget {
               if (onViewDetails != null)
                 TextButton.icon(
                   onPressed: onViewDetails,
-                  icon: const Icon(Icons.info_outline_rounded, size: 15),
+                  icon: const Icon(AppIcons.infoOutline, size: 15),
                   label: const Text('Details'),
                   style: TextButton.styleFrom(
                     foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     visualDensity: VisualDensity.compact,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
@@ -219,8 +233,8 @@ class StudentCard extends StatelessWidget {
                 onPressed: () => onToggleStatus?.call(!student.isActive),
                 icon: Icon(
                   student.isActive
-                      ? Icons.block_rounded
-                      : Icons.check_circle_outline_rounded,
+                      ? AppIcons.block
+                      : AppIcons.checkCircleOutline,
                   size: 15,
                 ),
                 label: Text(student.isActive ? 'Disable' : 'Enable'),
@@ -228,7 +242,10 @@ class StudentCard extends StatelessWidget {
                   foregroundColor: student.isActive
                       ? AppColors.error
                       : AppColors.success,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   visualDensity: VisualDensity.compact,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
