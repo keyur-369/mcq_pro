@@ -114,11 +114,19 @@ class _ChatTestCardState extends State<ChatTestCard> {
         return;
       }
 
-      // 2. Division check
+      // 2. Division check (supports comma-separated divisions like 'A, B')
       final tDiv = cardData.division?.trim().toUpperCase() ?? '';
       final sDiv = (profile.division ?? '').trim().toUpperCase();
       if (tDiv.isNotEmpty && tDiv != 'ALL' && tDiv != 'BOTH') {
-        if (sDiv.isNotEmpty && sDiv != tDiv) {
+        final allowedDivs = tDiv
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toSet();
+        if (sDiv.isNotEmpty &&
+            !allowedDivs.contains('ALL') &&
+            !allowedDivs.contains('BOTH') &&
+            !allowedDivs.contains(sDiv)) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
