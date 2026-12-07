@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/models/app_user.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
+import 'package:mcq_test_app/models/app_user.dart';
 
 class StudentCard extends StatelessWidget {
   final AppUser student;
@@ -30,7 +30,7 @@ class StudentCard extends StatelessWidget {
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
     final rollNo = student.rollNo ?? '-';
 
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       onTap: onViewDetails,
       child: Column(
@@ -43,16 +43,16 @@ class StudentCard extends StatelessWidget {
               CircleAvatar(
                 radius: 22,
                 backgroundColor: student.isActive
-                    ? AppColors.primarySoft
-                    : AppColors.cardLight,
+                    ? AdminArcticPalette.frostWhite
+                    : const Color(0xFFEFF4F7),
                 child: Text(
                   initial,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
                     color: student.isActive
-                        ? AppColors.primary
-                        : AppColors.textMuted,
+                        ? AdminArcticPalette.oceanBlue
+                        : AdminArcticPalette.textMuted,
                   ),
                 ),
               ),
@@ -71,7 +71,9 @@ class StudentCard extends StatelessWidget {
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
-                              color: AppColors.textPrimary,
+                              color: AdminArcticPalette.textPrimary,
+                              fontFamilyFallback:
+                                  AdminArcticPalette.fontFallback,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -85,10 +87,10 @@ class StudentCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
+                            color: AdminArcticPalette.frostWhite,
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.2),
+                              color: AdminArcticPalette.iceBlue,
                             ),
                           ),
                           child: Text(
@@ -96,7 +98,7 @@ class StudentCard extends StatelessWidget {
                             style: const TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                              color: AdminArcticPalette.oceanBlue,
                             ),
                           ),
                         ),
@@ -108,7 +110,9 @@ class StudentCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.warning.withValues(alpha: 0.15),
+                              color: AdminArcticPalette.warning.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
@@ -116,7 +120,7 @@ class StudentCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.warning,
+                                color: AdminArcticPalette.warning,
                               ),
                             ),
                           ),
@@ -139,8 +143,8 @@ class StudentCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: student.isActive
-                      ? AppColors.success.withValues(alpha: 0.12)
-                      : AppColors.error.withValues(alpha: 0.12),
+                      ? AdminArcticPalette.success.withValues(alpha: 0.12)
+                      : AdminArcticPalette.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -152,8 +156,8 @@ class StudentCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: student.isActive
-                            ? AppColors.success
-                            : AppColors.error,
+                            ? AdminArcticPalette.success
+                            : AdminArcticPalette.error,
                       ),
                     ),
                     const SizedBox(width: 5),
@@ -161,8 +165,8 @@ class StudentCard extends StatelessWidget {
                       student.isActive ? 'Active' : 'Disabled',
                       style: TextStyle(
                         color: student.isActive
-                            ? AppColors.success
-                            : AppColors.error,
+                            ? AdminArcticPalette.success
+                            : AdminArcticPalette.error,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -174,7 +178,7 @@ class StudentCard extends StatelessWidget {
           ),
 
           const SizedBox(height: 10),
-          const Divider(height: 1, color: AppColors.border),
+          const Divider(height: 1, color: AdminArcticPalette.cardBorder),
           const SizedBox(height: 6),
 
           // Actions: Edit, Reset Pass, Details, Disable / Enable
@@ -190,7 +194,7 @@ class StudentCard extends StatelessWidget {
                   icon: const Icon(AppIcons.editOutline, size: 15),
                   label: const Text('Edit'),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
+                    foregroundColor: AdminArcticPalette.oceanBlue,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 4,
@@ -205,7 +209,7 @@ class StudentCard extends StatelessWidget {
                   icon: const Icon(AppIcons.lockReset, size: 15),
                   label: const Text('Reset Pass'),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
+                    foregroundColor: AdminArcticPalette.oceanBlue,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 4,
@@ -220,7 +224,7 @@ class StudentCard extends StatelessWidget {
                   icon: const Icon(AppIcons.infoOutline, size: 15),
                   label: const Text('Details'),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
+                    foregroundColor: AdminArcticPalette.oceanBlue,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 4,
@@ -240,8 +244,8 @@ class StudentCard extends StatelessWidget {
                 label: Text(student.isActive ? 'Disable' : 'Enable'),
                 style: TextButton.styleFrom(
                   foregroundColor: student.isActive
-                      ? AppColors.error
-                      : AppColors.success,
+                      ? AdminArcticPalette.error
+                      : AdminArcticPalette.success,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,

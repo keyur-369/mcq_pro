@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
 
 class AdminAuditTab extends StatefulWidget {
   const AdminAuditTab({super.key});
@@ -78,7 +78,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                   const Icon(
                     AppIcons.errorOutline,
                     size: 48,
-                    color: AppColors.error,
+                    color: AdminArcticPalette.error,
                   ),
                   const SizedBox(height: 12),
                   const Text(
@@ -94,7 +94,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: AdminArcticPalette.oceanBlue,
                       foregroundColor: Colors.white,
                     ),
                     onPressed: _loadAuditLogs,
@@ -123,7 +123,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                   const Icon(
                     AppIcons.historyEdu,
                     size: 56,
-                    color: AppColors.textMuted,
+                    color: AdminArcticPalette.textMuted,
                   ),
                   const SizedBox(height: 14),
                   const Text(
@@ -161,7 +161,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
           final log = _logs[index];
           final date = DateTime.tryParse(log['created_at'] ?? '');
 
-          return AppCard(
+          return AdminArcticCard(
             padding: const EdgeInsets.all(14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -169,12 +169,12 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
+                    color: AdminArcticPalette.frostWhite,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: const Icon(
                     AppIcons.shieldOutline,
-                    color: AppColors.primary,
+                    color: AdminArcticPalette.oceanBlue,
                     size: 18,
                   ),
                 ),
@@ -188,7 +188,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
-                          color: AppColors.textPrimary,
+                          color: AdminArcticPalette.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -201,7 +201,7 @@ class _AdminAuditTabState extends State<AdminAuditTab>
                         Text(
                           DateFormat.yMMMd().add_jm().format(date.toLocal()),
                           style: const TextStyle(
-                            color: AppColors.textMuted,
+                            color: AdminArcticPalette.textMuted,
                             fontSize: 11,
                           ),
                         ),

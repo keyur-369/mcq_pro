@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
 
 class AdminMetricCard extends StatelessWidget {
   final String label;
@@ -22,7 +22,7 @@ class AdminMetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.all(16),
       onTap: onTap,
       child: Column(
@@ -57,7 +57,7 @@ class AdminMetricCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: AppColors.textPrimary,
+              color: AdminArcticPalette.textPrimary,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
@@ -66,7 +66,10 @@ class AdminMetricCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle!,
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+              style: const TextStyle(
+                color: AdminArcticPalette.textMuted,
+                fontSize: 11,
+              ),
             ),
           ],
         ],

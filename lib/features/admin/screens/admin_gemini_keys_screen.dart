@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/ai_generator_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
-import 'package:mcq_test_app/models/api_key.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/core/widgets/animated_page.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
+import 'package:mcq_test_app/models/api_key.dart';
 
 class AdminGeminiKeysScreen extends StatefulWidget {
   const AdminGeminiKeysScreen({super.key});
@@ -117,7 +118,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to update status: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminArcticPalette.error,
           ),
         );
       }
@@ -127,60 +128,64 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
   Future<void> _deleteKey(ApiKey key) async {
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
+      builder: (ctx) => AdminArcticThemeScope(
+        child: AlertDialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AdminArcticPalette.error.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  AppIcons.deleteForever,
+                  color: AdminArcticPalette.error,
+                  size: 24,
+                ),
               ),
-              child: const Icon(
-                AppIcons.deleteForever,
-                color: AppColors.error,
-                size: 24,
+              const SizedBox(width: 12),
+              const Text(
+                'Delete Key?',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  color: AdminArcticPalette.textPrimary,
+                ),
               ),
+            ],
+          ),
+          content: Text(
+            'Are you sure you want to permanently delete "${key.name}"?\nTeachers will no longer be able to generate tests with this key.',
+            style: const TextStyle(
+              fontSize: 14,
+              color: AdminArcticPalette.textSecondary,
+              height: 1.4,
             ),
-            const SizedBox(width: 12),
-            const Text(
-              'Delete Key?',
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 18,
-                color: AppColors.textPrimary,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AdminArcticPalette.error,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
               ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete'),
             ),
           ],
         ),
-        content: Text(
-          'Are you sure you want to permanently delete "${key.name}"?\nTeachers will no longer be able to generate tests with this key.',
-          style: const TextStyle(
-            fontSize: 14,
-            color: AppColors.textSecondary,
-            height: 1.4,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
       ),
     );
 
@@ -198,7 +203,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Failed to delete key: $e'),
-              backgroundColor: AppColors.error,
+              backgroundColor: AdminArcticPalette.error,
             ),
           );
         }
@@ -223,345 +228,343 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(24),
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  isEdit ? AppIcons.edit : AppIcons.addCircleOutline,
-                  color: AppColors.primary,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  isEdit ? 'Edit Gemini API Key' : 'Add Gemini API Key',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 18,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => AdminArcticThemeScope(
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            backgroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            title: Row(
               children: [
-                const Text(
-                  'Key Label / Name',
-                  style: AppTextStyles.supportingStrong,
-                ),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: nameController,
-                  decoration: InputDecoration(
-                    hintText: 'e.g. Gemini 2.5 Flash Production',
-                    filled: true,
-                    fillColor: AppColors.background,
-                    prefixIcon: const Icon(AppIcons.labelOutline, size: 20),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    const Text(
-                      'Gemini API Key',
-                      style: AppTextStyles.supportingStrong,
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () async {
-                        final data = await Clipboard.getData(
-                          Clipboard.kTextPlain,
-                        );
-                        if (data != null &&
-                            data.text != null &&
-                            data.text!.isNotEmpty) {
-                          keyController.text = data.text!.trim();
-                          setDialogState(() {
-                            verifyResult = null;
-                          });
-                        }
-                      },
-                      icon: const Icon(AppIcons.paste, size: 16),
-                      label: const Text(
-                        'Paste',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                TextField(
-                  controller: keyController,
-                  onChanged: (_) {
-                    if (verifyResult != null) {
-                      setDialogState(() => verifyResult = null);
-                    }
-                  },
-                  decoration: InputDecoration(
-                    hintText: 'AIzaSy...',
-                    filled: true,
-                    fillColor: AppColors.background,
-                    prefixIcon: const Icon(AppIcons.key, size: 20),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-
-                // Test Verification Button inside dialog
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: isVerifying
-                          ? null
-                          : () async {
-                              final text = keyController.text.trim();
-                              if (text.isEmpty) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Please enter an API key to test',
-                                    ),
-                                  ),
-                                );
-                                return;
-                              }
-                              setDialogState(() {
-                                isVerifying = true;
-                                verifyResult = null;
-                              });
-                              final isValid = await _aiService.verifyApiKey(
-                                text,
-                              );
-                              setDialogState(() {
-                                isVerifying = false;
-                                verifyResult = isValid ? 'valid' : 'invalid';
-                              });
-                            },
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(
-                          color: AppColors.primary,
-                          width: 1.2,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                      ),
-                      icon: isVerifying
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(AppIcons.checkCircleOutline, size: 16),
-                      label: Text(
-                        isVerifying ? 'Verifying...' : 'Test Connection',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (verifyResult == 'valid')
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.success.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              AppIcons.checkCircle,
-                              color: AppColors.success,
-                              size: 14,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Valid Key',
-                              style: TextStyle(
-                                color: AppColors.success,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else if (verifyResult == 'invalid')
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.error.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              AppIcons.cancel,
-                              color: AppColors.error,
-                              size: 14,
-                            ),
-                            SizedBox(width: 4),
-                            Text(
-                              'Invalid or Expired',
-                              style: TextStyle(
-                                color: AppColors.error,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-
-                // Active Switch
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
+                    color: AdminArcticPalette.frostWhite,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Active Status',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'Teachers can only select active keys',
-                            style: AppTextStyles.captionTight,
-                          ),
-                        ],
-                      ),
-                      Switch(
-                        value: isActive,
-                        activeColor: AppColors.primary,
-                        onChanged: (val) {
-                          setDialogState(() => isActive = val);
-                        },
-                      ),
-                    ],
+                  child: Icon(
+                    isEdit ? AppIcons.edit : AppIcons.addCircleOutline,
+                    color: AdminArcticPalette.oceanBlue,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    isEdit ? 'Edit Gemini API Key' : 'Add Gemini API Key',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      color: AdminArcticPalette.textPrimary,
+                    ),
                   ),
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Key Label / Name',
+                      style: AppTextStyles.supportingStrong,
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. Gemini 2.5 Flash Production',
+                        prefixIcon: Icon(AppIcons.labelOutline, size: 20),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        const Text(
+                          'Gemini API Key',
+                          style: AppTextStyles.supportingStrong,
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () async {
+                            final data = await Clipboard.getData(
+                              Clipboard.kTextPlain,
+                            );
+                            if (data != null &&
+                                data.text != null &&
+                                data.text!.isNotEmpty) {
+                              keyController.text = data.text!.trim();
+                              setDialogState(() {
+                                verifyResult = null;
+                              });
+                            }
+                          },
+                          icon: const Icon(AppIcons.paste, size: 16),
+                          label: const Text(
+                            'Paste',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    TextField(
+                      controller: keyController,
+                      onChanged: (_) {
+                        if (verifyResult != null) {
+                          setDialogState(() => verifyResult = null);
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        hintText: 'AIzaSy...',
+                        prefixIcon: Icon(AppIcons.key, size: 20),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Test Verification Button inside dialog
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: isVerifying
+                              ? null
+                              : () async {
+                                  final text = keyController.text.trim();
+                                  if (text.isEmpty) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Please enter an API key to test',
+                                        ),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  setDialogState(() {
+                                    isVerifying = true;
+                                    verifyResult = null;
+                                  });
+                                  final isValid = await _aiService.verifyApiKey(
+                                    text,
+                                  );
+                                  setDialogState(() {
+                                    isVerifying = false;
+                                    verifyResult = isValid
+                                        ? 'valid'
+                                        : 'invalid';
+                                  });
+                                },
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(
+                              color: AdminArcticPalette.oceanBlue,
+                              width: 1.2,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                          ),
+                          icon: isVerifying
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(
+                                  AppIcons.checkCircleOutline,
+                                  size: 16,
+                                ),
+                          label: Text(
+                            isVerifying ? 'Verifying...' : 'Test Connection',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        if (verifyResult == 'valid')
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AdminArcticPalette.success.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  AppIcons.checkCircle,
+                                  color: AdminArcticPalette.success,
+                                  size: 14,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Valid Key',
+                                  style: TextStyle(
+                                    color: AdminArcticPalette.success,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else if (verifyResult == 'invalid')
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AdminArcticPalette.error.withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  AppIcons.cancel,
+                                  color: AdminArcticPalette.error,
+                                  size: 14,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Invalid or Expired',
+                                  style: TextStyle(
+                                    color: AdminArcticPalette.error,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Active Switch
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AdminArcticPalette.frostWhite,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AdminArcticPalette.cardBorder,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Active Status',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: AdminArcticPalette.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                'Teachers can only select active keys',
+                                style: AppTextStyles.captionTight,
+                              ),
+                            ],
+                          ),
+                          Switch(
+                            value: isActive,
+                            activeThumbColor: AdminArcticPalette.oceanBlue,
+                            onChanged: (val) {
+                              setDialogState(() => isActive = val);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              onPressed: () async {
-                final name = nameController.text.trim();
-                final key = keyController.text.trim();
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AdminArcticPalette.oceanBlue,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () async {
+                  final name = nameController.text.trim();
+                  final key = keyController.text.trim();
 
-                if (name.isEmpty || key.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Please enter both key name and API key string',
+                  if (name.isEmpty || key.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Please enter both key name and API key string',
+                        ),
+                        backgroundColor: AdminArcticPalette.error,
                       ),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                  return;
-                }
-
-                try {
-                  if (isEdit) {
-                    await _supabase.updateApiKey(
-                      id: existingKey.id,
-                      name: name,
-                      key: key,
-                      isActive: isActive,
                     );
-                  } else {
-                    await _supabase.addApiKey(name, key, isActive: isActive);
+                    return;
                   }
 
-                  if (mounted) {
+                  try {
+                    if (isEdit) {
+                      await _supabase.updateApiKey(
+                        id: existingKey.id,
+                        name: name,
+                        key: key,
+                        isActive: isActive,
+                      );
+                    } else {
+                      await _supabase.addApiKey(name, key, isActive: isActive);
+                    }
+
+                    if (!ctx.mounted || !mounted) return;
                     Navigator.pop(ctx);
                     await _loadKeys();
+                    if (!mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
@@ -571,21 +574,21 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                         ),
                       ),
                     );
+                  } catch (e) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Failed to save key: $e'),
+                          backgroundColor: AdminArcticPalette.error,
+                        ),
+                      );
+                    }
                   }
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Failed to save key: $e'),
-                        backgroundColor: AppColors.error,
-                      ),
-                    );
-                  }
-                }
-              },
-              child: Text(isEdit ? 'Save Changes' : 'Add Key'),
-            ),
-          ],
+                },
+                child: Text(isEdit ? 'Save Changes' : 'Add Key'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -599,50 +602,87 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
       (sum, item) => sum + item.tokensUsed,
     );
 
-    return Scaffold(
-      body: AppGradientBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(),
-              Expanded(
-                child: AnimatedPage(
-                  child: RefreshIndicator(
-                    onRefresh: _loadKeys,
-                    color: AppColors.primary,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
-                      children: [
-                        _buildSummaryCards(activeCount, totalTokens),
-                        const SizedBox(height: 16),
-                        _buildSearchAndFilters(),
-                        const SizedBox(height: 16),
-                        if (_isLoading)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 40),
-                            child: Center(child: CircularProgressIndicator()),
-                          )
-                        else if (_errorMessage != null)
-                          _buildErrorView()
-                        else if (_filteredKeys.isEmpty)
-                          _buildEmptyView()
-                        else
-                          ..._filteredKeys.map((k) => _buildKeyCard(k)),
-                      ],
+    return AdminArcticThemeScope(
+      child: Scaffold(
+        backgroundColor: AdminArcticPalette.pageBackgroundTop,
+        body: AdminArcticBackground(
+          child: SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(),
+                Expanded(
+                  child: AnimatedPage(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final width = constraints.maxWidth;
+                        final isWide = width >= 840;
+                        final hPad =
+                            width < AdminBreakpoints.mobileMax ? 16.0 : 24.0;
+
+                        return RefreshIndicator(
+                          onRefresh: _loadKeys,
+                          color: AdminArcticPalette.oceanBlue,
+                          child: Scrollbar(
+                            child: ListView(
+                              padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 80),
+                              children: [
+                                _buildSummaryCards(activeCount, totalTokens),
+                                const SizedBox(height: 16),
+                                _buildSearchAndFilters(isWide: isWide),
+                                const SizedBox(height: 16),
+                                if (_isLoading)
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 40),
+                                    child: Center(
+                                      child: CircularProgressIndicator(
+                                        color: AdminArcticPalette.oceanBlue,
+                                      ),
+                                    ),
+                                  )
+                                else if (_errorMessage != null)
+                                  _buildErrorView()
+                                else if (_filteredKeys.isEmpty)
+                                  _buildEmptyView()
+                                else if (isWide)
+                                  Builder(
+                                    builder: (context) {
+                                      final tileWidth =
+                                          (width - hPad * 2 - 12) / 2;
+                                      return Wrap(
+                                        spacing: 12,
+                                        runSpacing: 12,
+                                        children: _filteredKeys
+                                            .map(
+                                              (k) => SizedBox(
+                                                width: tileWidth,
+                                                child: _buildKeyCard(k),
+                                              ),
+                                            )
+                                            .toList(),
+                                      );
+                                    },
+                                  )
+                                else
+                                  ..._filteredKeys.map((k) => _buildKeyCard(k)),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddOrEditKeyDialog(),
-        icon: const Icon(AppIcons.add),
-        label: const Text('Add Gemini Key'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        floatingActionButton: FloatingActionButton.extended(
+          onPressed: () => _showAddOrEditKeyDialog(),
+          icon: const Icon(AppIcons.add),
+          label: const Text('Add Gemini Key'),
+          backgroundColor: AdminArcticPalette.oceanBlue,
+          foregroundColor: Colors.white,
+        ),
       ),
     );
   }
@@ -651,15 +691,18 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.85),
+        color: Colors.white.withValues(alpha: 0.92),
         border: const Border(
-          bottom: BorderSide(color: AppColors.border, width: 1),
+          bottom: BorderSide(color: AdminArcticPalette.cardBorder, width: 1),
         ),
       ),
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(AppIcons.arrowBack, color: AppColors.textPrimary),
+            icon: const Icon(
+              AppIcons.arrowBack,
+              color: AdminArcticPalette.textPrimary,
+            ),
             onPressed: () => Navigator.pop(context),
             tooltip: 'Back to Dashboard',
           ),
@@ -673,7 +716,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: AdminArcticPalette.textPrimary,
                   ),
                 ),
                 Text(
@@ -681,14 +724,19 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary.withValues(alpha: 0.9),
+                    color: AdminArcticPalette.textSecondary.withValues(
+                      alpha: 0.9,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(AppIcons.refresh, color: AppColors.primary),
+            icon: const Icon(
+              AppIcons.refresh,
+              color: AdminArcticPalette.oceanBlue,
+            ),
             onPressed: _isLoading ? null : _loadKeys,
             tooltip: 'Refresh',
           ),
@@ -705,7 +753,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
             label: 'Total Keys',
             value: '${_allKeys.length}',
             icon: AppIcons.vpnKey,
-            color: AppColors.primary,
+            color: AdminArcticPalette.oceanBlue,
           ),
         ),
         const SizedBox(width: 10),
@@ -714,7 +762,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
             label: 'Active Keys',
             value: '$activeCount',
             icon: AppIcons.checkCircle,
-            color: AppColors.success,
+            color: AdminArcticPalette.success,
           ),
         ),
         const SizedBox(width: 10),
@@ -723,7 +771,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
             label: 'Total Tokens',
             value: _formatTokens(totalTokens),
             icon: AppIcons.bolt,
-            color: AppColors.accent,
+            color: AdminArcticPalette.arcticBlue,
           ),
         ),
       ],
@@ -750,14 +798,8 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.02),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        border: Border.all(color: AdminArcticPalette.cardBorder),
+        boxShadow: AdminArcticPalette.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -774,7 +816,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                   style: const TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                    color: AdminArcticPalette.textSecondary,
                   ),
                 ),
               ),
@@ -794,62 +836,64 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
     );
   }
 
-  Widget _buildSearchAndFilters() {
-    return Column(
-      children: [
-        TextField(
-          controller: _searchController,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: 'Search by key name or snippet...',
-            filled: true,
-            fillColor: Colors.white,
-            prefixIcon: const Icon(
-              AppIcons.search,
-              color: AppColors.textSecondary,
-            ),
-            suffixIcon: _searchController.text.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(AppIcons.clear, size: 18),
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() {});
-                    },
-                  )
-                : null,
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppColors.border),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: const BorderSide(color: AppColors.border),
-            ),
-          ),
+  Widget _buildSearchAndFilters({required bool isWide}) {
+    final searchField = TextField(
+      controller: _searchController,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: 'Search by key name or snippet...',
+        prefixIcon: const Icon(
+          AppIcons.search,
+          color: AdminArcticPalette.textSecondary,
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            _filterChip('All', 'all', _allKeys.length),
-            const SizedBox(width: 8),
-            _filterChip(
-              'Active',
-              'active',
-              _allKeys.where((k) => k.isActive).length,
-            ),
-            const SizedBox(width: 8),
-            _filterChip(
-              'Inactive',
-              'inactive',
-              _allKeys.where((k) => !k.isActive).length,
-            ),
-          ],
+        suffixIcon: _searchController.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(AppIcons.clear, size: 18),
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+              )
+            : null,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
+      ),
+    );
+
+    final chips = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _filterChip('All', 'all', _allKeys.length),
+        const SizedBox(width: 8),
+        _filterChip(
+          'Active',
+          'active',
+          _allKeys.where((k) => k.isActive).length,
+        ),
+        const SizedBox(width: 8),
+        _filterChip(
+          'Inactive',
+          'inactive',
+          _allKeys.where((k) => !k.isActive).length,
         ),
       ],
+    );
+
+    if (isWide) {
+      return Row(
+        children: [
+          Expanded(child: searchField),
+          const SizedBox(width: 12),
+          chips,
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [searchField, const SizedBox(height: 10), chips],
     );
   }
 
@@ -861,10 +905,12 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : Colors.white,
+          color: isSelected ? AdminArcticPalette.oceanBlue : Colors.white,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.border,
+            color: isSelected
+                ? AdminArcticPalette.oceanBlue
+                : AdminArcticPalette.cardBorder,
           ),
         ),
         child: Text(
@@ -872,7 +918,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w700,
-            color: isSelected ? Colors.white : AppColors.textSecondary,
+            color: isSelected ? Colors.white : AdminArcticPalette.textSecondary,
           ),
         ),
       ),
@@ -883,7 +929,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
     final isRevealed = _revealedKeys.contains(key.id);
     final status = _testStatus[key.id];
 
-    return AppCard(
+    return AdminArcticCard(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -895,13 +941,17 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
                   color:
-                      (key.isActive ? AppColors.primary : AppColors.textMuted)
+                      (key.isActive
+                              ? AdminArcticPalette.oceanBlue
+                              : AdminArcticPalette.textMuted)
                           .withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   AppIcons.vpnKey,
-                  color: key.isActive ? AppColors.primary : AppColors.textMuted,
+                  color: key.isActive
+                      ? AdminArcticPalette.oceanBlue
+                      : AdminArcticPalette.textMuted,
                   size: 20,
                 ),
               ),
@@ -915,7 +965,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: AdminArcticPalette.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -928,8 +978,12 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: key.isActive
-                                ? AppColors.success.withValues(alpha: 0.12)
-                                : AppColors.error.withValues(alpha: 0.12),
+                                ? AdminArcticPalette.success.withValues(
+                                    alpha: 0.12,
+                                  )
+                                : AdminArcticPalette.error.withValues(
+                                    alpha: 0.12,
+                                  ),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -938,8 +992,8 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
                               color: key.isActive
-                                  ? AppColors.success
-                                  : AppColors.error,
+                                  ? AdminArcticPalette.success
+                                  : AdminArcticPalette.error,
                             ),
                           ),
                         ),
@@ -948,7 +1002,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                           '${key.tokensUsed} tokens used',
                           style: const TextStyle(
                             fontSize: 11,
-                            color: AppColors.textSecondary,
+                            color: AdminArcticPalette.textSecondary,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
@@ -959,7 +1013,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
               ),
               Switch(
                 value: key.isActive,
-                activeColor: AppColors.primary,
+                activeThumbColor: AdminArcticPalette.oceanBlue,
                 onChanged: (val) => _toggleKeyStatus(key, val),
               ),
             ],
@@ -970,9 +1024,9 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: AppColors.background,
+              color: AdminArcticPalette.frostWhite,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: AdminArcticPalette.cardBorder),
             ),
             child: Row(
               children: [
@@ -984,8 +1038,8 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                       color: isRevealed
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary,
+                          ? AdminArcticPalette.textPrimary
+                          : AdminArcticPalette.textSecondary,
                       letterSpacing: isRevealed ? 0 : 1.2,
                     ),
                   ),
@@ -994,7 +1048,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                   icon: Icon(
                     isRevealed ? AppIcons.visibilityOff : AppIcons.visibility,
                     size: 18,
-                    color: AppColors.textSecondary,
+                    color: AdminArcticPalette.textSecondary,
                   ),
                   tooltip: isRevealed ? 'Hide Key' : 'Reveal Key',
                   onPressed: () {
@@ -1011,7 +1065,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                   icon: const Icon(
                     AppIcons.copy,
                     size: 18,
-                    color: AppColors.textSecondary,
+                    color: AdminArcticPalette.textSecondary,
                   ),
                   tooltip: 'Copy Key',
                   onPressed: () {
@@ -1042,9 +1096,9 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: AdminArcticPalette.cardSurface,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: AdminArcticPalette.cardBorder),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1058,19 +1112,19 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                       else if (status == 'valid')
                         const Icon(
                           AppIcons.checkCircle,
-                          color: AppColors.success,
+                          color: AdminArcticPalette.success,
                           size: 15,
                         )
                       else if (status == 'invalid')
                         const Icon(
                           AppIcons.errorOutline,
-                          color: AppColors.error,
+                          color: AdminArcticPalette.error,
                           size: 15,
                         )
                       else
                         const Icon(
                           AppIcons.playCircleOutline,
-                          color: AppColors.primary,
+                          color: AdminArcticPalette.oceanBlue,
                           size: 15,
                         ),
                       const SizedBox(width: 5),
@@ -1086,10 +1140,10 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: status == 'valid'
-                              ? AppColors.success
+                              ? AdminArcticPalette.success
                               : status == 'invalid'
-                              ? AppColors.error
-                              : AppColors.textPrimary,
+                              ? AdminArcticPalette.error
+                              : AdminArcticPalette.textPrimary,
                         ),
                       ),
                     ],
@@ -1103,7 +1157,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                 icon: const Icon(
                   AppIcons.editOutline,
                   size: 20,
-                  color: AppColors.primary,
+                  color: AdminArcticPalette.oceanBlue,
                 ),
                 tooltip: 'Edit Key',
                 onPressed: () => _showAddOrEditKeyDialog(existingKey: key),
@@ -1114,7 +1168,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
                 icon: const Icon(
                   AppIcons.deleteOutline,
                   size: 20,
-                  color: AppColors.error,
+                  color: AdminArcticPalette.error,
                 ),
                 tooltip: 'Delete Key',
                 onPressed: () => _deleteKey(key),
@@ -1134,14 +1188,14 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.08),
+              decoration: const BoxDecoration(
+                color: AdminArcticPalette.frostWhite,
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 AppIcons.vpnKey,
                 size: 44,
-                color: AppColors.primary,
+                color: AdminArcticPalette.oceanBlue,
               ),
             ),
             const SizedBox(height: 16),
@@ -1150,7 +1204,7 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
+                color: AdminArcticPalette.textPrimary,
               ),
             ),
             const SizedBox(height: 6),
@@ -1171,12 +1225,19 @@ class _AdminGeminiKeysScreenState extends State<AdminGeminiKeysScreen> {
         padding: const EdgeInsets.symmetric(vertical: 40),
         child: Column(
           children: [
-            const Icon(AppIcons.errorOutline, size: 40, color: AppColors.error),
+            const Icon(
+              AppIcons.errorOutline,
+              size: 40,
+              color: AdminArcticPalette.error,
+            ),
             const SizedBox(height: 12),
             Text(
               'Failed to load keys: $_errorMessage',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.error, fontSize: 13),
+              style: const TextStyle(
+                color: AdminArcticPalette.error,
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 12),
             ElevatedButton(onPressed: _loadKeys, child: const Text('Retry')),

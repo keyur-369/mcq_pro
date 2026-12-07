@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/models/app_user.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
+import 'package:mcq_test_app/models/app_user.dart';
 
 class TeacherCard extends StatelessWidget {
   final AppUser teacher;
@@ -27,7 +27,7 @@ class TeacherCard extends StatelessWidget {
         : 'Teacher';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'T';
 
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -39,16 +39,16 @@ class TeacherCard extends StatelessWidget {
               CircleAvatar(
                 radius: 22,
                 backgroundColor: teacher.isActive
-                    ? AppColors.primarySoft
-                    : AppColors.cardLight,
+                    ? AdminArcticPalette.frostWhite
+                    : const Color(0xFFEFF4F7),
                 child: Text(
                   initial,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
                     color: teacher.isActive
-                        ? AppColors.primary
-                        : AppColors.textMuted,
+                        ? AdminArcticPalette.oceanBlue
+                        : AdminArcticPalette.textMuted,
                   ),
                 ),
               ),
@@ -67,7 +67,9 @@ class TeacherCard extends StatelessWidget {
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 15,
-                              color: AppColors.textPrimary,
+                              color: AdminArcticPalette.textPrimary,
+                              fontFamilyFallback:
+                                  AdminArcticPalette.fontFallback,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -81,7 +83,9 @@ class TeacherCard extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.warning.withValues(alpha: 0.15),
+                              color: AdminArcticPalette.warning.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
@@ -89,7 +93,7 @@ class TeacherCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: AppColors.warning,
+                                color: AdminArcticPalette.warning,
                               ),
                             ),
                           ),
@@ -115,8 +119,8 @@ class TeacherCard extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: teacher.isActive
-                      ? AppColors.success.withValues(alpha: 0.12)
-                      : AppColors.error.withValues(alpha: 0.12),
+                      ? AdminArcticPalette.success.withValues(alpha: 0.12)
+                      : AdminArcticPalette.error.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
@@ -128,8 +132,8 @@ class TeacherCard extends StatelessWidget {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: teacher.isActive
-                            ? AppColors.success
-                            : AppColors.error,
+                            ? AdminArcticPalette.success
+                            : AdminArcticPalette.error,
                       ),
                     ),
                     const SizedBox(width: 5),
@@ -137,8 +141,8 @@ class TeacherCard extends StatelessWidget {
                       teacher.isActive ? 'Active' : 'Disabled',
                       style: TextStyle(
                         color: teacher.isActive
-                            ? AppColors.success
-                            : AppColors.error,
+                            ? AdminArcticPalette.success
+                            : AdminArcticPalette.error,
                         fontSize: 11,
                         fontWeight: FontWeight.bold,
                       ),
@@ -150,7 +154,7 @@ class TeacherCard extends StatelessWidget {
           ),
 
           const SizedBox(height: 12),
-          const Divider(height: 1, color: AppColors.border),
+          const Divider(height: 1, color: AdminArcticPalette.cardBorder),
           const SizedBox(height: 8),
 
           // Actions
@@ -166,7 +170,7 @@ class TeacherCard extends StatelessWidget {
                   icon: const Icon(AppIcons.editOutline, size: 15),
                   label: const Text('Edit Scope'),
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.primary,
+                    foregroundColor: AdminArcticPalette.oceanBlue,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 4,
@@ -180,7 +184,7 @@ class TeacherCard extends StatelessWidget {
                 icon: const Icon(AppIcons.lockReset, size: 15),
                 label: const Text('Reset Pass'),
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.primary,
+                  foregroundColor: AdminArcticPalette.oceanBlue,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,
@@ -200,8 +204,8 @@ class TeacherCard extends StatelessWidget {
                 label: Text(teacher.isActive ? 'Disable' : 'Enable'),
                 style: TextButton.styleFrom(
                   foregroundColor: teacher.isActive
-                      ? AppColors.error
-                      : AppColors.success,
+                      ? AdminArcticPalette.error
+                      : AdminArcticPalette.success,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
                     vertical: 4,

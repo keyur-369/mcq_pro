@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/models/test_backup.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
+import 'package:mcq_test_app/models/test_backup.dart';
 
 class AdminBackupsTab extends StatefulWidget {
   final List<TestBackup> backups;
@@ -46,7 +46,9 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(ok ? 'Backup retried!' : 'Retry scheduled.'),
-          backgroundColor: ok ? AppColors.success : AppColors.warning,
+          backgroundColor: ok
+              ? AdminArcticPalette.success
+              : AdminArcticPalette.warning,
         ),
       );
       widget.onRefresh();
@@ -64,9 +66,9 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
         children: [
           // Drive Policy Banner
-          AppCard(
+          AdminArcticCard(
             padding: const EdgeInsets.all(18),
-            color: AppColors.primarySoft,
+            color: AdminArcticPalette.frostWhite,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -74,7 +76,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                   children: [
                     Icon(
                       AppIcons.addToDrive,
-                      color: AppColors.primary,
+                      color: AdminArcticPalette.oceanBlue,
                       size: 24,
                     ),
                     SizedBox(width: 10),
@@ -84,7 +86,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
-                          color: AppColors.textPrimary,
+                          color: AdminArcticPalette.textPrimary,
                         ),
                       ),
                     ),
@@ -95,7 +97,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                   'Tests and Question Solution PDFs are automatically backed up to Google Drive. '
                   'Records older than 30 days are eligible for cleanup only after verified Drive upload.',
                   style: TextStyle(
-                    color: AppColors.textSecondary,
+                    color: AdminArcticPalette.textSecondary,
                     fontSize: 12,
                     height: 1.4,
                   ),
@@ -103,7 +105,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                 const SizedBox(height: 14),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: AdminArcticPalette.oceanBlue,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -154,7 +156,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
           const SizedBox(height: 10),
 
           if (widget.backups.isEmpty)
-            const AppCard(
+            const AdminArcticCard(
               padding: EdgeInsets.all(28),
               child: Center(
                 child: Column(
@@ -162,7 +164,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                     Icon(
                       AppIcons.cloudDoneOutline,
                       size: 48,
-                      color: AppColors.textMuted,
+                      color: AdminArcticPalette.textMuted,
                     ),
                     SizedBox(height: 12),
                     Text(
@@ -185,15 +187,17 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
           else
             ...widget.backups.map((b) {
               final statusColor = b.isCompleted
-                  ? AppColors.success
-                  : (b.isFailed ? AppColors.error : AppColors.warning);
+                  ? AdminArcticPalette.success
+                  : (b.isFailed
+                        ? AdminArcticPalette.error
+                        : AdminArcticPalette.warning);
 
               return Card(
                 elevation: 0,
                 margin: const EdgeInsets.only(bottom: 10),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: AppColors.border),
+                  side: const BorderSide(color: AdminArcticPalette.cardBorder),
                 ),
                 child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(
@@ -229,7 +233,7 @@ class _AdminBackupsTabState extends State<AdminBackupsTab>
                       ? IconButton(
                           icon: const Icon(
                             AppIcons.refresh,
-                            color: AppColors.primary,
+                            color: AdminArcticPalette.oceanBlue,
                           ),
                           tooltip: 'Retry Backup',
                           onPressed: () => _retryBackup(b),

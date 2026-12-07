@@ -1,23 +1,27 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_create_teacher_screen.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_gemini_keys_screen.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_institutions_screen.dart';
+import 'package:mcq_test_app/features/admin/screens/admin_materials_screen.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_password_vault_screen.dart';
 import 'package:mcq_test_app/features/admin/tabs/admin_analytics_tab.dart';
 // import 'package:mcq_test_app/features/admin/tabs/admin_audit_tab.dart'; // TODO: Enable in the future
 // import 'package:mcq_test_app/features/admin/tabs/admin_backups_tab.dart'; // TODO: Enable in the future
 import 'package:mcq_test_app/features/admin/tabs/admin_students_tab.dart';
 import 'package:mcq_test_app/features/admin/tabs/admin_teachers_tab.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_header.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_desktop_header.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_desktop_sidebar.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_segmented_tab_bar.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -30,14 +34,23 @@ class _AdminDashboardState extends State<AdminDashboard>
     with TickerProviderStateMixin {
   late TabController _tabController;
   late AnimationController _spinController;
-  // Drives the liquid blobs + glass sheen (loops forever)
-  late AnimationController _glassController;
   final _supabase = SupabaseService();
+
+  /// Preserves mobile TabBarView state across mobile layout updates.
+  final GlobalKey _tabBarViewKey = GlobalKey();
+  final ValueNotifier<int> _selectedTabNotifier = ValueNotifier<int>(0);
+  bool _isMobileViewport = true;
+  List<Widget>? _cachedWideTabChildren;
+
+  /// Null means follow responsive default (expanded on desktop, compact on tablet).
+  bool? _userCollapsedSidebar;
 
   List<AppUser> _teachers = [];
   String? _teachersError;
   List<AppUser> _students = [];
   String? _studentsError;
+  // Kept until AdminBackupsTab is re-enabled.
+  // ignore: unused_field
   List<TestBackup> _backups = [];
   Map<String, dynamic> _stats = {
     'totalStudents': 0,
@@ -52,36 +65,42 @@ class _AdminDashboardState extends State<AdminDashboard>
   @override
   void initState() {
     super.initState();
-    // _tabController = TabController(length: 5, vsync: this); // Included Audit History & Drive Backups
     _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(() {
-      // Rebuild FAB when tab changes
-      if (!_tabController.indexIsChanging && mounted) {
-        setState(() {});
-      }
-    });
+    _tabController.addListener(_handleTabChanged);
     _spinController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
-    _glassController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 8),
-    )..repeat();
     _loadDashboardData();
+  }
+
+  void _handleTabChanged() {
+    if (!mounted) return;
+    if (_selectedTabNotifier.value != _tabController.index) {
+      _selectedTabNotifier.value = _tabController.index;
+    }
+    if (_isMobileViewport && !_tabController.indexIsChanging) {
+      setState(() {});
+    }
+  }
+
+  void _invalidateWideTabCache() {
+    _cachedWideTabChildren = null;
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
+    _selectedTabNotifier.dispose();
     _spinController.dispose();
-    _glassController.dispose();
     super.dispose();
   }
 
   // ───────────────────────── Logic (unchanged) ─────────────────────────
 
   Future<void> _loadDashboardData() async {
+    _invalidateWideTabCache();
     setState(() => _isLoading = true);
     _spinController.repeat();
 
@@ -147,6 +166,7 @@ class _AdminDashboardState extends State<AdminDashboard>
     if (mounted) {
       _spinController.stop();
       _spinController.reset();
+      _invalidateWideTabCache();
       setState(() {
         _teachers = teachers;
         _teachersError = teacherError;
@@ -183,6 +203,13 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  void _openMaterials() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AdminMaterialsScreen()),
+    );
+  }
+
   void _openGeminiKeys() {
     Navigator.push(
       context,
@@ -197,76 +224,71 @@ class _AdminDashboardState extends State<AdminDashboard>
     );
   }
 
+  void _selectTab(int index) {
+    if (_tabController.index == index) return;
+    if (_isMobileViewport) {
+      _tabController.animateTo(index);
+    } else {
+      _tabController.index = index;
+    }
+  }
+
   void _signOut() async {
+    final nav = Navigator.of(context);
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text(
-          'Sign Out',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+      builder: (ctx) => AdminArcticThemeScope(
+        child: AlertDialog(
+          backgroundColor: AdminArcticPalette.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AdminArcticPalette.cardBorder),
           ),
-        ),
-        content: const Text(
-          'Are you sure you want to log out of the admin panel?',
-          style: TextStyle(
-            fontSize: 14,
-            color: AppColors.textSecondary,
-            height: 1.4,
+          title: const Text(
+            'Sign Out',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AdminArcticPalette.textPrimary,
+            ),
           ),
-        ),
-        actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-        actions: [
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.textSecondary,
-                    side: const BorderSide(color: AppColors.border, width: 1.2),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          content: const Text(
+            'Are you sure you want to log out of the admin panel?',
+            style: TextStyle(
+              fontSize: 14,
+              color: AdminArcticPalette.textSecondary,
+              height: 1.4,
+            ),
+          ),
+          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          actions: [
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Cancel'),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.error,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AdminArcticPalette.error,
+                      foregroundColor: Colors.white,
                     ),
-                  ),
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text(
-                    'Log Out',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Log Out'),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
 
     if (confirm == true) {
-      final nav = Navigator.of(context);
       await _supabase.logout();
       if (mounted) {
         nav.pushAndRemoveUntil(
@@ -277,572 +299,249 @@ class _AdminDashboardState extends State<AdminDashboard>
     }
   }
 
-  // ───────────────────────── UI ─────────────────────────
+  // ───────────────────────── Responsive UI ─────────────────────────
+
+  List<Widget> _buildTabChildren() {
+    return [
+      AdminAnalyticsTab(
+        key: const PageStorageKey<String>('admin_analytics_tab'),
+        stats: _stats,
+        onRefresh: _loadDashboardData,
+        onSelectTab: _selectTab,
+      ),
+      AdminTeachersTab(
+        key: const PageStorageKey<String>('admin_teachers_tab'),
+        teachers: _teachers,
+        isLoading: _isLoading,
+        errorMessage: _teachersError,
+        onRefresh: _loadDashboardData,
+      ),
+      AdminStudentsTab(
+        key: const PageStorageKey<String>('admin_students_tab'),
+        students: _students,
+        isLoading: _isLoading,
+        errorMessage: _studentsError,
+        onRefresh: _loadDashboardData,
+      ),
+    ];
+  }
+
+  List<Widget> get _wideTabChildren =>
+      _cachedWideTabChildren ??= _buildTabChildren();
+
+  Widget _buildSharedTabBarView({required bool enableSwipe}) {
+    return TabBarView(
+      key: _tabBarViewKey,
+      controller: _tabController,
+      physics: enableSwipe
+          ? const BouncingScrollPhysics()
+          : const NeverScrollableScrollPhysics(),
+      children: _buildTabChildren(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        body: Column(
-          children: [
-            _buildHeader(),
-            _buildTabBar(),
-            Expanded(
-              child: AppGradientBackground(
-                // NEVER unmount TabBarView - this prevents blank white screens!
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    AdminAnalyticsTab(
-                      stats: _stats,
-                      onRefresh: _loadDashboardData,
+    return AdminArcticThemeScope(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final isMobile = AdminBreakpoints.isMobile(width);
+          _isMobileViewport = isMobile;
+          final isDesktop = AdminBreakpoints.isDesktop(width);
+          final effectiveCollapsed = _userCollapsedSidebar ?? !isDesktop;
+
+          return AnnotatedRegion<SystemUiOverlayStyle>(
+            value: isMobile
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
+            child: Scaffold(
+              backgroundColor: AdminArcticPalette.pageBackgroundTop,
+              body: isMobile
+                  ? _buildMobileBody()
+                  : _buildWideBody(
+                      isDesktop: isDesktop,
+                      sidebarCollapsed: effectiveCollapsed,
                     ),
-                    AdminTeachersTab(
-                      teachers: _teachers,
-                      isLoading: _isLoading,
-                      errorMessage: _teachersError,
-                      onRefresh: _loadDashboardData,
-                    ),
-                    AdminStudentsTab(
-                      students: _students,
-                      isLoading: _isLoading,
-                      errorMessage: _studentsError,
-                      onRefresh: _loadDashboardData,
-                    ),
-                    // AdminBackupsTab(
-                    //   backups: _backups,
-                    //   onRefresh: _loadDashboardData,
-                    // ), // TODO: Enable in the future
-                    // const AdminAuditTab(), // TODO: Enable in the future when audit logging is implemented
-                  ],
-                ),
-              ),
+              floatingActionButton: isMobile
+                  ? AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      switchInCurve: Curves.easeOutBack,
+                      transitionBuilder: (child, anim) => ScaleTransition(
+                        scale: anim,
+                        child: FadeTransition(opacity: anim, child: child),
+                      ),
+                      child: _tabController.index == 1
+                          ? FloatingActionButton.extended(
+                              key: const ValueKey('fab-add-teacher'),
+                              onPressed: _navigateToAddTeacher,
+                              icon: const Icon(AppIcons.personAdd),
+                              label: const Text('Add Teacher'),
+                              backgroundColor: AdminArcticPalette.oceanBlue,
+                              foregroundColor: Colors.white,
+                            )
+                          : const SizedBox.shrink(key: ValueKey('fab-none')),
+                    )
+                  : null,
             ),
-          ],
-        ),
-        floatingActionButton: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          switchInCurve: Curves.easeOutBack,
-          transitionBuilder: (child, anim) => ScaleTransition(
-            scale: anim,
-            child: FadeTransition(opacity: anim, child: child),
-          ),
-          child: _tabController.index == 1
-              ? FloatingActionButton.extended(
-                  key: const ValueKey('fab-add-teacher'),
-                  onPressed: _navigateToAddTeacher,
-                  icon: const Icon(AppIcons.personAdd),
-                  label: const Text('Add Teacher'),
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                )
-              : const SizedBox.shrink(key: ValueKey('fab-none')),
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildTabBar() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      height: 48,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.10),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: _LiquidGlass(
-        animation: _glassController,
-        radius: 24,
-        blur: 16,
-        tint: AppColors.surface,
-        tintStrength: 1.6,
-        borderColor: AppColors.primary.withValues(alpha: 0.18),
-        padding: const EdgeInsets.all(4),
-        child: TabBar(
-          controller: _tabController,
-          isScrollable: false,
-          tabAlignment: TabAlignment.fill,
-          dividerColor: Colors.transparent,
-          indicatorSize: TabBarIndicatorSize.tab,
-          indicatorPadding: const EdgeInsets.symmetric(
-            horizontal: 3,
-            vertical: 2,
-          ),
-          indicator: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.primary.withValues(alpha: 0.95),
-                Color.lerp(
-                  AppColors.primary,
-                  Colors.black,
-                  0.2,
-                )!.withValues(alpha: 0.95),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.35),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          labelColor: Colors.white,
-          unselectedLabelColor: AppColors.textSecondary,
-          labelStyle: const TextStyle(
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-          unselectedLabelStyle: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
-          labelPadding: EdgeInsets.zero,
-          overlayColor: WidgetStateProperty.all(Colors.transparent),
-          tabs: const [
-            _PillTab(icon: AppIcons.analytics, label: 'Analytics'),
-            _PillTab(icon: AppIcons.peopleAlt, label: 'Teachers'),
-            _PillTab(icon: AppIcons.school, label: 'Students'),
-            // _PillTab(icon: AppIcons.cloudSync, label: 'Drive Backups'), // TODO: Enable in the future
-            // _PillTab(icon: AppIcons.historyEdu, label: 'Audit History'), // TODO: Enable in the future
-          ],
+  Widget _buildMobileBody() {
+    return Column(
+      children: [
+        AdminArcticHeader(
+          isLoading: _isLoading,
+          spinController: _spinController,
+          onRefresh: _loadDashboardData,
+          onSignOut: _signOut,
+          onAddTeacher: _navigateToAddTeacher,
+          onOpenPasswordVault: _openPasswordVault,
+          onOpenGeminiKeys: _openGeminiKeys,
+          onOpenInstitutions: _openInstitutions,
         ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    final darker = Color.lerp(AppColors.primary, Colors.black, 0.3)!;
-    const headerRadius = BorderRadius.vertical(bottom: Radius.circular(28));
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 550),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * -24),
-          child: child,
-        ),
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: headerRadius,
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.25),
-              blurRadius: 18,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: headerRadius,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [AppColors.primary, darker],
-              ),
-            ),
-            child: Stack(
+        Expanded(
+          child: AdminArcticBackground(
+            child: Column(
               children: [
-                // Liquid blobs drifting behind the glass
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: AnimatedBuilder(
-                      animation: _glassController,
-                      builder: (context, _) {
-                        final t = _glassController.value * 2 * math.pi;
-                        return Stack(
-                          children: [
-                            _blob(
-                              Alignment(math.cos(t) * 0.9, math.sin(t) * 0.6),
-                              110,
-                              Colors.white.withValues(alpha: 0.22),
-                            ),
-                            _blob(
-                              Alignment(
-                                math.sin(t * 1.3 + 1) * 0.9,
-                                math.cos(t * 0.8) * 0.7,
-                              ),
-                              90,
-                              Colors.cyanAccent.withValues(alpha: 0.18),
-                            ),
-                            _blob(
-                              Alignment(
-                                math.cos(t * 0.7 + 2) * 0.8,
-                                math.sin(t * 1.1 + 3) * 0.8,
-                              ),
-                              100,
-                              Colors.pinkAccent.withValues(alpha: 0.14),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  bottom: false,
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-                        child: Row(
-                          children: [
-                            _LiquidGlass(
-                              animation: _glassController,
-                              radius: 14,
-                              blur: 12,
-                              tint: Colors.white,
-                              padding: const EdgeInsets.all(9),
-                              child: const Icon(
-                                AppIcons.adminPanel,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'MCQ Pro',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 19,
-                                      fontWeight: FontWeight.w800,
-                                      height: 1.1,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Admin Console',
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Refresh All Data',
-                              onPressed: _isLoading ? null : _loadDashboardData,
-                              icon: RotationTransition(
-                                turns: _spinController,
-                                child: const Icon(
-                                  AppIcons.refresh,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'Sign Out',
-                              onPressed: _signOut,
-                              icon: const Icon(
-                                AppIcons.logout,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Quick actions
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            _QuickAction(
-                              animation: _glassController,
-                              icon: AppIcons.personAdd,
-                              label: 'Add Teacher',
-                              onTap: _navigateToAddTeacher,
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickAction(
-                              animation: _glassController,
-                              icon: AppIcons.vpnKey,
-                              label: 'Password Vault',
-                              onTap: _openPasswordVault,
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickAction(
-                              animation: _glassController,
-                              icon: AppIcons.autoAwesome,
-                              label: 'Gemini Keys',
-                              onTap: _openGeminiKeys,
-                            ),
-                            const SizedBox(width: 10),
-                            _QuickAction(
-                              animation: _glassController,
-                              icon: AppIcons.institution,
-                              label: 'Institutes',
-                              onTap: _openInstitutions,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-
-                      // Loading bar
-                      if (_isLoading)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(60, 2, 60, 6),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              minHeight: 3,
-                              backgroundColor: Colors.white.withValues(
-                                alpha: 0.2,
-                              ),
-                              valueColor: const AlwaysStoppedAnimation(
-                                Colors.white,
-                              ),
-                            ),
-                          ),
-                        )
-                      else
-                        const SizedBox(height: 4),
-                    ],
-                  ),
-                ),
+                AdminSegmentedTabBar(controller: _tabController),
+                Expanded(child: _buildSharedTabBarView(enableSwipe: true)),
               ],
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 
-  Widget _blob(Alignment alignment, double size, Color color) {
-    return Align(
-      alignment: alignment,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+  Widget _buildWideBody({
+    required bool isDesktop,
+    required bool sidebarCollapsed,
+  }) {
+    final tabChildren = _wideTabChildren;
+    return Row(
+      children: [
+        ValueListenableBuilder<int>(
+          valueListenable: _selectedTabNotifier,
+          builder: (context, selectedIndex, _) {
+            return AdminDesktopSidebar(
+              selectedTabIndex: selectedIndex,
+              collapsed: sidebarCollapsed,
+              onSelectTab: _selectTab,
+              onOpenPasswordVault: _openPasswordVault,
+              onOpenMaterials: _openMaterials,
+              onOpenGeminiKeys: _openGeminiKeys,
+              onOpenInstitutions: _openInstitutions,
+            );
+          },
         ),
-      ),
-    );
-  }
-}
-
-// ───────────────────────── Liquid glass ─────────────────────────
-
-/// Frosted glass surface: backdrop blur + translucent gradient fill +
-/// bright rim + a soft light sheen that slowly sweeps across.
-class _LiquidGlass extends StatelessWidget {
-  final Animation<double> animation;
-  final double radius;
-  final double blur;
-  final Color tint;
-  final double tintStrength;
-  final Color? borderColor;
-  final EdgeInsetsGeometry? padding;
-  final Widget child;
-
-  const _LiquidGlass({
-    required this.animation,
-    required this.child,
-    this.radius = 20,
-    this.blur = 14,
-    this.tint = Colors.white,
-    this.tintStrength = 1.0,
-    this.borderColor,
-    this.padding,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final br = BorderRadius.circular(radius);
-    return ClipRRect(
-      borderRadius: br,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: br,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              tint.withValues(alpha: (0.30 * tintStrength).clamp(0.0, 1.0)),
-              tint.withValues(alpha: (0.10 * tintStrength).clamp(0.0, 1.0)),
-            ],
-          ),
-          border: Border.all(
-            color: borderColor ?? Colors.white.withValues(alpha: 0.35),
-            width: 1,
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Moving sheen
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: animation,
-                  builder: (context, _) {
-                    final p = animation.value * 3 - 1; // -1 → 2
-                    return DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment(-1 + p * 2, -1),
-                          end: Alignment(1 + p * 2, 1),
-                          colors: [
-                            Colors.white.withValues(alpha: 0),
-                            Colors.white.withValues(alpha: 0.22),
-                            Colors.white.withValues(alpha: 0),
-                          ],
-                          stops: const [0.35, 0.5, 0.65],
-                        ),
-                      ),
-                    );
+        Expanded(
+          child: AdminArcticBackground(
+            constrainContent: false,
+            showHeaderWaves: true,
+            child: Column(
+              children: [
+                AdminDesktopHeader(
+                  isSidebarCollapsed: sidebarCollapsed,
+                  isLoading: _isLoading,
+                  spinController: _spinController,
+                  horizontalPadding: isDesktop
+                      ? AdminArcticPalette.screenPaddingDesktop
+                      : AdminArcticPalette.screenPaddingMobile,
+                  onToggleSidebar: () {
+                    setState(() {
+                      _userCollapsedSidebar = !sidebarCollapsed;
+                    });
                   },
+                  onAddTeacher: _navigateToAddTeacher,
+                  onRefresh: _loadDashboardData,
+                  onSignOut: _signOut,
                 ),
-              ),
-            ),
-            // Top highlight (glass edge reflection)
-            Positioned(
-              left: radius * 0.6,
-              right: radius * 0.6,
-              top: 0,
-              height: 1.2,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.white.withValues(alpha: 0),
-                        Colors.white.withValues(alpha: 0.7),
-                        Colors.white.withValues(alpha: 0),
-                      ],
+                Expanded(
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AdminBreakpoints.desktopContentMax,
+                      ),
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: _selectedTabNotifier,
+                        builder: (context, selectedIndex, _) {
+                          return _WideTabHost(
+                            selectedIndex: selectedIndex,
+                            tabChildren: tabChildren,
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(padding: padding ?? EdgeInsets.zero, child: child),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ───────────────────────── Small widgets ─────────────────────────
-
-class _PillTab extends StatelessWidget {
-  final IconData icon;
-  final String label;
-
-  const _PillTab({required this.icon, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Tab(
-      height: 40,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 16),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickAction extends StatefulWidget {
-  final Animation<double> animation;
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _QuickAction({
-    required this.animation,
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  State<_QuickAction> createState() => _QuickActionState();
-}
-
-class _QuickActionState extends State<_QuickAction> {
-  bool _pressed = false;
-
-  void _setPressed(bool v) {
-    if (_pressed != v) setState(() => _pressed = v);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => _setPressed(true),
-      onTapCancel: () => _setPressed(false),
-      onTapUp: (_) => _setPressed(false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _pressed ? 0.92 : 1.0,
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOutBack,
-        child: AnimatedOpacity(
-          opacity: _pressed ? 0.85 : 1.0,
-          duration: const Duration(milliseconds: 140),
-          child: _LiquidGlass(
-            animation: widget.animation,
-            radius: 20,
-            blur: 12,
-            tint: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(widget.icon, size: 16, color: Colors.white),
-                const SizedBox(width: 6),
-                Text(
-                  widget.label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
             ),
           ),
         ),
-      ),
+      ],
+    );
+  }
+}
+
+/// Lazily mounts wide/web tabs on first visit and keeps each isolated inside
+/// a [RepaintBoundary] so switching tabs is instantaneous with no slide lag.
+class _WideTabHost extends StatefulWidget {
+  const _WideTabHost({
+    required this.selectedIndex,
+    required this.tabChildren,
+  });
+
+  final int selectedIndex;
+  final List<Widget> tabChildren;
+
+  @override
+  State<_WideTabHost> createState() => _WideTabHostState();
+}
+
+class _WideTabHostState extends State<_WideTabHost> {
+  late List<bool> _activated;
+
+  @override
+  void initState() {
+    super.initState();
+    _activated = List<bool>.generate(
+      widget.tabChildren.length,
+      (i) => i == widget.selectedIndex,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_WideTabHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.tabChildren.length != _activated.length) {
+      _activated = List<bool>.generate(
+        widget.tabChildren.length,
+        (i) =>
+            (i < _activated.length && _activated[i]) ||
+            i == widget.selectedIndex,
+      );
+    } else if (widget.selectedIndex >= 0 &&
+        widget.selectedIndex < _activated.length) {
+      _activated[widget.selectedIndex] = true;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IndexedStack(
+      index: widget.selectedIndex,
+      children: [
+        for (int i = 0; i < widget.tabChildren.length; i++)
+          RepaintBoundary(
+            child: _activated[i]
+                ? widget.tabChildren[i]
+                : const SizedBox.shrink(),
+          ),
+      ],
     );
   }
 }

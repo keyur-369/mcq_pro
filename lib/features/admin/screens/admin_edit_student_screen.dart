@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/utils/academic_year_utils.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/institution_config.dart';
 import 'package:mcq_test_app/core/theme/app_text_styles.dart';
@@ -203,7 +204,10 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                 ),
                 const SizedBox(width: 6),
                 IconButton(
-                  icon: const Icon(AppIcons.copy, color: AppColors.primary),
+                  icon: const Icon(
+                    AppIcons.copy,
+                    color: AdminArcticPalette.oceanBlue,
+                  ),
                   tooltip: 'Copy',
                   onPressed: () {
                     Clipboard.setData(
@@ -228,7 +232,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: AdminArcticPalette.oceanBlue,
               foregroundColor: Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
@@ -257,7 +261,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                       content: Text(
                         'Password reset for ${widget.student.email}. Credentials copied!',
                       ),
-                      backgroundColor: AppColors.success,
+                      backgroundColor: AdminArcticPalette.success,
                       duration: const Duration(seconds: 4),
                     ),
                   );
@@ -267,7 +271,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Error resetting password: $e'),
-                      backgroundColor: AppColors.error,
+                      backgroundColor: AdminArcticPalette.error,
                     ),
                   );
                 }
@@ -310,7 +314,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Student data updated successfully!'),
-            backgroundColor: AppColors.success,
+            backgroundColor: AdminArcticPalette.success,
             duration: Duration(seconds: 3),
           ),
         );
@@ -321,7 +325,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to update student: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminArcticPalette.error,
           ),
         );
       }
@@ -339,25 +343,28 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         : 'Student';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Edit Student Data'),
-        actions: [
-          IconButton(
-            icon: const Icon(AppIcons.lockReset),
-            tooltip: 'Reset Password',
-            onPressed: _showResetPasswordDialog,
-          ),
-        ],
-      ),
-      body: AppGradientBackground(
-        child: AnimatedPage(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Form(
+    return AdminArcticThemeScope(
+      child: Scaffold(
+        backgroundColor: AdminArcticPalette.pageBackgroundTop,
+        appBar: AppBar(
+          title: const Text('Edit Student Data'),
+          actions: [
+            IconButton(
+              icon: const Icon(AppIcons.lockReset),
+              tooltip: 'Reset Password',
+              onPressed: _showResetPasswordDialog,
+            ),
+          ],
+        ),
+        body: AdminArcticBackground(
+          maxWidth: 720,
+          child: AnimatedPage(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 680),
+                  child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -394,7 +401,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                side: const BorderSide(color: AppColors.border),
+                                side: const BorderSide(
+                                  color: AdminArcticPalette.cardBorder,
+                                ),
                               ),
                               child: const Text('Cancel'),
                             ),
@@ -420,7 +429,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                                       ),
                                     ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
+                                backgroundColor: AdminArcticPalette.oceanBlue,
                                 foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 14,
@@ -428,7 +437,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                elevation: 2,
+                                elevation: 0,
                               ),
                             ),
                           ),
@@ -442,6 +451,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             ),
           ),
         ),
+        ),
       ),
     );
   }
@@ -449,19 +459,17 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
   Widget _buildHeaderCard(String displayName, String initial) {
     return Container(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: AppColors.primaryGradient,
+        gradient: const LinearGradient(
+          colors: [
+            AdminArcticPalette.deepArctic,
+            AdminArcticPalette.oceanBlue,
+            AdminArcticPalette.arcticBlue,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.2),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        boxShadow: AdminArcticPalette.headerShadow,
       ),
       padding: const EdgeInsets.all(18),
       child: Row(
@@ -474,7 +482,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
               style: const TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: AppColors.primary,
+                color: AdminArcticPalette.oceanBlue,
               ),
             ),
           ),
@@ -531,14 +539,18 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
   }
 
   Widget _buildIdentityCard() {
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(AppIcons.personOutline, color: AppColors.primary, size: 20),
+              Icon(
+                AppIcons.personOutline,
+                color: AdminArcticPalette.oceanBlue,
+                size: 20,
+              ),
               SizedBox(width: 8),
               Text(
                 'Personal & Identity Info',
@@ -602,7 +614,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
               ),
               prefixIcon: const Icon(AppIcons.atSign),
               filled: true,
-              fillColor: AppColors.surface.withValues(alpha: 0.5),
+              fillColor: AdminArcticPalette.frostWhite.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -615,14 +627,18 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
     final stdList = <String>{...cfg.standards, _selectedClass}.toList();
     final divList = <String>{...cfg.divisions, _selectedDivision}.toList();
 
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(AppIcons.schoolOutline, color: AppColors.primary, size: 20),
+              Icon(
+                AppIcons.schoolOutline,
+                color: AdminArcticPalette.oceanBlue,
+                size: 20,
+              ),
               SizedBox(width: 8),
               Text(
                 'Academic & Class Enrollment',
@@ -753,7 +769,8 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: _availableAcademicYears.contains(_selectedAcademicYear)
+                  initialValue:
+                      _availableAcademicYears.contains(_selectedAcademicYear)
                       ? _selectedAcademicYear
                       : null,
                   decoration: InputDecoration(
@@ -802,14 +819,18 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
   }
 
   Widget _buildStatusCard() {
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Row(
             children: [
-              Icon(AppIcons.shieldOutline, color: AppColors.primary, size: 20),
+              Icon(
+                AppIcons.shieldOutline,
+                color: AdminArcticPalette.oceanBlue,
+                size: 20,
+              ),
               SizedBox(width: 8),
               Text(
                 'Account Controls & Status',
@@ -826,7 +847,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                   : 'Student Account is Disabled',
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: _isActive ? AppColors.success : AppColors.error,
+                color: _isActive
+                    ? AdminArcticPalette.success
+                    : AdminArcticPalette.error,
               ),
             ),
             subtitle: Text(
@@ -836,7 +859,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
               style: AppTextStyles.caption,
             ),
             value: _isActive,
-            activeColor: AppColors.success,
+            activeThumbColor: AdminArcticPalette.success,
             onChanged: (val) => setState(() => _isActive = val),
           ),
           const Divider(height: 20),
@@ -867,8 +890,8 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
                 style: OutlinedButton.styleFrom(
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: AppColors.primary,
-                  side: const BorderSide(color: AppColors.primary),
+                  foregroundColor: AdminArcticPalette.oceanBlue,
+                  side: const BorderSide(color: AdminArcticPalette.oceanBlue),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -897,16 +920,20 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? AppColors.primary : AppColors.surface,
+          color: selected
+              ? AdminArcticPalette.oceanBlue
+              : AdminArcticPalette.cardSurface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? AppColors.primary : AppColors.border,
+            color: selected
+                ? AdminArcticPalette.oceanBlue
+                : AdminArcticPalette.cardBorder,
             width: selected ? 1.5 : 1,
           ),
           boxShadow: selected
               ? [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.2),
+                    color: AdminArcticPalette.oceanBlue.withValues(alpha: 0.2),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -918,7 +945,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
           label,
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: selected ? Colors.white : AppColors.textPrimary,
+            color: selected ? Colors.white : AdminArcticPalette.textPrimary,
             fontWeight: selected ? FontWeight.bold : FontWeight.w500,
             fontSize: 13,
           ),

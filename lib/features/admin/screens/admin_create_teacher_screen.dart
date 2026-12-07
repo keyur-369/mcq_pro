@@ -6,8 +6,10 @@ import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/utils/academic_year_utils.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/institution_config.dart';
 import 'package:mcq_test_app/core/theme/app_text_styles.dart';
@@ -417,7 +419,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Teacher scope updated successfully!'),
-              backgroundColor: AppColors.success,
+              backgroundColor: AdminArcticPalette.success,
               duration: Duration(seconds: 3),
             ),
           );
@@ -441,123 +443,132 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
           await showDialog(
             context: context,
             barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              title: Row(
-                children: const [
-                  Icon(
-                    AppIcons.checkCircle,
-                    color: AppColors.success,
-                    size: 28,
-                  ),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Teacher Created!',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+            builder: (ctx) => AdminArcticThemeScope(
+              child: AlertDialog(
+                title: Row(
+                  children: const [
+                    Icon(
+                      AppIcons.checkCircle,
+                      color: AdminArcticPalette.success,
+                      size: 28,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Teacher Created!',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Teacher $name has been registered successfully.',
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.cardLight,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                  ],
+                ),
+                content: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Teacher $name has been registered successfully.',
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AdminArcticPalette.frostWhite,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AdminArcticPalette.cardBorder,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              AppIcons.emailOutline,
-                              size: 16,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                email,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                            Row(
+                              children: [
+                                const Icon(
+                                  AppIcons.emailOutline,
+                                  size: 16,
+                                  color: AdminArcticPalette.textSecondary,
                                 ),
-                              ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    email,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 16),
+                            Row(
+                              children: [
+                                const Icon(
+                                  AppIcons.key,
+                                  size: 16,
+                                  color: AdminArcticPalette.textSecondary,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: SelectableText(
+                                    password,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                      color: AdminArcticPalette.oceanBlue,
+                                      letterSpacing: 1.2,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const Divider(height: 16),
-                        Row(
-                          children: [
-                            const Icon(
-                              AppIcons.key,
-                              size: 16,
-                              color: AppColors.textSecondary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: SelectableText(
-                                password,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                  color: AppColors.primary,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'The teacher will use this temporary password for first-time login, and will be prompted to create a new password.',
+                        style: AppTextStyles.caption,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'The teacher will use this temporary password for first-time login, and will be prompted to create a new password.',
-                    style: AppTextStyles.caption,
+                ),
+                actions: [
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(
+                        ClipboardData(
+                          text: 'Email: $email\nTemporary Password: $password',
+                        ),
+                      );
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Copied login credentials to clipboard!',
+                          ),
+                          backgroundColor: AdminArcticPalette.success,
+                          duration: Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                    icon: const Icon(AppIcons.copy, size: 16),
+                    label: const Text('Copy Credentials'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.pop(context, true);
+                    },
+                    child: const Text('Done'),
                   ),
                 ],
               ),
-              actions: [
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Clipboard.setData(
-                      ClipboardData(
-                        text: 'Email: $email\nTemporary Password: $password',
-                      ),
-                    );
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Copied login credentials to clipboard!'),
-                        backgroundColor: AppColors.success,
-                        duration: Duration(seconds: 2),
-                      ),
-                    );
-                  },
-                  icon: const Icon(AppIcons.copy, size: 16),
-                  label: const Text('Copy Credentials'),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.pop(context, true);
-                  },
-                  child: const Text('Done'),
-                ),
-              ],
             ),
           );
         }
@@ -574,7 +585,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errStr),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminArcticPalette.error,
             duration: const Duration(seconds: 5),
           ),
         );
@@ -586,20 +597,23 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isEditing ? 'Edit Teacher & Scope' : 'Add Teacher & Scope'),
-      ),
-      body: AppGradientBackground(
-        child: SafeArea(
-          child: AnimatedPage(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  AppCard(
-                    padding: const EdgeInsets.all(20),
+    return AdminArcticThemeScope(
+      child: Scaffold(
+        backgroundColor: AdminArcticPalette.pageBackgroundTop,
+        appBar: AppBar(
+          title: Text(isEditing ? 'Edit Teacher & Scope' : 'Add Teacher & Scope'),
+        ),
+        body: AdminArcticBackground(
+          maxWidth: 720,
+          child: SafeArea(
+            child: AnimatedPage(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AdminArcticCard(
+                      padding: const EdgeInsets.all(20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -680,7 +694,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                   const SizedBox(height: 20),
 
                   // Teaching Scope Assignment Card
-                  AppCard(
+                  AdminArcticCard(
                     padding: const EdgeInsets.all(20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -819,16 +833,16 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                             Expanded(
                               child: DropdownButtonFormField<String>(
                                 isExpanded: true,
-                                value:
+                                initialValue:
                                     _availableAcademicYears.contains(
                                       _selectedAcademicYear,
                                     )
                                     ? _selectedAcademicYear
                                     : _availableAcademicYears.first,
-                                dropdownColor: AppColors.surface,
-                                iconEnabledColor: AppColors.primary,
+                                dropdownColor: AdminArcticPalette.cardSurface,
+                                iconEnabledColor: AdminArcticPalette.oceanBlue,
                                 style: const TextStyle(
-                                  color: AppColors.textPrimary,
+                                  color: AdminArcticPalette.textPrimary,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -845,7 +859,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                       child: Text(
                                         e,
                                         style: const TextStyle(
-                                          color: AppColors.textPrimary,
+                                          color: AdminArcticPalette.textPrimary,
                                           fontSize: 14,
                                           fontWeight: FontWeight.w500,
                                         ),
@@ -861,13 +875,13 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                         Icon(
                                           AppIcons.addCircleOutline,
                                           size: 16,
-                                          color: AppColors.primary,
+                                          color: AdminArcticPalette.oceanBlue,
                                         ),
                                         SizedBox(width: 8),
                                         Text(
                                           '+ Custom Batch / Year...',
                                           style: TextStyle(
-                                            color: AppColors.primary,
+                                            color: AdminArcticPalette.oceanBlue,
                                             fontSize: 13,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -890,16 +904,16 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                               onPressed: _pickAcademicYearFromCalendar,
                               icon: const Icon(
                                 AppIcons.calendarMonth,
-                                color: AppColors.primary,
+                                color: AdminArcticPalette.oceanBlue,
                               ),
                               tooltip: 'Pick Academic Year from Calendar',
                               style: IconButton.styleFrom(
-                                backgroundColor: AppColors.cardLight,
+                                backgroundColor: AdminArcticPalette.frostWhite,
                                 padding: const EdgeInsets.all(12),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   side: const BorderSide(
-                                    color: AppColors.border,
+                                    color: AdminArcticPalette.cardBorder,
                                   ),
                                 ),
                               ),
@@ -925,16 +939,18 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.cardLight,
+                              color: AdminArcticPalette.frostWhite,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
+                              border: Border.all(
+                                color: AdminArcticPalette.cardBorder,
+                              ),
                             ),
                             child: const Row(
                               children: [
                                 Icon(
                                   AppIcons.touchApp,
                                   size: 18,
-                                  color: AppColors.textMuted,
+                                  color: AdminArcticPalette.textMuted,
                                 ),
                                 SizedBox(width: 10),
                                 Expanded(
@@ -942,7 +958,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                     'Please select an institution above to choose divisions',
                                     style: TextStyle(
                                       fontSize: 13,
-                                      color: AppColors.textSecondary,
+                                      color: AdminArcticPalette.textSecondary,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -958,16 +974,18 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                               vertical: 12,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.cardLight,
+                              color: AdminArcticPalette.frostWhite,
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
+                              border: Border.all(
+                                color: AdminArcticPalette.cardBorder,
+                              ),
                             ),
                             child: const Row(
                               children: [
                                 Icon(
                                   AppIcons.infoOutline,
                                   size: 18,
-                                  color: AppColors.textMuted,
+                                  color: AdminArcticPalette.textMuted,
                                 ),
                                 SizedBox(width: 10),
                                 Expanded(
@@ -975,7 +993,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                     'Please select at least one standard above to configure divisions',
                                     style: TextStyle(
                                       fontSize: 13,
-                                      color: AppColors.textSecondary,
+                                      color: AdminArcticPalette.textSecondary,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
@@ -997,11 +1015,11 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                               margin: const EdgeInsets.only(bottom: 12),
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: AppColors.cardLight.withValues(
-                                  alpha: 0.6,
-                                ),
+                                color: AdminArcticPalette.innerPanelSurface,
                                 borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.border),
+                                border: Border.all(
+                                  color: AdminArcticPalette.cardBorder,
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1015,7 +1033,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                         ),
                                         decoration: BoxDecoration(
                                           gradient: const LinearGradient(
-                                            colors: AppColors.primaryGradient,
+                                            colors: [
+                                              AdminArcticPalette.oceanBlue,
+                                              AdminArcticPalette.arcticBlue,
+                                            ],
                                             begin: Alignment.topLeft,
                                             end: Alignment.bottomRight,
                                           ),
@@ -1038,7 +1059,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                         style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
-                                          color: AppColors.textPrimary,
+                                          color: AdminArcticPalette.textPrimary,
                                         ),
                                       ),
                                       const Spacer(),
@@ -1072,7 +1093,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                                           style: const TextStyle(
                                             fontSize: 11.5,
                                             fontWeight: FontWeight.w700,
-                                            color: AppColors.primary,
+                                            color: AdminArcticPalette.oceanBlue,
                                           ),
                                         ),
                                       ),
@@ -1244,6 +1265,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
           ),
         ),
       ),
+    ),
     );
   }
 }

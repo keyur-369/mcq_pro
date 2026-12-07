@@ -2,16 +2,17 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_edit_student_screen.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
 import 'package:mcq_test_app/features/admin/widgets/student_progress_chart.dart';
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class AdminStudentDetailsScreen extends StatefulWidget {
   final AppUser student;
@@ -205,7 +206,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
             content: Text(
               '${_student.name ?? _student.email} is now ${newStatus ? "Active" : "Disabled"}',
             ),
-            backgroundColor: newStatus ? AppColors.success : AppColors.warning,
+            backgroundColor: newStatus
+                ? AdminArcticPalette.success
+                : AdminArcticPalette.warning,
           ),
         );
       }
@@ -214,7 +217,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to update student status: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: AdminArcticPalette.error,
           ),
         );
       }
@@ -237,111 +240,117 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     final passController = TextEditingController(text: '123456');
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('Reset Password: ${_student.name ?? _student.email}'),
-        content: SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Enter a temporary password. The student will be prompted to set a new password upon login:',
-                  style: AppTextStyles.supporting,
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: passController,
-                        decoration: const InputDecoration(
-                          labelText: 'Temporary Password',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(AppIcons.lockOutline),
+      builder: (ctx) => AdminArcticThemeScope(
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Text('Reset Password: ${_student.name ?? _student.email}'),
+          content: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Enter a temporary password. The student will be prompted to set a new password upon login:',
+                    style: AppTextStyles.supporting,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: passController,
+                          decoration: const InputDecoration(
+                            labelText: 'Temporary Password',
+                            prefixIcon: Icon(AppIcons.lockOutline),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      icon: const Icon(AppIcons.copy, color: AppColors.primary),
-                      tooltip: 'Copy',
-                      onPressed: () {
-                        Clipboard.setData(
-                          ClipboardData(text: passController.text.trim()),
-                        );
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Password copied to clipboard'),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final newPass = passController.text.trim();
-              try {
-                await _supabase.adminSetUserPassword(
-                  userId: _student.id,
-                  email: _student.email,
-                  newPassword: newPass,
-                  mustChangePassword: true,
-                );
-                Clipboard.setData(
-                  ClipboardData(
-                    text:
-                        'Email: ${_student.email}\nTemporary Password: $newPass',
-                  ),
-                );
-
-                setState(() {
-                  _student = _student.copyWith(mustChangePassword: true);
-                });
-
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '✅ Password reset! Copied ${_student.email} credentials.',
+                      const SizedBox(width: 6),
+                      IconButton(
+                        icon: const Icon(
+                          AppIcons.copy,
+                          color: AdminArcticPalette.oceanBlue,
+                        ),
+                        tooltip: 'Copy',
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: passController.text.trim()),
+                          );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Password copied to clipboard'),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        },
                       ),
-                      backgroundColor: AppColors.success,
-                      duration: const Duration(seconds: 4),
-                    ),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Error resetting password: $e'),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                }
-              }
-            },
-            child: const Text('Reset & Copy'),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AdminArcticPalette.oceanBlue,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                Navigator.pop(ctx);
+                final newPass = passController.text.trim();
+                try {
+                  await _supabase.adminSetUserPassword(
+                    userId: _student.id,
+                    email: _student.email,
+                    newPassword: newPass,
+                    mustChangePassword: true,
+                  );
+                  Clipboard.setData(
+                    ClipboardData(
+                      text:
+                          'Email: ${_student.email}\nTemporary Password: $newPass',
+                    ),
+                  );
+
+                  setState(() {
+                    _student = _student.copyWith(mustChangePassword: true);
+                  });
+
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          'Password reset! Copied ${_student.email} credentials.',
+                        ),
+                        backgroundColor: AdminArcticPalette.success,
+                        duration: const Duration(seconds: 4),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Error resetting password: $e'),
+                        backgroundColor: AdminArcticPalette.error,
+                      ),
+                    );
+                  }
+                }
+              },
+              child: const Text('Reset & Copy'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -403,7 +412,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to load test questions: $e'),
-          backgroundColor: AppColors.error,
+          backgroundColor: AdminArcticPalette.error,
         ),
       );
     }
@@ -419,28 +428,35 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         : 'Student';
     final initial = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'S';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          IconButton(
-            icon: const Icon(AppIcons.edit),
-            tooltip: 'Edit Student Data',
-            onPressed: _openEditStudentScreen,
-          ),
-          IconButton(
-            icon: const Icon(AppIcons.refresh),
-            tooltip: 'Refresh',
-            onPressed: _loadAllStudentData,
-          ),
-        ],
-      ),
-      body: AppGradientBackground(
-        child: _isLoading
-            ? const Center(child: CircularProgressIndicator())
-            : _errorMessage != null
-            ? _buildErrorView()
-            : LayoutBuilder(
+    return AdminArcticThemeScope(
+      child: Scaffold(
+        backgroundColor: AdminArcticPalette.pageBackgroundTop,
+        appBar: AppBar(
+          title: Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+          actions: [
+            IconButton(
+              icon: const Icon(AppIcons.edit),
+              tooltip: 'Edit Student Data',
+              onPressed: _openEditStudentScreen,
+            ),
+            IconButton(
+              icon: const Icon(AppIcons.refresh),
+              tooltip: 'Refresh',
+              onPressed: _loadAllStudentData,
+            ),
+          ],
+        ),
+        body: AdminArcticBackground(
+          constrainContent: false,
+          child: _isLoading
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    color: AdminArcticPalette.oceanBlue,
+                  ),
+                )
+              : _errorMessage != null
+              ? _buildErrorView()
+              : LayoutBuilder(
                 builder: (context, constraints) {
                   final width = constraints.maxWidth;
                   final isWide = width >= _wideBreakpoint;
@@ -506,41 +522,39 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
 
                   return RefreshIndicator(
                     onRefresh: _loadAllStudentData,
-                    child: SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(
-                        parent: BouncingScrollPhysics(),
-                      ),
-                      padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: _maxContentWidth,
+                    color: AdminArcticPalette.oceanBlue,
+                    child: Scrollbar(
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        padding: EdgeInsets.fromLTRB(hPad, 14, hPad, 32),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              maxWidth: _maxContentWidth,
+                            ),
+                            child: content,
                           ),
-                          child: content,
                         ),
                       ),
                     ),
                   );
                 },
               ),
+        ),
       ),
     );
   }
 
   // ───────────────────────── Shared building blocks ─────────────────────────
 
-  BoxDecoration _cardDecoration({double radius = 22}) {
+  BoxDecoration _cardDecoration({double radius = 18}) {
     return BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: AppColors.border),
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: 0.04),
-          blurRadius: 18,
-          offset: const Offset(0, 8),
-        ),
-      ],
+      border: Border.all(color: AdminArcticPalette.cardBorder),
+      boxShadow: AdminArcticPalette.cardShadow,
     );
   }
 
@@ -550,10 +564,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: AppColors.primarySoft,
+            color: AdminArcticPalette.frostWhite,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, color: AppColors.primary, size: 20),
+          child: Icon(icon, color: AdminArcticPalette.oceanBlue, size: 20),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -590,9 +604,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
   }
 
   Color _scoreColor(double pct) {
-    if (pct >= 75) return AppColors.success;
-    if (pct >= 40) return AppColors.warning;
-    return AppColors.error;
+    if (pct >= 75) return AdminArcticPalette.success;
+    if (pct >= 40) return AdminArcticPalette.warning;
+    return AdminArcticPalette.error;
   }
 
   // ───────────────────────── Profile Hero ─────────────────────────
@@ -603,19 +617,17 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: AppColors.primaryGradient,
+        gradient: const LinearGradient(
+          colors: [
+            AdminArcticPalette.deepArctic,
+            AdminArcticPalette.oceanBlue,
+            AdminArcticPalette.arcticBlue,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.25),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: AdminArcticPalette.headerShadow,
       ),
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -637,7 +649,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w900,
-                      color: active ? AppColors.primary : AppColors.textMuted,
+                      color: active
+                          ? AdminArcticPalette.oceanBlue
+                          : AdminArcticPalette.textMuted,
                     ),
                   ),
                 ),
@@ -732,8 +746,8 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: active
-                        ? AppColors.error
-                        : AppColors.success,
+                        ? AdminArcticPalette.error
+                        : AdminArcticPalette.success,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -777,75 +791,85 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       context: context,
       builder: (ctx) {
         bool isSaving = false;
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: const Row(
-                children: [
-                  Icon(AppIcons.badgeOutline, color: AppColors.primary),
-                  SizedBox(width: 8),
-                  Text(
-                    'Edit Roll Number',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Assign a unique roll number for ${_student.name ?? "this student"}:',
-                    style: AppTextStyles.supporting,
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: controller,
-                    keyboardType: TextInputType.text,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: 'Roll Number',
-                      hintText: 'e.g. 1, 2, 42',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
+        return AdminArcticThemeScope(
+          child: StatefulBuilder(
+            builder: (ctx, setDialogState) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                title: const Row(
+                  children: [
+                    Icon(
+                      AppIcons.badgeOutline,
+                      color: AdminArcticPalette.oceanBlue,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Edit Roll Number',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
+                  ],
                 ),
-                ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final newRoll = controller.text.trim();
-                          if (newRoll.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Roll number cannot be empty'),
-                                backgroundColor: AppColors.error,
-                              ),
-                            );
-                            return;
-                          }
-                          setDialogState(() => isSaving = true);
-                          try {
-                            await _supabase.updateStudentRollNumber(
-                              _student.id,
-                              newRoll,
-                            );
-                            if (mounted) {
+                content: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Assign a unique roll number for ${_student.name ?? "this student"}:',
+                        style: AppTextStyles.supporting,
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: controller,
+                        keyboardType: TextInputType.text,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                          labelText: 'Roll Number',
+                          hintText: 'e.g. 1, 2, 42',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: isSaving
+                        ? null
+                        : () async {
+                            final newRoll = controller.text.trim();
+                            if (newRoll.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Roll number cannot be empty'),
+                                  backgroundColor: AdminArcticPalette.error,
+                                ),
+                              );
+                              return;
+                            }
+                            setDialogState(() => isSaving = true);
+                            try {
+                              await _supabase.updateStudentRollNumber(
+                                _student.id,
+                                newRoll,
+                              );
+                              if (!ctx.mounted || !mounted) return;
                               setState(() {
                                 _student = _student.copyWith(rollNo: newRoll);
                               });
@@ -855,45 +879,45 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                                   content: Text(
                                     'Roll number updated to #$newRoll',
                                   ),
-                                  backgroundColor: AppColors.success,
+                                  backgroundColor: AdminArcticPalette.success,
                                 ),
                               );
-                            }
-                          } catch (e) {
-                            if (mounted) {
-                              setDialogState(() => isSaving = false);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Failed to update roll number: $e',
+                            } catch (e) {
+                              if (mounted) {
+                                setDialogState(() => isSaving = false);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Failed to update roll number: $e',
+                                    ),
+                                    backgroundColor: AdminArcticPalette.error,
                                   ),
-                                  backgroundColor: AppColors.error,
-                                ),
-                              );
+                                );
+                              }
                             }
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AdminArcticPalette.oceanBlue,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
                     ),
+                    child: isSaving
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Save'),
                   ),
-                  child: isSaving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Save'),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         );
       },
     );
@@ -1005,7 +1029,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               icon: const Icon(
                 AppIcons.editOutline,
                 size: 20,
-                color: AppColors.primary,
+                color: AdminArcticPalette.oceanBlue,
               ),
               tooltip: 'Edit Student Data',
               onPressed: _openEditStudentScreen,
@@ -1032,7 +1056,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 fontSize: 10.5,
                 letterSpacing: 0.8,
                 fontWeight: FontWeight.w800,
-                color: AppColors.textSecondary,
+                color: AdminArcticPalette.textSecondary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1046,7 +1070,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
+                    color: AdminArcticPalette.frostWhite,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -1054,7 +1078,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                     style: const TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: AdminArcticPalette.oceanBlue,
                     ),
                   ),
                 );
@@ -1076,13 +1100,13 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       width: width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.cardLight.withValues(alpha: 0.7),
+        color: AdminArcticPalette.frostWhite.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.6)),
+        border: Border.all(color: AdminArcticPalette.cardBorder),
       ),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: AppColors.primary),
+          Icon(icon, size: 18, color: AdminArcticPalette.oceanBlue),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -1094,7 +1118,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 10.5,
-                    color: AppColors.textSecondary,
+                    color: AdminArcticPalette.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 1),
@@ -1105,7 +1129,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: AdminArcticPalette.textPrimary,
                   ),
                 ),
               ],
@@ -1136,18 +1160,18 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       sub =
           'There are no published tests for Std ${_student.studentClass ?? "-"} '
           '${_student.division ?? ""} yet.';
-      headColor = AppColors.textSecondary;
+      headColor = AdminArcticPalette.textSecondary;
     } else if (canGive == 0) {
       headline = 'All caught up 🎉';
       sub = '$who has attempted all $total published tests for this class.';
-      headColor = AppColors.success;
+      headColor = AdminArcticPalette.success;
     } else {
       headline = '$canGive test${canGive == 1 ? "" : "s"} still to give';
       sub =
           '$who has attempted $given of $total tests available to Std '
           '${_student.studentClass ?? "-"}'
           '${(_student.division ?? "").isNotEmpty ? " • Div ${_student.division}" : ""}.';
-      headColor = AppColors.warning;
+      headColor = AdminArcticPalette.warning;
     }
 
     // pending count per subject
@@ -1162,11 +1186,13 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       child: Stack(
         alignment: Alignment.center,
         children: [
-          SizedBox.expand(
+          const SizedBox.expand(
             child: CircularProgressIndicator(
               value: 1,
               strokeWidth: 8,
-              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.border),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                AdminArcticPalette.frostWhite,
+              ),
             ),
           ),
           SizedBox.expand(
@@ -1175,7 +1201,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               strokeWidth: 8,
               strokeCap: StrokeCap.round,
               valueColor: const AlwaysStoppedAnimation<Color>(
-                AppColors.primary,
+                AdminArcticPalette.oceanBlue,
               ),
             ),
           ),
@@ -1187,12 +1213,15 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 style: TextStyle(
                   fontSize: isMobile ? 17 : 20,
                   fontWeight: FontWeight.w900,
-                  color: AppColors.textPrimary,
+                  color: AdminArcticPalette.textPrimary,
                 ),
               ),
               const Text(
                 'done',
-                style: TextStyle(fontSize: 10, color: AppColors.textSecondary),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: AdminArcticPalette.textSecondary,
+                ),
               ),
             ],
           ),
@@ -1202,7 +1231,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
 
     return Container(
       width: double.infinity,
-      decoration: _cardDecoration(radius: 26),
+      decoration: _cardDecoration(radius: 20),
       padding: EdgeInsets.all(isMobile ? 16 : 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1231,7 +1260,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       sub,
                       style: const TextStyle(
                         fontSize: 12.5,
-                        color: AppColors.textSecondary,
+                        color: AdminArcticPalette.textSecondary,
                         height: 1.35,
                       ),
                     ),
@@ -1248,18 +1277,20 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
             child: SizedBox(
               height: 10,
               child: total == 0
-                  ? Container(color: AppColors.border)
+                  ? Container(color: AdminArcticPalette.frostWhite)
                   : Row(
                       children: [
                         if (given > 0)
                           Expanded(
                             flex: given,
-                            child: Container(color: AppColors.primary),
+                            child: Container(
+                              color: AdminArcticPalette.oceanBlue,
+                            ),
                           ),
                         if (canGive > 0)
                           Expanded(
                             flex: canGive,
-                            child: Container(color: AppColors.warning),
+                            child: Container(color: AdminArcticPalette.warning),
                           ),
                       ],
                     ),
@@ -1275,7 +1306,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   title: 'Can Give',
                   value: '$canGive',
                   subtitle: 'Not attempted',
-                  color: AppColors.warning,
+                  color: AdminArcticPalette.warning,
                   icon: AppIcons.pendingActions,
                   onTap: () => _tabController.animateTo(_tabCanGive),
                 ),
@@ -1286,7 +1317,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   title: 'Given',
                   value: '$given',
                   subtitle: 'Attempted',
-                  color: AppColors.primary,
+                  color: AdminArcticPalette.oceanBlue,
                   icon: AppIcons.checkCircleOutline,
                   onTap: () => _tabController.animateTo(_tabGiven),
                 ),
@@ -1297,7 +1328,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   title: 'Eligible',
                   value: '$total',
                   subtitle: 'Total for class',
-                  color: AppColors.textSecondary,
+                  color: AdminArcticPalette.textSecondary,
                   icon: AppIcons.menuBook,
                 ),
               ),
@@ -1312,7 +1343,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 fontSize: 10.5,
                 letterSpacing: 0.8,
                 fontWeight: FontWeight.w800,
-                color: AppColors.textSecondary,
+                color: AdminArcticPalette.textSecondary,
               ),
             ),
             const SizedBox(height: 8),
@@ -1323,10 +1354,10 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 return Container(
                   padding: const EdgeInsets.fromLTRB(10, 5, 5, 5),
                   decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.1),
+                    color: AdminArcticPalette.warning.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.25),
+                      color: AdminArcticPalette.warning.withValues(alpha: 0.25),
                     ),
                   ),
                   child: Row(
@@ -1337,7 +1368,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                          color: AdminArcticPalette.textPrimary,
                         ),
                       ),
                       const SizedBox(width: 6),
@@ -1347,7 +1378,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.warning,
+                          color: AdminArcticPalette.warning,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
@@ -1416,7 +1447,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+                  color: AdminArcticPalette.textPrimary,
                 ),
               ),
               Text(
@@ -1425,7 +1456,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontSize: 10,
-                  color: AppColors.textSecondary,
+                  color: AdminArcticPalette.textSecondary,
                 ),
               ),
             ],
@@ -1477,7 +1508,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                   boxShadow: selected
                       ? [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.07),
+                            color: AdminArcticPalette.deepArctic.withValues(
+                              alpha: 0.07,
+                            ),
                             blurRadius: 10,
                             offset: const Offset(0, 3),
                           ),
@@ -1490,7 +1523,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                     Icon(
                       icon,
                       size: 16,
-                      color: selected ? accent : AppColors.textMuted,
+                      color: selected ? accent : AdminArcticPalette.textMuted,
                     ),
                     const SizedBox(width: 6),
                     Flexible(
@@ -1504,8 +1537,8 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                               ? FontWeight.w800
                               : FontWeight.w600,
                           color: selected
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
+                              ? AdminArcticPalette.textPrimary
+                              : AdminArcticPalette.textSecondary,
                         ),
                       ),
                     ),
@@ -1516,7 +1549,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: selected ? accent : AppColors.border,
+                        color: selected ? accent : AdminArcticPalette.cardBorder,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -1526,7 +1559,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                           fontWeight: FontWeight.w800,
                           color: selected
                               ? Colors.white
-                              : AppColors.textSecondary,
+                              : AdminArcticPalette.textSecondary,
                         ),
                       ),
                     ),
@@ -1540,9 +1573,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
         return Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            color: AppColors.cardLight,
+            color: AdminArcticPalette.frostWhite,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: AdminArcticPalette.cardBorder),
           ),
           child: Row(
             children: [
@@ -1551,14 +1584,14 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                 AppIcons.pendingActions,
                 'Can Give',
                 _pendingTests.length,
-                AppColors.warning,
+                AdminArcticPalette.warning,
               ),
               seg(
                 _tabGiven,
                 AppIcons.taskAlt,
                 'Given',
                 _attempts.length,
-                AppColors.primary,
+                AdminArcticPalette.oceanBlue,
               ),
             ],
           ),
@@ -1645,7 +1678,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     if (_pendingTests.isEmpty) {
       return _buildEmptyState(
         icon: AppIcons.doneAll,
-        color: AppColors.success,
+        color: AdminArcticPalette.success,
         title: 'All eligible tests attempted!',
         message:
             'The student has attempted all published tests for their class and group.',
@@ -1673,7 +1706,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       width: 4,
                       height: 16,
                       decoration: BoxDecoration(
-                        color: AppColors.warning,
+                        color: AdminArcticPalette.warning,
                         borderRadius: BorderRadius.circular(4),
                       ),
                     ),
@@ -1686,7 +1719,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         style: const TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                          color: AdminArcticPalette.textPrimary,
                         ),
                       ),
                     ),
@@ -1714,14 +1747,14 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: AdminArcticPalette.cardBorder),
           borderRadius: BorderRadius.circular(18),
         ),
         child: IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(width: 5, color: AppColors.warning),
+              Container(width: 5, color: AdminArcticPalette.warning),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -1739,7 +1772,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                               style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
+                                color: AdminArcticPalette.textPrimary,
                                 height: 1.25,
                               ),
                             ),
@@ -1751,7 +1784,9 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.warning.withValues(alpha: 0.14),
+                              color: AdminArcticPalette.warning.withValues(
+                                alpha: 0.14,
+                              ),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Text(
@@ -1759,7 +1794,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.warning,
+                                color: AdminArcticPalette.warning,
                               ),
                             ),
                           ),
@@ -1780,18 +1815,18 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                           _buildSmallBadge(
                             AppIcons.timerOutline,
                             '${test.duration} mins',
-                            AppColors.textSecondary,
+                            AdminArcticPalette.textSecondary,
                           ),
                           _buildSmallBadge(
                             AppIcons.signalBars,
                             '${test.level}',
-                            AppColors.textSecondary,
+                            AdminArcticPalette.textSecondary,
                           ),
                           if (test.testCode != null)
                             _buildSmallBadge(
                               AppIcons.tag,
                               '${test.testCode}',
-                              AppColors.primary,
+                              AdminArcticPalette.oceanBlue,
                             ),
                         ],
                       ),
@@ -1837,7 +1872,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
     if (_attempts.isEmpty) {
       return _buildEmptyState(
         icon: AppIcons.assignmentOutline,
-        color: AppColors.textMuted,
+        color: AdminArcticPalette.textMuted,
         title: 'No tests attempted yet',
         message:
             'Tests taken by this student will appear here with question review.',
@@ -1886,7 +1921,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: AdminArcticPalette.cardBorder),
           ),
           child: Row(
             children: [
@@ -1936,7 +1971,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
+                        color: AdminArcticPalette.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1954,7 +1989,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 10.5,
-                          color: AppColors.textMuted,
+                          color: AdminArcticPalette.textMuted,
                         ),
                       ),
                     ],
@@ -1992,13 +2027,13 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                          color: AdminArcticPalette.oceanBlue,
                         ),
                       ),
                       Icon(
                         AppIcons.chevronRight,
                         size: 16,
-                        color: AppColors.primary,
+                        color: AdminArcticPalette.oceanBlue,
                       ),
                     ],
                   ),
@@ -2025,7 +2060,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
               const Icon(
                 AppIcons.errorOutline,
                 size: 48,
-                color: AppColors.error,
+                color: AdminArcticPalette.error,
               ),
               const SizedBox(height: 12),
               const Text(

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/theme/app_tokens.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
 
 /// The app's single source of visual truth.
 ///
@@ -432,6 +433,9 @@ class AppTheme {
       ),
     );
   }
+
+  /// Dedicated Arctic Ice Material 3 theme for the Admin Console.
+  static ThemeData get adminArcticTheme => AdminArcticThemeScope.themeData;
 
   /// Dark mode is not implemented yet: ~1700 call sites still reference the
   /// fixed light palette directly (`AppColors.textPrimary` is near-black,

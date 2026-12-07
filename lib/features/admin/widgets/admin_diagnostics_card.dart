@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
 
 class AdminDiagnosticsCard extends StatefulWidget {
   final VoidCallback? onRefreshRequested;
@@ -148,9 +148,8 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
 
   @override
   Widget build(BuildContext context) {
-    return AppCard(
+    return AdminArcticCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      color: AppColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -159,12 +158,12 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
+                  color: AdminArcticPalette.frostWhite,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(
                   AppIcons.bugReport,
-                  color: AppColors.primary,
+                  color: AdminArcticPalette.oceanBlue,
                   size: 18,
                 ),
               ),
@@ -178,7 +177,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
-                        color: AppColors.textPrimary,
+                        color: AdminArcticPalette.textPrimary,
                       ),
                     ),
                     Text(
@@ -193,7 +192,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
               IconButton(
                 icon: Icon(
                   _isExpanded ? AppIcons.arrowDropUp : AppIcons.arrowDropDown,
-                  color: AppColors.textSecondary,
+                  color: AdminArcticPalette.textSecondary,
                   size: 20,
                 ),
                 onPressed: () => setState(() => _isExpanded = !_isExpanded),
@@ -204,7 +203,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
 
           if (_isExpanded) ...[
             const SizedBox(height: 12),
-            const Divider(height: 1, color: AppColors.border),
+            const Divider(height: 1, color: AdminArcticPalette.cardBorder),
             const SizedBox(height: 12),
 
             Row(
@@ -212,7 +211,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                 Expanded(
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: AdminArcticPalette.oceanBlue,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         vertical: 8,
@@ -264,13 +263,13 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: _testSuccess == true
-                      ? AppColors.success.withValues(alpha: 0.08)
-                      : AppColors.error.withValues(alpha: 0.08),
+                      ? AdminArcticPalette.success.withValues(alpha: 0.08)
+                      : AdminArcticPalette.error.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
                     color: _testSuccess == true
-                        ? AppColors.success.withValues(alpha: 0.3)
-                        : AppColors.error.withValues(alpha: 0.3),
+                        ? AdminArcticPalette.success.withValues(alpha: 0.3)
+                        : AdminArcticPalette.error.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Text(
@@ -279,7 +278,7 @@ class _AdminDiagnosticsCardState extends State<AdminDiagnosticsCard> {
                     fontFamily: 'monospace',
                     fontSize: 11,
                     height: 1.4,
-                    color: AppColors.textPrimary,
+                    color: AdminArcticPalette.textPrimary,
                   ),
                 ),
               ),

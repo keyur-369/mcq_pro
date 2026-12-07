@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
-import 'package:mcq_test_app/features/admin/tabs/admin_students_tab.dart';
-import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/features/admin/tabs/admin_students_tab.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
+import 'package:mcq_test_app/models/app_user.dart';
 
 class AdminStudentsScreen extends StatefulWidget {
   const AdminStudentsScreen({super.key});
@@ -48,23 +49,26 @@ class _AdminStudentsScreenState extends State<AdminStudentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('All Registered Students'),
-        actions: [
-          IconButton(
-            icon: const Icon(AppIcons.refresh),
-            tooltip: 'Refresh',
-            onPressed: _loadStudents,
+    return AdminArcticThemeScope(
+      child: Scaffold(
+        backgroundColor: AdminArcticPalette.pageBackgroundTop,
+        appBar: AppBar(
+          title: const Text('All Registered Students'),
+          actions: [
+            IconButton(
+              icon: const Icon(AppIcons.refresh),
+              tooltip: 'Refresh',
+              onPressed: _loadStudents,
+            ),
+          ],
+        ),
+        body: AdminArcticBackground(
+          child: AdminStudentsTab(
+            students: _students,
+            isLoading: _isLoading,
+            errorMessage: _errorMessage,
+            onRefresh: _loadStudents,
           ),
-        ],
-      ),
-      body: AppGradientBackground(
-        child: AdminStudentsTab(
-          students: _students,
-          isLoading: _isLoading,
-          errorMessage: _errorMessage,
-          onRefresh: _loadStudents,
         ),
       ),
     );
