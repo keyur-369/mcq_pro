@@ -196,11 +196,14 @@ class _AdminDashboardState extends State<AdminDashboard>
     }
   }
 
-  void _openPasswordVault() {
-    Navigator.push(
+  void _openPasswordVault() async {
+    final selectedTab = await Navigator.push<int>(
       context,
       MaterialPageRoute(builder: (_) => const AdminPasswordVaultScreen()),
     );
+    if (mounted && selectedTab != null) {
+      _selectTab(selectedTab);
+    }
   }
 
   void _openMaterials() {
@@ -315,6 +318,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         isLoading: _isLoading,
         errorMessage: _teachersError,
         onRefresh: _loadDashboardData,
+        onAddTeacher: _navigateToAddTeacher,
       ),
       AdminStudentsTab(
         key: const PageStorageKey<String>('admin_students_tab'),
@@ -364,23 +368,26 @@ class _AdminDashboardState extends State<AdminDashboard>
                       sidebarCollapsed: effectiveCollapsed,
                     ),
               floatingActionButton: isMobile
-                  ? AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      switchInCurve: Curves.easeOutBack,
-                      transitionBuilder: (child, anim) => ScaleTransition(
-                        scale: anim,
-                        child: FadeTransition(opacity: anim, child: child),
+                  ? ValueListenableBuilder<int>(
+                      valueListenable: _selectedTabNotifier,
+                      builder: (context, selectedIndex, _) => AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutBack,
+                        transitionBuilder: (child, anim) => ScaleTransition(
+                          scale: anim,
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                        child: selectedIndex == 1
+                            ? FloatingActionButton.extended(
+                                key: const ValueKey('fab-add-teacher'),
+                                onPressed: _navigateToAddTeacher,
+                                icon: const Icon(AppIcons.personAdd),
+                                label: const Text('Add Teacher'),
+                                backgroundColor: AdminArcticPalette.oceanBlue,
+                                foregroundColor: Colors.white,
+                              )
+                            : const SizedBox.shrink(key: ValueKey('fab-none')),
                       ),
-                      child: _tabController.index == 1
-                          ? FloatingActionButton.extended(
-                              key: const ValueKey('fab-add-teacher'),
-                              onPressed: _navigateToAddTeacher,
-                              icon: const Icon(AppIcons.personAdd),
-                              label: const Text('Add Teacher'),
-                              backgroundColor: AdminArcticPalette.oceanBlue,
-                              foregroundColor: Colors.white,
-                            )
-                          : const SizedBox.shrink(key: ValueKey('fab-none')),
                     )
                   : null,
             ),

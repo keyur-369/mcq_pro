@@ -37,11 +37,14 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
     super.dispose();
   }
 
-  void _openPasswordVault() {
-    Navigator.push(
+  void _openPasswordVault() async {
+    final selectedTab = await Navigator.push<int>(
       context,
       MaterialPageRoute(builder: (_) => const AdminPasswordVaultScreen()),
     );
+    if (mounted && selectedTab != null) {
+      widget.onSelectTab?.call(selectedTab);
+    }
   }
 
   void _openMaterials() {

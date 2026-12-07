@@ -7,10 +7,17 @@ import 'package:mcq_test_app/features/admin/screens/admin_edit_student_screen.da
 import 'package:mcq_test_app/features/admin/screens/admin_student_details_screen.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_user_actions_menu.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_user_avatar.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_user_badges.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_user_filter_toolbar.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_user_statistics_card.dart';
 import 'package:mcq_test_app/features/admin/widgets/responsive_admin_data_table.dart';
 import 'package:mcq_test_app/features/admin/widgets/responsive_admin_paged_grid.dart';
-import 'package:mcq_test_app/features/admin/widgets/student_card.dart';
+import 'package:mcq_test_app/features/admin/widgets/student_list_card.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+
+enum StudentSortOption { nameAsc, nameDesc, rollAsc, rollDesc }
 
 class AdminStudentsTab extends StatefulWidget {
   final List<AppUser> students;
@@ -39,12 +46,15 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
   static const String _storageStatusKey = 'admin_students_filter_status';
   static const String _storageClassKey = 'admin_students_filter_class';
   static const String _storageMediumKey = 'admin_students_filter_medium';
+  static const String _storageSortKey = 'admin_students_sort_option';
 
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   String _filterStatus = 'all'; // 'all', 'active', 'disabled'
   String _filterClass = 'all'; // 'all', '11', '12'
   String _filterMedium = 'all'; // 'all', 'English', 'Gujarati'
+  StudentSortOption _sortOption = StudentSortOption.nameAsc;
+  int _querySignatureVersion = 0;
   int _activeCount = 0;
   int _std11Count = 0;
   int _std12Count = 0;
@@ -64,18 +74,37 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
     super.didChangeDependencies();
     final bucket = PageStorage.maybeOf(context);
     if (bucket != null) {
-      final savedQuery = bucket.readState(context, identifier: _storageQueryKey);
+      final savedQuery = bucket.readState(
+        context,
+        identifier: _storageQueryKey,
+      );
       if (savedQuery is String && savedQuery != _searchController.text) {
         _searchController.text = savedQuery;
       }
-      final savedStatus =
-          bucket.readState(context, identifier: _storageStatusKey);
+      final savedStatus = bucket.readState(
+        context,
+        identifier: _storageStatusKey,
+      );
       if (savedStatus is String) _filterStatus = savedStatus;
-      final savedClass = bucket.readState(context, identifier: _storageClassKey);
+      final savedClass = bucket.readState(
+        context,
+        identifier: _storageClassKey,
+      );
       if (savedClass is String) _filterClass = savedClass;
-      final savedMedium =
-          bucket.readState(context, identifier: _storageMediumKey);
+      final savedMedium = bucket.readState(
+        context,
+        identifier: _storageMediumKey,
+      );
       if (savedMedium is String) _filterMedium = savedMedium;
+      final savedSort = bucket.readState(context, identifier: _storageSortKey);
+      if (savedSort is String) {
+        for (final option in StudentSortOption.values) {
+          if (option.name == savedSort) {
+            _sortOption = option;
+            break;
+          }
+        }
+      }
       _recomputeFiltered();
     }
   }
@@ -149,14 +178,77 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           email.contains(query) ||
           roll.contains(query) ||
           div.contains(query);
-    }).toList();
+    }).toList()..sort(_compareStudents);
+  }
+
+  int _compareStudents(AppUser a, AppUser b) {
+    String normalizedName(AppUser u) {
+      final raw = u.name?.trim();
+      if (raw != null && raw.isNotEmpty) return raw.toLowerCase();
+      return u.email.trim().toLowerCase();
+    }
+
+    int? parseRoll(AppUser u) {
+      final raw = u.rollNo?.trim() ?? '';
+      if (raw.isEmpty) return null;
+      final match = RegExp(r'\d+').firstMatch(raw);
+      return match != null ? int.tryParse(match.group(0)!) : null;
+    }
+
+    int compareRoll({required bool ascending}) {
+      final ra = parseRoll(a);
+      final rb = parseRoll(b);
+      if (ra != null && rb != null) {
+        final cmp = ascending ? ra.compareTo(rb) : rb.compareTo(ra);
+        if (cmp != 0) return cmp;
+      } else if (ra != null || rb != null) {
+        return ra != null ? -1 : 1;
+      }
+      final rawA = (a.rollNo ?? '').trim().toLowerCase();
+      final rawB = (b.rollNo ?? '').trim().toLowerCase();
+      if (rawA != rawB) {
+        if (rawA.isEmpty) return 1;
+        if (rawB.isEmpty) return -1;
+        return ascending ? rawA.compareTo(rawB) : rawB.compareTo(rawA);
+      }
+      return normalizedName(a).compareTo(normalizedName(b));
+    }
+
+    switch (_sortOption) {
+      case StudentSortOption.nameAsc:
+        final cmp = normalizedName(a).compareTo(normalizedName(b));
+        return cmp != 0 ? cmp : compareRoll(ascending: true);
+      case StudentSortOption.nameDesc:
+        final cmp = normalizedName(b).compareTo(normalizedName(a));
+        return cmp != 0 ? cmp : compareRoll(ascending: true);
+      case StudentSortOption.rollAsc:
+        return compareRoll(ascending: true);
+      case StudentSortOption.rollDesc:
+        return compareRoll(ascending: false);
+    }
+  }
+
+  String _sortLabel(StudentSortOption option) {
+    switch (option) {
+      case StudentSortOption.nameAsc:
+        return 'Name (A–Z)';
+      case StudentSortOption.nameDesc:
+        return 'Name (Z–A)';
+      case StudentSortOption.rollAsc:
+        return 'Roll No (Asc)';
+      case StudentSortOption.rollDesc:
+        return 'Roll No (Desc)';
+    }
   }
 
   void _onSearchChanged(String value) {
     PageStorage.maybeOf(
       context,
     )?.writeState(context, value, identifier: _storageQueryKey);
-    setState(_recomputeFiltered);
+    setState(() {
+      _querySignatureVersion++;
+      _recomputeFiltered();
+    });
   }
 
   void _setFilterStatus(String value) {
@@ -165,6 +257,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
     )?.writeState(context, value, identifier: _storageStatusKey);
     setState(() {
       _filterStatus = value;
+      _querySignatureVersion++;
       _recomputeFiltered();
     });
   }
@@ -175,6 +268,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
     )?.writeState(context, value, identifier: _storageClassKey);
     setState(() {
       _filterClass = value;
+      _querySignatureVersion++;
       _recomputeFiltered();
     });
   }
@@ -185,6 +279,18 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
     )?.writeState(context, value, identifier: _storageMediumKey);
     setState(() {
       _filterMedium = value;
+      _querySignatureVersion++;
+      _recomputeFiltered();
+    });
+  }
+
+  void _setSortOption(StudentSortOption option) {
+    PageStorage.maybeOf(
+      context,
+    )?.writeState(context, option.name, identifier: _storageSortKey);
+    setState(() {
+      _sortOption = option;
+      _querySignatureVersion++;
       _recomputeFiltered();
     });
   }
@@ -205,6 +311,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
       _filterStatus = 'all';
       _filterClass = 'all';
       _filterMedium = 'all';
+      _querySignatureVersion++;
       _recomputeFiltered();
     });
   }
@@ -424,9 +531,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
 
     if (widget.isLoading && widget.students.isEmpty) {
       return const Center(
-        child: CircularProgressIndicator(
-          color: AdminArcticPalette.oceanBlue,
-        ),
+        child: CircularProgressIndicator(color: AdminArcticPalette.oceanBlue),
       );
     }
 
@@ -470,58 +575,24 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
               ),
               children: [
                 // ── Summary tiles ──
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatTile(
-                        label: 'Total',
-                        value: '$total',
-                        icon: AppIcons.groups,
-                        color: AdminArcticPalette.oceanBlue,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatTile(
-                        label: 'Active',
-                        value: '$active',
-                        icon: AppIcons.checkCircle,
-                        color: AdminArcticPalette.success,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: _StatTile(
-                        label: 'Disabled',
-                        value: '$disabled',
-                        icon: AppIcons.block,
-                        color: AdminArcticPalette.error,
-                      ),
-                    ),
-                  ],
+                AdminUserStatisticsGrid(
+                  role: AdminUserStatRole.student,
+                  total: total,
+                  active: active,
+                  disabled: disabled,
+                  isMobile: isMobile,
                 ),
-                const SizedBox(height: 16),
+                SizedBox(height: isMobile ? 14 : 18),
 
                 // ── Search & Filter Bar ──
-                if (width >= 840)
-                  Row(
-                    children: [
-                      Expanded(child: _buildSearchField(hasQuery)),
-                      const SizedBox(width: 12),
-                      _buildMinimalFilterBar(
-                        total: total,
-                        active: active,
-                        disabled: disabled,
-                        std11: std11,
-                        std12: std12,
-                        isFiltering: isFiltering,
-                      ),
-                    ],
-                  )
-                else ...[
-                  _buildSearchField(hasQuery),
-                  const SizedBox(height: 12),
-                  _buildMinimalFilterBar(
+                AdminUserFilterToolbar(
+                  availableWidth: width,
+                  searchBar: AdminUserSearchBar(
+                    controller: _searchController,
+                    hintText: 'Search name, email, roll no, division',
+                    onChanged: _onSearchChanged,
+                  ),
+                  filterControls: _buildFilterControls(
                     total: total,
                     active: active,
                     disabled: disabled,
@@ -529,40 +600,37 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                     std12: std12,
                     isFiltering: isFiltering,
                   ),
-                ],
+                ),
                 const SizedBox(height: 14),
 
-                // ── Result header ──
+                // ── Result header + Sort control ──
                 if (widget.students.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: Row(
-                      children: [
-                        Text(
-                          isFiltering
-                              ? '${filtered.length} of $total students'
-                              : 'All students ($total)',
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            color: AdminArcticPalette.textPrimary,
-                            fontFamilyFallback: AdminArcticPalette.fontFallback,
+                    child: AdminUserResultHeader(
+                      title: isFiltering
+                          ? '${filtered.length} of $total students'
+                          : 'All students ($total)',
+                      isMobile: isMobile,
+                      sortControl: AdminSortPillDropdown<StudentSortOption>(
+                        tooltip: 'Sort students',
+                        currentValue: _sortOption,
+                        options: StudentSortOption.values,
+                        labelOf: _sortLabel,
+                        onSelected: _setSortOption,
+                      ),
+                      trailingAction: InkWell(
+                        onTap: widget.onRefresh,
+                        borderRadius: BorderRadius.circular(20),
+                        child: const Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(
+                            AppIcons.refresh,
+                            size: 20,
+                            color: AdminArcticPalette.oceanBlue,
                           ),
                         ),
-                        const Spacer(),
-                        InkWell(
-                          onTap: widget.onRefresh,
-                          borderRadius: BorderRadius.circular(20),
-                          child: const Padding(
-                            padding: EdgeInsets.all(6),
-                            child: Icon(
-                              AppIcons.refresh,
-                              size: 20,
-                              color: AdminArcticPalette.oceanBlue,
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
 
@@ -674,15 +742,12 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
                 else if (useTable)
                   _buildStudentsDataTable(filtered)
                 else if (useTwoColumns)
-                  _buildTwoColumnGrid(
-                    filtered,
-                    width - horizontalPadding * 2,
-                  )
+                  _buildTwoColumnGrid(filtered, width - horizontalPadding * 2)
                 else
                   ...filtered.map(
                     (student) => Padding(
                       padding: const EdgeInsets.only(bottom: 12),
-                      child: StudentCard(
+                      child: StudentListCard(
                         student: student,
                         onToggleStatus: (newStatus) =>
                             _toggleStudentStatus(student, newStatus),
@@ -701,43 +766,13 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
     );
   }
 
-  Widget _buildSearchField(bool hasQuery) {
-    return TextField(
-      controller: _searchController,
-      onChanged: _onSearchChanged,
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        hintText: 'Search name, email, roll no, division',
-        hintStyle: const TextStyle(
-          fontSize: 13.5,
-          color: AdminArcticPalette.textMuted,
-        ),
-        prefixIcon: const Icon(
-          AppIcons.search,
-          size: 22,
-          color: AdminArcticPalette.textSecondary,
-        ),
-        suffixIcon: hasQuery
-            ? IconButton(
-                icon: const Icon(AppIcons.close, size: 18),
-                onPressed: () {
-                  _searchController.clear();
-                  _onSearchChanged('');
-                },
-              )
-            : null,
-        contentPadding: const EdgeInsets.symmetric(vertical: 13),
-      ),
-    );
-  }
-
   Widget _buildTwoColumnGrid(List<AppUser> items, double availableWidth) {
     return ResponsiveAdminPagedGrid(
       itemCount: items.length,
       availableWidth: availableWidth,
       itemBuilder: (context, index) {
         final student = items[index];
-        return StudentCard(
+        return StudentListCard(
           student: student,
           onToggleStatus: (newStatus) =>
               _toggleStudentStatus(student, newStatus),
@@ -752,6 +787,14 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
   Widget _buildStudentsDataTable(List<AppUser> students) {
     return ResponsiveAdminDataTable.builder(
       minTableWidth: 960,
+      alwaysShowPagination: true,
+      initialRowsPerPage: 10,
+      rowsPerPageOptions: const [10, 25, 50, 100],
+      itemLabel: 'students',
+      dataRowMinHeight: 52,
+      dataRowMaxHeight: 58,
+      headingRowHeight: 46,
+      resetPageKey: _querySignatureVersion,
       enableTextSelection: true,
       columns: const [
         DataColumn(label: Text('Student')),
@@ -772,8 +815,14 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
         (student.name != null && student.name!.trim().isNotEmpty)
         ? student.name!.trim()
         : 'Student';
-    final initial = displayName[0].toUpperCase();
-    final rollNo = student.rollNo ?? '-';
+    final rollNo = (student.rollNo != null && student.rollNo!.trim().isNotEmpty)
+        ? student.rollNo!.trim()
+        : '-';
+    final mediumGroup =
+        '${student.medium ?? '-'}${(student.studentGroup ?? '').isNotEmpty ? ' • ${student.studentGroup}' : ''}';
+    final institution = (student.institution ?? '').isNotEmpty
+        ? student.institution!
+        : '—';
 
     return DataRow(
       onSelectChanged: (_) => _showStudentDetails(student),
@@ -782,47 +831,56 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: student.isActive
-                    ? AdminArcticPalette.frostWhite
-                    : const Color(0xFFEFF4F7),
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: student.isActive
-                        ? AdminArcticPalette.oceanBlue
-                        : AdminArcticPalette.textMuted,
-                  ),
-                ),
+              AdminUserAvatar(
+                name: displayName,
+                fallbackInitial: 'S',
+                isActive: student.isActive,
+                size: 34,
+                isCircular: true,
               ),
               const SizedBox(width: 10),
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 190),
+                constraints: const BoxConstraints(maxWidth: 230),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13.5,
-                        color: AdminArcticPalette.textPrimary,
-                        fontFamilyFallback: AdminArcticPalette.fontFallback,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Tooltip(
+                            message: displayName,
+                            child: Text(
+                              displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                                color: AdminArcticPalette.deepArctic,
+                                fontFamilyFallback:
+                                    AdminArcticPalette.fontFallback,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (student.mustChangePassword) ...[
+                          const SizedBox(width: 6),
+                          const AdminTempPassBadge(showKeyIcon: true),
+                        ],
+                      ],
                     ),
-                    Text(
-                      student.email,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: AdminArcticPalette.textSecondary,
+                    Tooltip(
+                      message: student.email,
+                      child: Text(
+                        student.email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: AdminArcticPalette.textSecondary,
+                        ),
                       ),
                     ),
                   ],
@@ -833,18 +891,17 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
         ),
         DataCell(
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
             decoration: BoxDecoration(
-              color: AdminArcticPalette.frostWhite,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AdminArcticPalette.iceBlue),
+              color: const Color(0xFFDCF4FC),
+              borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               'Roll #$rollNo',
               style: const TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
-                color: AdminArcticPalette.oceanBlue,
+                color: AdminArcticPalette.deepArctic,
               ),
             ),
           ),
@@ -853,90 +910,64 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
           Text(
             'Std ${student.studentClass ?? '-'} • Div ${student.division ?? '-'}',
             style: const TextStyle(
-              fontSize: 13,
-              color: AdminArcticPalette.textPrimary,
+              fontSize: 12.5,
+              color: AdminArcticPalette.deepArctic,
             ),
           ),
         ),
         DataCell(
-          Text(
-            '${student.medium ?? '-'}${(student.studentGroup ?? '').isNotEmpty ? ' • ${student.studentGroup}' : ''}',
-            style: const TextStyle(
-              fontSize: 13,
-              color: AdminArcticPalette.textSecondary,
-              fontFamilyFallback: AdminArcticPalette.fontFallback,
-            ),
-          ),
-        ),
-        DataCell(
-          Text(
-            (student.institution ?? '').isNotEmpty ? student.institution! : '—',
-            style: const TextStyle(
-              fontSize: 13,
-              color: AdminArcticPalette.textPrimary,
-            ),
-          ),
-        ),
-        DataCell(
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color:
-                  (student.isActive
-                          ? AdminArcticPalette.success
-                          : AdminArcticPalette.error)
-                      .withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              student.isActive ? 'Active' : 'Disabled',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: student.isActive
-                    ? AdminArcticPalette.success
-                    : AdminArcticPalette.error,
-              ),
-            ),
-          ),
-        ),
-        DataCell(
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                icon: const Icon(AppIcons.infoOutline, size: 17),
-                tooltip: 'Details',
-                color: AdminArcticPalette.oceanBlue,
-                onPressed: () => _showStudentDetails(student),
-              ),
-              IconButton(
-                icon: const Icon(AppIcons.editOutline, size: 17),
-                tooltip: 'Edit',
-                color: AdminArcticPalette.oceanBlue,
-                onPressed: () => _editStudent(student),
-              ),
-              IconButton(
-                icon: const Icon(AppIcons.lockReset, size: 17),
-                tooltip: 'Reset Password',
-                color: AdminArcticPalette.oceanBlue,
-                onPressed: () => _showResetPasswordDialog(student),
-              ),
-              IconButton(
-                icon: Icon(
-                  student.isActive
-                      ? AppIcons.block
-                      : AppIcons.checkCircleOutline,
-                  size: 17,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 155),
+            child: Tooltip(
+              message: mediumGroup,
+              child: Text(
+                mediumGroup,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AdminArcticPalette.textSecondary,
+                  fontFamilyFallback: AdminArcticPalette.fontFallback,
                 ),
-                tooltip: student.isActive ? 'Disable' : 'Enable',
-                color: student.isActive
-                    ? AdminArcticPalette.error
-                    : AdminArcticPalette.success,
-                onPressed: () =>
-                    _toggleStudentStatus(student, !student.isActive),
               ),
-            ],
+            ),
+          ),
+        ),
+        DataCell(
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 150),
+            child: Tooltip(
+              message: institution,
+              child: Text(
+                institution,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AdminArcticPalette.deepArctic,
+                ),
+              ),
+            ),
+          ),
+        ),
+        DataCell(AdminUserStatusBadge(isActive: student.isActive)),
+        DataCell(
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AdminUserActionsMenu(
+              isActive: student.isActive,
+              tooltip: 'Student actions',
+              detailsLabel: 'View Details',
+              editLabel: 'Edit Student',
+              resetPasswordLabel: 'Reset Password',
+              disableLabel: 'Disable Student',
+              enableLabel: 'Enable Student',
+              onViewDetails: () => _showStudentDetails(student),
+              onEdit: () => _editStudent(student),
+              onResetPassword: () => _showResetPasswordDialog(student),
+              onToggleStatus: (newStatus) =>
+                  _toggleStudentStatus(student, newStatus),
+            ),
           ),
         ),
       ],
@@ -945,7 +976,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
 
   // ───────────────────────── Pieces ─────────────────────────
 
-  Widget _buildMinimalFilterBar({
+  List<Widget> _buildFilterControls({
     required int total,
     required int active,
     required int disabled,
@@ -953,294 +984,54 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
     required int std12,
     required bool isFiltering,
   }) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Row(
-        children: [
-          // 1. Filter button with active count
-          _buildFilterButton(
-            total: total,
-            active: active,
-            disabled: disabled,
-            std11: std11,
-            std12: std12,
-          ),
-          const SizedBox(width: 8),
-
-          // 2. Status Dropdown Pill
-          _buildFilterDropdownPill(
-            label: 'Status',
-            currentValue: _filterStatus,
-            displayValue: _filterStatus == 'all'
-                ? null
-                : (_filterStatus == 'active' ? 'Active' : 'Disabled'),
-            items: [
-              _FilterOption('all', 'All Status ($total)'),
-              _FilterOption('active', 'Active ($active)'),
-              _FilterOption('disabled', 'Disabled ($disabled)'),
-            ],
-            onSelected: _setFilterStatus,
-          ),
-          const SizedBox(width: 8),
-
-          // 3. Class Dropdown Pill
-          _buildFilterDropdownPill(
-            label: 'Class',
-            currentValue: _filterClass,
-            displayValue: _filterClass == 'all' ? null : 'Std $_filterClass',
-            items: [
-              const _FilterOption('all', 'All Classes'),
-              _FilterOption('11', 'Std 11 ($std11)'),
-              _FilterOption('12', 'Std 12 ($std12)'),
-            ],
-            onSelected: _setFilterClass,
-          ),
-          const SizedBox(width: 8),
-
-          // 4. Medium Dropdown Pill
-          _buildFilterDropdownPill(
-            label: 'Medium',
-            currentValue: _filterMedium,
-            displayValue: _filterMedium == 'all' ? null : _filterMedium,
-            items: const [
-              _FilterOption('all', 'All Mediums'),
-              _FilterOption('English', 'English'),
-              _FilterOption('Gujarati', 'Gujarati'),
-            ],
-            onSelected: _setFilterMedium,
-          ),
-
-          // 5. Reset button if filtering
-          if (isFiltering) ...[
-            const SizedBox(width: 8),
-            _buildClearFiltersPill(),
-          ],
+    return [
+      AdminFilterSheetButton(
+        activeCount: _activeFilterCount,
+        onTap: () => _showFilterBottomSheet(
+          total: total,
+          active: active,
+          disabled: disabled,
+          std11: std11,
+          std12: std12,
+        ),
+      ),
+      AdminFilterPillDropdown(
+        label: 'Status',
+        currentValue: _filterStatus,
+        displayValue: _filterStatus == 'all'
+            ? null
+            : (_filterStatus == 'active' ? 'Active' : 'Disabled'),
+        items: [
+          AdminFilterOption('all', 'All Status ($total)'),
+          AdminFilterOption('active', 'Active ($active)'),
+          AdminFilterOption('disabled', 'Disabled ($disabled)'),
         ],
+        onSelected: _setFilterStatus,
       ),
-    );
-  }
-
-  Widget _buildFilterButton({
-    required int total,
-    required int active,
-    required int disabled,
-    required int std11,
-    required int std12,
-  }) {
-    final count = _activeFilterCount;
-    final isActive = count > 0;
-    return InkWell(
-      onTap: () => _showFilterBottomSheet(
-        total: total,
-        active: active,
-        disabled: disabled,
-        std11: std11,
-        std12: std12,
+      AdminFilterPillDropdown(
+        label: 'Class',
+        currentValue: _filterClass,
+        displayValue: _filterClass == 'all' ? null : 'Std $_filterClass',
+        items: [
+          const AdminFilterOption('all', 'All Classes'),
+          AdminFilterOption('11', 'Std 11 ($std11)'),
+          AdminFilterOption('12', 'Std 12 ($std12)'),
+        ],
+        onSelected: _setFilterClass,
       ),
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
-        decoration: BoxDecoration(
-          color: isActive
-              ? AdminArcticPalette.oceanBlue
-              : AdminArcticPalette.cardSurface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isActive
-                ? AdminArcticPalette.oceanBlue
-                : AdminArcticPalette.cardBorder,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.02),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              AppIcons.tune,
-              size: 15,
-              color: isActive ? Colors.white : AdminArcticPalette.textPrimary,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              'Filters',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w700,
-                color: isActive ? Colors.white : AdminArcticPalette.textPrimary,
-              ),
-            ),
-            if (isActive) ...[
-              const SizedBox(width: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  '$count',
-                  style: const TextStyle(
-                    color: AdminArcticPalette.oceanBlue,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
+      AdminFilterPillDropdown(
+        label: 'Medium',
+        currentValue: _filterMedium,
+        displayValue: _filterMedium == 'all' ? null : _filterMedium,
+        items: const [
+          AdminFilterOption('all', 'All Mediums'),
+          AdminFilterOption('English', 'English'),
+          AdminFilterOption('Gujarati', 'Gujarati'),
+        ],
+        onSelected: _setFilterMedium,
       ),
-    );
-  }
-
-  Widget _buildFilterDropdownPill({
-    required String label,
-    required String currentValue,
-    required String? displayValue,
-    required List<_FilterOption> items,
-    required ValueChanged<String> onSelected,
-  }) {
-    final isActive = currentValue != 'all';
-    final title = isActive ? '$label: $displayValue' : label;
-
-    return Theme(
-      data: Theme.of(context).copyWith(
-        popupMenuTheme: PopupMenuThemeData(
-          color: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: AdminArcticPalette.cardBorder),
-          ),
-          elevation: 6,
-        ),
-      ),
-      child: PopupMenuButton<String>(
-        onSelected: onSelected,
-        tooltip: 'Filter by $label',
-        position: PopupMenuPosition.under,
-        offset: const Offset(0, 6),
-        itemBuilder: (ctx) => items.map((item) {
-          final isItemSelected = item.value == currentValue;
-          return PopupMenuItem<String>(
-            value: item.value,
-            height: 38,
-            child: Row(
-              children: [
-                Icon(
-                  isItemSelected
-                      ? AppIcons.checkCircle
-                      : AppIcons.radioUnchecked,
-                  size: 16,
-                  color: isItemSelected
-                      ? AdminArcticPalette.oceanBlue
-                      : AdminArcticPalette.textMuted,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  item.label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: isItemSelected
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: isItemSelected
-                        ? AdminArcticPalette.oceanBlue
-                        : AdminArcticPalette.textPrimary,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7.5),
-          decoration: BoxDecoration(
-            color: isActive
-                ? AdminArcticPalette.frostWhite
-                : AdminArcticPalette.cardSurface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isActive
-                  ? AdminArcticPalette.arcticBlue.withValues(alpha: 0.45)
-                  : AdminArcticPalette.cardBorder,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.02),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                  color: isActive
-                      ? AdminArcticPalette.oceanBlue
-                      : AdminArcticPalette.textSecondary,
-                ),
-              ),
-              const SizedBox(width: 3),
-              Icon(
-                AppIcons.arrowDropDown,
-                size: 16,
-                color: isActive
-                    ? AdminArcticPalette.oceanBlue
-                    : AdminArcticPalette.textSecondary,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildClearFiltersPill() {
-    return InkWell(
-      onTap: _clearAllFilters,
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7.5),
-        decoration: BoxDecoration(
-          color: AdminArcticPalette.frostWhite,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AdminArcticPalette.cardBorder),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              AppIcons.close,
-              size: 14,
-              color: AdminArcticPalette.textSecondary,
-            ),
-            SizedBox(width: 4),
-            Text(
-              'Reset',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AdminArcticPalette.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+      if (isFiltering) AdminResetFiltersPill(onTap: _clearAllFilters),
+    ];
   }
 
   void _showFilterBottomSheet({
@@ -1257,169 +1048,189 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
       builder: (ctx) => AdminArcticThemeScope(
         child: StatefulBuilder(
           builder: (ctx, setSheetState) {
-          return Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 30),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AdminArcticPalette.cardBorder,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Filter Students',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                              color: AdminArcticPalette.textPrimary,
+            return Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 30),
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 40,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: AdminArcticPalette.cardBorder,
+                              borderRadius: BorderRadius.circular(2),
                             ),
                           ),
-                          TextButton(
-                            onPressed: () {
-                              _clearAllFilters();
-                              setSheetState(() {});
-                              Navigator.pop(ctx);
-                            },
-                            child: const Text('Reset All'),
+                        ),
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Filter Students',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: AdminArcticPalette.textPrimary,
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () {
+                                _clearAllFilters();
+                                setSheetState(() {});
+                                Navigator.pop(ctx);
+                              },
+                              child: const Text('Reset All'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Account Status',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: AdminArcticPalette.textSecondary,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Account Status',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: AdminArcticPalette.textSecondary,
                         ),
-                      ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      _sheetChip('All', _filterStatus == 'all', () {
-                        _setFilterStatus('all');
-                        setSheetState(() {});
-                      }),
-                      _sheetChip(
-                        'Active ($active)',
-                        _filterStatus == 'active',
-                        () {
-                          _setFilterStatus('active');
-                          setSheetState(() {});
-                        },
-                      ),
-                      _sheetChip(
-                        'Disabled ($disabled)',
-                        _filterStatus == 'disabled',
-                        () {
-                          _setFilterStatus('disabled');
-                          setSheetState(() {});
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Class / Standard',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      color: AdminArcticPalette.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      _sheetChip('All', _filterClass == 'all', () {
-                        _setFilterClass('all');
-                        setSheetState(() {});
-                      }),
-                      _sheetChip('Std 11 ($std11)', _filterClass == '11', () {
-                        _setFilterClass('11');
-                        setSheetState(() {});
-                      }),
-                      _sheetChip('Std 12 ($std12)', _filterClass == '12', () {
-                        _setFilterClass('12');
-                        setSheetState(() {});
-                      }),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Medium',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                      color: AdminArcticPalette.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      _sheetChip('All', _filterMedium == 'all', () {
-                        _setFilterMedium('all');
-                        setSheetState(() {});
-                      }),
-                      _sheetChip('English', _filterMedium == 'English', () {
-                        _setFilterMedium('English');
-                        setSheetState(() {});
-                      }),
-                      _sheetChip('Gujarati', _filterMedium == 'Gujarati', () {
-                        _setFilterMedium('Gujarati');
-                        setSheetState(() {});
-                      }),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AdminArcticPalette.oceanBlue,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            _sheetChip('All', _filterStatus == 'all', () {
+                              _setFilterStatus('all');
+                              setSheetState(() {});
+                            }),
+                            _sheetChip(
+                              'Active ($active)',
+                              _filterStatus == 'active',
+                              () {
+                                _setFilterStatus('active');
+                                setSheetState(() {});
+                              },
+                            ),
+                            _sheetChip(
+                              'Disabled ($disabled)',
+                              _filterStatus == 'disabled',
+                              () {
+                                _setFilterStatus('disabled');
+                                setSheetState(() {});
+                              },
+                            ),
+                          ],
                         ),
-                      ),
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(
-                        'Show ${_filteredCache.length} Students',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Class / Standard',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: AdminArcticPalette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            _sheetChip('All', _filterClass == 'all', () {
+                              _setFilterClass('all');
+                              setSheetState(() {});
+                            }),
+                            _sheetChip(
+                              'Std 11 ($std11)',
+                              _filterClass == '11',
+                              () {
+                                _setFilterClass('11');
+                                setSheetState(() {});
+                              },
+                            ),
+                            _sheetChip(
+                              'Std 12 ($std12)',
+                              _filterClass == '12',
+                              () {
+                                _setFilterClass('12');
+                                setSheetState(() {});
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Medium',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                            color: AdminArcticPalette.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            _sheetChip('All', _filterMedium == 'all', () {
+                              _setFilterMedium('all');
+                              setSheetState(() {});
+                            }),
+                            _sheetChip(
+                              'English',
+                              _filterMedium == 'English',
+                              () {
+                                _setFilterMedium('English');
+                                setSheetState(() {});
+                              },
+                            ),
+                            _sheetChip(
+                              'Gujarati',
+                              _filterMedium == 'Gujarati',
+                              () {
+                                _setFilterMedium('Gujarati');
+                                setSheetState(() {});
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 22),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 46,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AdminArcticPalette.oceanBlue,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () => Navigator.pop(ctx),
+                            child: Text(
+                              'Show ${_filteredCache.length} Students',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-            ),
-          ),
-        );
-        },
+            );
+          },
         ),
       ),
     );
@@ -1578,65 +1389,3 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
 }
 
 // ───────────────────────── Small widgets & models ─────────────────────────
-
-class _FilterOption {
-  final String value;
-  final String label;
-  const _FilterOption(this.value, this.label);
-}
-
-class _StatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-      decoration: BoxDecoration(
-        color: AdminArcticPalette.cardSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-        boxShadow: AdminArcticPalette.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 24,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                color: color,
-              ),
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: AdminArcticPalette.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}

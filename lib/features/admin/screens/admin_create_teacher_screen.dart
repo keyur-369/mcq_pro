@@ -1,20 +1,21 @@
+import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/utils/academic_year_utils.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
 import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
-import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
+import 'package:mcq_test_app/features/admin/widgets/teacher_form_components.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/institution_config.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
+/// Responsive Arctic Ice screen for creating a teacher account or editing
+/// an existing teacher's academic teaching scopes across Mobile, Tablet, and Web.
 class AdminCreateTeacherScreen extends StatefulWidget {
   final AppUser? teacher;
   const AdminCreateTeacherScreen({super.key, this.teacher});
@@ -25,6 +26,9 @@ class AdminCreateTeacherScreen extends StatefulWidget {
 }
 
 class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
+  static final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -38,8 +42,15 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
   String? _selectedInstitution;
   late List<String> _availableAcademicYears;
   String _selectedAcademicYear = '2026-2027';
+
   bool _isLoading = false;
   bool _isLoadingScopes = false;
+  bool _obscurePassword = false;
+  bool _copiedRecently = false;
+  Timer? _copyFeedbackTimer;
+
+  String? _backendEmailError;
+  Map<String, String> _scopeValidationErrors = const {};
 
   bool get isEditing => widget.teacher != null;
 
@@ -87,8 +98,17 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
       } else {
         _selectedAcademicYear = AcademicYearUtils.getCurrentAcademicYear();
       }
-      _generateRandomPassword();
+      _generateRandomPassword(triggerState: false);
     }
+  }
+
+  @override
+  void dispose() {
+    _copyFeedbackTimer?.cancel();
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
   }
 
   Future<void> _pickAcademicYearFromCalendar() async {
@@ -129,44 +149,59 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     );
     final res = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Academic Year / Batch'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter academic session batch (e.g. 2028-2029 or 2029-2030):',
-              style: AppTextStyles.supporting,
+      builder: (ctx) => AdminArcticThemeScope(
+        child: AlertDialog(
+          backgroundColor: AdminArcticPalette.cardSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: const BorderSide(color: AdminArcticPalette.cardBorder),
+          ),
+          title: const Text(
+            'Add Academic Year / Batch',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AdminArcticPalette.deepArctic,
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                labelText: 'Academic Year',
-                hintText: 'YYYY-YYYY',
-                prefixIcon: Icon(AppIcons.schoolOutline),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Enter academic session batch (e.g. 2028-2029 or 2029-2030):',
+                style: AppTextStyles.supporting,
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                decoration: const InputDecoration(
+                  labelText: 'Academic Year',
+                  hintText: 'YYYY-YYYY',
+                  prefixIcon: Icon(AppIcons.schoolOutline),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final text = controller.text.trim();
+                if (text.isNotEmpty) {
+                  Navigator.pop(ctx, text);
+                }
+              },
+              child: const Text('Add & Select'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.isNotEmpty) {
-                Navigator.pop(ctx, text);
-              }
-            },
-            child: const Text('Add & Select'),
-          ),
-        ],
       ),
     );
+    controller.dispose();
 
     if (res != null && res.isNotEmpty) {
       setState(() {
@@ -179,23 +214,41 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  void _generateRandomPassword() {
+  void _generateRandomPassword({bool triggerState = true}) {
     // Use clear alphanumeric characters (no confusing symbols like #, !, @)
     const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    final rnd = Random();
+    final rnd = Random.secure();
     final pass = List.generate(
       8,
       (_) => chars[rnd.nextInt(chars.length)],
     ).join();
     _passwordController.text = pass;
+    if (triggerState && mounted) {
+      _copyFeedbackTimer?.cancel();
+      setState(() => _copiedRecently = false);
+    }
+  }
+
+  void _copyPassword() {
+    final pw = _passwordController.text;
+    if (pw.isEmpty) return;
+
+    Clipboard.setData(ClipboardData(text: pw));
+    _copyFeedbackTimer?.cancel();
+    setState(() => _copiedRecently = true);
+    _copyFeedbackTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copiedRecently = false);
+    });
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Password copied to clipboard'),
+          backgroundColor: AdminArcticPalette.success,
+          duration: Duration(seconds: 2),
+        ),
+      );
   }
 
   Future<void> _loadTeacherAssignments() async {
@@ -225,7 +278,6 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
             if (a.subject.isNotEmpty) _selectedSubjects.add(a.subject);
           }
 
-          // Ensure every selected standard has an entry
           for (final std in _selectedStandards) {
             _standardDivisions.putIfAbsent(std, () => <String>{});
           }
@@ -304,90 +356,116 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     ];
   }
 
-  void _saveTeacher() async {
+  void _clearScopeError(String key) {
+    if (_scopeValidationErrors.containsKey(key)) {
+      final updated = Map<String, String>.from(_scopeValidationErrors)
+        ..remove(key);
+      _scopeValidationErrors = updated;
+    }
+  }
+
+  void _showAlertSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          backgroundColor: AdminArcticPalette.oceanBlue,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+  }
+
+  Future<void> _saveTeacher() async {
+    if (_isLoading) return;
+
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _backendEmailError = null;
+      _scopeValidationErrors = const {};
+    });
+
+    final formValid = _formKey.currentState?.validate() ?? false;
+
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
-    if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter the teacher\'s name')),
-      );
+    if (!formValid) {
+      if (name.isEmpty) {
+        _showAlertSnackBar("Please enter the teacher's name");
+      } else if (!isEditing && email.isEmpty) {
+        _showAlertSnackBar('Please fill all required account details');
+      } else if (!isEditing && !_emailPattern.hasMatch(email)) {
+        _showAlertSnackBar('Please enter a valid login email address');
+      } else if (!isEditing && password.isEmpty) {
+        _showAlertSnackBar('Please fill all required account details');
+      }
       return;
     }
 
-    if (!isEditing && (email.isEmpty || password.isEmpty)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill all required account details'),
-        ),
-      );
-      return;
-    }
+    final scopeErrors = <String, String>{};
+    String? firstScopeAlert;
 
     if (_selectedInstitution == null || _selectedInstitution!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select an Institution')),
-      );
-      return;
+      scopeErrors['institution'] = 'Please select an institution.';
+      firstScopeAlert ??= 'Please select an Institution';
     }
 
     if (_selectedStandards.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one Standard')),
-      );
-      return;
+      scopeErrors['standards'] = 'Please select at least one standard.';
+      firstScopeAlert ??= 'Please select at least one Standard';
     }
 
     // Validate that each selected standard has at least one division selected
-    for (final std in _selectedStandards) {
-      final divs = _standardDivisions[std];
-      if (divs == null || divs.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Please select at least one Division for Standard $std',
-            ),
-          ),
-        );
-        return;
+    if (_selectedInstitution != null && _selectedStandards.isNotEmpty) {
+      for (final std in (_selectedStandards.toList()..sort())) {
+        final divs = _standardDivisions[std];
+        if (divs == null || divs.isEmpty) {
+          final msg = 'Please select at least one Division for Standard $std';
+          scopeErrors['divisions'] = '$msg.';
+          firstScopeAlert ??= msg;
+          break;
+        }
       }
-    }
 
-    // Validate divisions against the selected institution's configured divisions
-    final allowedDivs = (_currentInstitutionConfig?.divisions ?? const [])
-        .map((d) => d.toUpperCase())
-        .toSet();
-    if (allowedDivs.isNotEmpty) {
-      for (final std in _selectedStandards) {
-        final divs = _standardDivisions[std] ?? {};
-        final invalid = divs
-            .where((d) => !allowedDivs.contains(d.toUpperCase()))
-            .toList();
-        if (invalid.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Invalid divisions for Standard $std in $_selectedInstitution. Allowed: ${allowedDivs.join(', ')}.',
-              ),
-            ),
-          );
-          return;
+      // Validate divisions against the selected institution's configured divisions
+      final allowedDivs = (_currentInstitutionConfig?.divisions ?? const [])
+          .map((d) => d.toUpperCase())
+          .toSet();
+      if (allowedDivs.isNotEmpty && !scopeErrors.containsKey('divisions')) {
+        for (final std in (_selectedStandards.toList()..sort())) {
+          final divs = _standardDivisions[std] ?? {};
+          final invalid = divs
+              .where((d) => !allowedDivs.contains(d.toUpperCase()))
+              .toList();
+          if (invalid.isNotEmpty) {
+            final msg =
+                'Invalid divisions for Standard $std in $_selectedInstitution. Allowed: ${allowedDivs.join(', ')}.';
+            scopeErrors['divisions'] = msg;
+            firstScopeAlert ??= msg;
+            break;
+          }
         }
       }
     }
 
     if (_selectedMediums.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one Medium')),
-      );
-      return;
+      scopeErrors['mediums'] = 'Please select at least one medium.';
+      firstScopeAlert ??= 'Please select at least one Medium';
     }
 
     if (_selectedSubjects.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one Subject')),
-      );
+      scopeErrors['subjects'] = 'Please select at least one subject.';
+      firstScopeAlert ??= 'Please select at least one Subject';
+    }
+
+    if (scopeErrors.isNotEmpty) {
+      setState(() => _scopeValidationErrors = scopeErrors);
+      if (firstScopeAlert != null) {
+        _showAlertSnackBar(firstScopeAlert);
+      }
       return;
     }
 
@@ -445,8 +523,13 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
             barrierDismissible: false,
             builder: (ctx) => AdminArcticThemeScope(
               child: AlertDialog(
-                title: Row(
-                  children: const [
+                backgroundColor: AdminArcticPalette.cardSurface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: const BorderSide(color: AdminArcticPalette.cardBorder),
+                ),
+                title: const Row(
+                  children: [
                     Icon(
                       AppIcons.checkCircle,
                       color: AdminArcticPalette.success,
@@ -479,7 +562,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
                           color: AdminArcticPalette.frostWhite,
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(12),
                           border: Border.all(
                             color: AdminArcticPalette.cardBorder,
                           ),
@@ -576,19 +659,24 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     } catch (e) {
       if (mounted) {
         String errStr = e.toString().replaceAll('Exception:', '').trim();
-        if (errStr.contains('user_already_exists') ||
+        final isDuplicateEmail =
+            errStr.contains('user_already_exists') ||
             errStr.contains('already registered') ||
-            errStr.contains('already exists')) {
+            errStr.contains('already exists');
+        if (isDuplicateEmail) {
           errStr =
               'Email "$email" is already registered in Supabase. Please use a different/unique email address for this teacher.';
+          setState(() => _backendEmailError = errStr);
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(errStr),
-            backgroundColor: AdminArcticPalette.error,
-            duration: const Duration(seconds: 5),
-          ),
-        );
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(errStr),
+              backgroundColor: AdminArcticPalette.error,
+              duration: const Duration(seconds: 5),
+            ),
+          );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -597,675 +685,203 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final standardOptions =
+        _currentInstitutionConfig?.standards ?? const ['11', '12'];
+
+    final accountCard = TeacherAccountDetailsCard(
+      isEditing: isEditing,
+      nameController: _nameController,
+      emailController: _emailController,
+      passwordController: _passwordController,
+      obscurePassword: _obscurePassword,
+      copiedRecently: _copiedRecently,
+      backendEmailError: _backendEmailError,
+      onTogglePasswordVisibility: () {
+        setState(() => _obscurePassword = !_obscurePassword);
+      },
+      onCopyPassword: _copyPassword,
+      onRegeneratePassword: _generateRandomPassword,
+      nameValidator: (val) {
+        if (val == null || val.trim().isEmpty) {
+          return 'Please enter the teacher\'s full name.';
+        }
+        return null;
+      },
+      emailValidator: isEditing
+          ? null
+          : (val) {
+              final trimmed = val?.trim() ?? '';
+              if (trimmed.isEmpty) {
+                return 'Please enter the teacher\'s login email / ID.';
+              }
+              if (!_emailPattern.hasMatch(trimmed)) {
+                return 'Please enter a valid email address (e.g. teacher@school.org).';
+              }
+              return null;
+            },
+      passwordValidator: isEditing
+          ? null
+          : (val) {
+              if (val == null || val.trim().isEmpty) {
+                return 'Please enter or generate a temporary password.';
+              }
+              return null;
+            },
+      onEmailChanged: (_) {
+        if (_backendEmailError != null) {
+          setState(() => _backendEmailError = null);
+        }
+      },
+    );
+
+    final scopeCard = TeachingScopeCard(
+      isLoadingScopes: _isLoadingScopes,
+      standardOptions: standardOptions,
+      selectedStandards: _selectedStandards,
+      institutions: _institutions,
+      selectedInstitution: _selectedInstitution,
+      availableAcademicYears: _availableAcademicYears,
+      selectedAcademicYear: _selectedAcademicYear,
+      divisionOptions: _divisionOptions,
+      standardDivisions: _standardDivisions,
+      selectedMediums: _selectedMediums,
+      selectedSubjects: _selectedSubjects,
+      validationErrors: _scopeValidationErrors,
+      onToggleStandard: (std, selected) {
+        setState(() {
+          _clearScopeError('standards');
+          _clearScopeError('divisions');
+          if (selected) {
+            _selectedStandards.add(std);
+            _standardDivisions.putIfAbsent(std, () => <String>{});
+          } else {
+            _selectedStandards.remove(std);
+            _standardDivisions.remove(std);
+          }
+        });
+      },
+      onSelectInstitution: (inst) {
+        setState(() {
+          _clearScopeError('institution');
+          _clearScopeError('standards');
+          _clearScopeError('divisions');
+          if (_selectedInstitution != inst.name) {
+            _selectedInstitution = inst.name;
+            _selectedStandards
+              ..clear()
+              ..addAll(inst.standards);
+            _standardDivisions.clear();
+            for (final std in _selectedStandards) {
+              _standardDivisions[std] = <String>{};
+            }
+          }
+        });
+      },
+      onAcademicYearChanged: (val) {
+        setState(() => _selectedAcademicYear = val);
+      },
+      onPickYearFromCalendar: _pickAcademicYearFromCalendar,
+      onRequestCustomYear: _showCustomYearDialog,
+      onToggleDivision: (std, division, selected) {
+        setState(() {
+          _clearScopeError('divisions');
+          final setForStd = _standardDivisions.putIfAbsent(
+            std,
+            () => <String>{},
+          );
+          if (selected) {
+            setForStd.add(division);
+          } else {
+            setForStd.remove(division);
+          }
+        });
+      },
+      onToggleSelectAllDivisions: (std, selectAll) {
+        setState(() {
+          _clearScopeError('divisions');
+          final setForStd = _standardDivisions.putIfAbsent(
+            std,
+            () => <String>{},
+          );
+          if (selectAll) {
+            setForStd.addAll(_divisionOptions.map((d) => d['val']!));
+          } else {
+            setForStd.clear();
+          }
+        });
+      },
+      onToggleMedium: (med, selected) {
+        setState(() {
+          _clearScopeError('mediums');
+          if (med == 'Both') {
+            if (selected) {
+              _selectedMediums
+                ..clear()
+                ..add('Both');
+            } else {
+              _selectedMediums.remove('Both');
+            }
+          } else {
+            _selectedMediums.remove('Both');
+            if (selected) {
+              _selectedMediums.add(med);
+            } else {
+              _selectedMediums.remove(med);
+            }
+          }
+        });
+      },
+      onToggleSubject: (sub, selected) {
+        setState(() {
+          _clearScopeError('subjects');
+          if (selected) {
+            _selectedSubjects.add(sub);
+          } else {
+            _selectedSubjects.remove(sub);
+          }
+        });
+      },
+    );
+
     return AdminArcticThemeScope(
-      child: Scaffold(
-        backgroundColor: AdminArcticPalette.pageBackgroundTop,
-        appBar: AppBar(
-          title: Text(isEditing ? 'Edit Teacher & Scope' : 'Add Teacher & Scope'),
-        ),
-        body: AdminArcticBackground(
-          maxWidth: 720,
-          child: SafeArea(
-            child: AnimatedPage(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AdminArcticCard(
-                      padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isEditing
-                              ? 'Teacher Account Info'
-                              : 'Teacher Account Details',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _nameController,
-                          decoration: const InputDecoration(
-                            labelText: 'Full Name',
-                            prefixIcon: Icon(AppIcons.personOutline),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _emailController,
-                          enabled: !isEditing,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: InputDecoration(
-                            labelText: 'Login Email / ID',
-                            hintText: 'e.g. teacher.patel@school.org',
-                            helperText: isEditing
-                                ? 'Login ID cannot be modified once registered'
-                                : 'Must be a unique email address not already registered',
-                            prefixIcon: const Icon(AppIcons.atSign),
-                          ),
-                        ),
-                        if (!isEditing) ...[
-                          const SizedBox(height: 14),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _passwordController,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Temporary Password',
-                                    prefixIcon: Icon(AppIcons.key),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              IconButton(
-                                onPressed: () {
-                                  final pw = _passwordController.text;
-                                  if (pw.isNotEmpty) {
-                                    Clipboard.setData(ClipboardData(text: pw));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Password copied to clipboard',
-                                        ),
-                                        duration: Duration(seconds: 2),
-                                      ),
-                                    );
-                                  }
-                                },
-                                icon: const Icon(AppIcons.copy, size: 20),
-                                tooltip: 'Copy Password',
-                              ),
-                              IconButton(
-                                onPressed: _generateRandomPassword,
-                                icon: const Icon(AppIcons.refresh),
-                                tooltip: 'Regenerate Password',
-                              ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // Teaching Scope Assignment Card
-                  AdminArcticCard(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Text(
-                                'Assign Teaching Scopes',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 16,
-                                ),
-                              ),
-                            ),
-                            if (_isLoadingScopes)
-                              const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Teacher will ONLY have access to tests and students matching assigned scopes.',
-                          style: AppTextStyles.supporting,
-                        ),
-                        const SizedBox(height: 18),
-
-                        // 1. Standards (Classes) — selectable chips
-                        const Text(
-                          'Standards (Classes)',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: (_currentInstitutionConfig?.standards ??
-                                  const ['11', '12'])
-                              .map((std) {
-                            final isSel = _selectedStandards.contains(std);
-                            return FilterChip(
-                              showCheckmark: false,
-                              label: Text('Standard $std'),
-                              labelStyle: TextStyle(
-                                color: isSel
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                              selected: isSel,
-                              onSelected: (val) {
-                                setState(() {
-                                  if (val) {
-                                    _selectedStandards.add(std);
-                                    _standardDivisions.putIfAbsent(
-                                      std,
-                                      () => <String>{},
-                                    );
-                                  } else {
-                                    _selectedStandards.remove(std);
-                                    _standardDivisions.remove(std);
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 2. Institution — Sharda mandir and Tuition ACC selectable chips
-                        const Text(
-                          'Institution',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: _institutions.map((inst) {
-                            final isSel =
-                                _selectedInstitution?.toLowerCase() ==
-                                inst.name.toLowerCase();
-                            return ChoiceChip(
-                              showCheckmark: false,
-                              label: Text(inst.name),
-                              labelStyle: TextStyle(
-                                color: isSel
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                              selected: isSel,
-                              onSelected: (val) {
-                                setState(() {
-                                  if (_selectedInstitution != inst.name) {
-                                    _selectedInstitution = inst.name;
-                                    _selectedStandards
-                                      ..clear()
-                                      ..addAll(inst.standards);
-                                    _standardDivisions.clear();
-                                    for (final std in _selectedStandards) {
-                                      _standardDivisions[std] = <String>{};
-                                    }
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 3. Academic Year — dynamic dropdown with calendar picker
-                        const Text(
-                          'Academic Year',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                isExpanded: true,
-                                initialValue:
-                                    _availableAcademicYears.contains(
-                                      _selectedAcademicYear,
-                                    )
-                                    ? _selectedAcademicYear
-                                    : _availableAcademicYears.first,
-                                dropdownColor: AdminArcticPalette.cardSurface,
-                                iconEnabledColor: AdminArcticPalette.oceanBlue,
-                                style: const TextStyle(
-                                  color: AdminArcticPalette.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                decoration: const InputDecoration(
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                ),
-                                items: [
-                                  ..._availableAcademicYears.map(
-                                    (e) => DropdownMenuItem(
-                                      value: e,
-                                      child: Text(
-                                        e,
-                                        style: const TextStyle(
-                                          color: AdminArcticPalette.textPrimary,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                        maxLines: 1,
-                                      ),
-                                    ),
-                                  ),
-                                  const DropdownMenuItem(
-                                    value: '__custom__',
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          AppIcons.addCircleOutline,
-                                          size: 16,
-                                          color: AdminArcticPalette.oceanBlue,
-                                        ),
-                                        SizedBox(width: 8),
-                                        Text(
-                                          '+ Custom Batch / Year...',
-                                          style: TextStyle(
-                                            color: AdminArcticPalette.oceanBlue,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                onChanged: (val) {
-                                  if (val == '__custom__') {
-                                    _showCustomYearDialog();
-                                  } else if (val != null) {
-                                    setState(() => _selectedAcademicYear = val);
-                                  }
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: _pickAcademicYearFromCalendar,
-                              icon: const Icon(
-                                AppIcons.calendarMonth,
-                                color: AdminArcticPalette.oceanBlue,
-                              ),
-                              tooltip: 'Pick Academic Year from Calendar',
-                              style: IconButton.styleFrom(
-                                backgroundColor: AdminArcticPalette.frostWhite,
-                                padding: const EdgeInsets.all(12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  side: const BorderSide(
-                                    color: AdminArcticPalette.cardBorder,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 4. Divisions / Groups — separate chip set per selected standard
-                        const Text(
-                          'Divisions / Groups',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        if (_selectedInstitution == null)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AdminArcticPalette.frostWhite,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AdminArcticPalette.cardBorder,
-                              ),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  AppIcons.touchApp,
-                                  size: 18,
-                                  color: AdminArcticPalette.textMuted,
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Please select an institution above to choose divisions',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: AdminArcticPalette.textSecondary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else if (_selectedStandards.isEmpty)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AdminArcticPalette.frostWhite,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AdminArcticPalette.cardBorder,
-                              ),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  AppIcons.infoOutline,
-                                  size: 18,
-                                  color: AdminArcticPalette.textMuted,
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Please select at least one standard above to configure divisions',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: AdminArcticPalette.textSecondary,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        else ...[
-                          ...(_selectedStandards.toList()..sort()).map((std) {
-                            final currentDivs = _standardDivisions.putIfAbsent(
-                              std,
-                              () => <String>{},
-                            );
-                            final isAllSelected =
-                                _divisionOptions.isNotEmpty &&
-                                currentDivs.length == _divisionOptions.length;
-
-                            return Container(
-                              margin: const EdgeInsets.only(bottom: 12),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AdminArcticPalette.innerPanelSurface,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: AdminArcticPalette.cardBorder,
-                                ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: [
-                                              AdminArcticPalette.oceanBlue,
-                                              AdminArcticPalette.arcticBlue,
-                                            ],
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          'Standard $std',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Text(
-                                        'Divisions',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                          color: AdminArcticPalette.textPrimary,
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      TextButton(
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 2,
-                                          ),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        onPressed: () {
-                                          setState(() {
-                                            if (isAllSelected) {
-                                              currentDivs.clear();
-                                            } else {
-                                              currentDivs.addAll(
-                                                _divisionOptions.map(
-                                                  (d) => d['val']!,
-                                                ),
-                                              );
-                                            }
-                                          });
-                                        },
-                                        child: Text(
-                                          isAllSelected
-                                              ? 'Clear All'
-                                              : 'Select All',
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: AdminArcticPalette.oceanBlue,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: _divisionOptions.map((div) {
-                                      final isSel = currentDivs.contains(
-                                        div['val'],
-                                      );
-                                      return FilterChip(
-                                        showCheckmark: false,
-                                        label: Text(div['label']!),
-                                        labelStyle: TextStyle(
-                                          color: isSel
-                                              ? Colors.white
-                                              : AppColors.textSecondary,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 13,
-                                        ),
-                                        selected: isSel,
-                                        onSelected: (val) {
-                                          setState(() {
-                                            if (val) {
-                                              currentDivs.add(div['val']!);
-                                            } else {
-                                              currentDivs.remove(div['val']!);
-                                            }
-                                          });
-                                        },
-                                      );
-                                    }).toList(),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
-                        const SizedBox(height: 16),
-
-                        // 5. Mediums — Gujarati, English, Both (Gujarati & English) selectable chips
-                        const Text(
-                          'Mediums',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          children: ['Gujarati', 'English', 'Both'].map((med) {
-                            final isSel = _selectedMediums.contains(med);
-                            return FilterChip(
-                              showCheckmark: false,
-                              label: Text(
-                                med == 'Both'
-                                    ? 'Both (Gujarati & English)'
-                                    : med,
-                              ),
-                              labelStyle: TextStyle(
-                                color: isSel
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                              selected: isSel,
-                              onSelected: (val) {
-                                setState(() {
-                                  if (med == 'Both') {
-                                    if (val) {
-                                      _selectedMediums.clear();
-                                      _selectedMediums.add('Both');
-                                    } else {
-                                      _selectedMediums.remove('Both');
-                                    }
-                                  } else {
-                                    _selectedMediums.remove('Both');
-                                    if (val) {
-                                      _selectedMediums.add(med);
-                                    } else {
-                                      _selectedMediums.remove(med);
-                                    }
-                                  }
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // 6. Assigned Subjects — Physics, Chemistry, Biology, Math selectable chips
-                        const Text(
-                          'Assigned Subjects',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          children: ['Physics', 'Chemistry', 'Biology', 'Math']
-                              .map((sub) {
-                                final isSel = _selectedSubjects.contains(sub);
-                                return FilterChip(
-                                  showCheckmark: false,
-                                  label: Text(sub),
-                                  labelStyle: TextStyle(
-                                    color: isSel
-                                        ? Colors.white
-                                        : AppColors.textSecondary,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13,
-                                  ),
-                                  selected: isSel,
-                                  onSelected: (val) {
-                                    setState(() {
-                                      if (val) {
-                                        _selectedSubjects.add(sub);
-                                      } else {
-                                        _selectedSubjects.remove(sub);
-                                      }
-                                    });
-                                  },
-                                );
-                              })
-                              .toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      onPressed: _isLoading ? null : _saveTeacher,
-                      icon: _isLoading
-                          ? const SizedBox.shrink()
-                          : Icon(
-                              isEditing ? AppIcons.save : AppIcons.personAddAlt,
-                            ),
-                      label: _isLoading
-                          ? const SpinKitThreeBounce(
-                              color: Colors.white,
-                              size: 20,
-                            )
-                          : Text(
-                              isEditing
-                                  ? 'Update Teacher & Scope'
-                                  : 'Create Teacher & Assign Permissions',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                              ),
-                            ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: AdminArcticPalette.pageBackgroundTop,
+          body: AdminArcticBackground(
+            constrainContent: false,
+            child: ResponsiveTeacherForm(
+              formKey: _formKey,
+              header: (isMobile) => ArcticWaveHeader(
+                title: isEditing
+                    ? 'Edit Teacher & Scope'
+                    : 'Add Teacher & Scope',
+                subtitle: isEditing
+                    ? 'Update teacher details and assigned permissions'
+                    : 'Create teacher account and assign permissions',
+                isCompact: isMobile,
+                onBack: () => Navigator.maybePop(context),
+              ),
+              accountCard: accountCard,
+              scopeCard: scopeCard,
+              mobileActionBar: ResponsiveFormActionBar(
+                isMobile: true,
+                isEditing: isEditing,
+                isSubmitting: _isLoading,
+                onSubmit: _saveTeacher,
+                onCancel: () => Navigator.maybePop(context),
+              ),
+              desktopActionBar: ResponsiveFormActionBar(
+                isMobile: false,
+                isEditing: isEditing,
+                isSubmitting: _isLoading,
+                onSubmit: _saveTeacher,
+                onCancel: () => Navigator.maybePop(context),
               ),
             ),
           ),
         ),
       ),
-    ),
     );
   }
 }

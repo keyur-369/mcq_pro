@@ -204,6 +204,42 @@ class _QuickActionBar extends StatelessWidget {
   final VoidCallback onOpenGeminiKeys;
   final VoidCallback? onOpenInstitutions;
 
+  Widget _buildPrimaryThreeRow() {
+    return Row(
+      children: [
+        Expanded(
+          flex: 10,
+          child: AdminHeaderQuickActionButton(
+            icon: AppIcons.personAdd,
+            label: 'Add Teacher',
+            onTap: onAddTeacher,
+            fitContent: true,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 12,
+          child: AdminHeaderQuickActionButton(
+            icon: AppIcons.vpnKey,
+            label: 'Password Vault',
+            onTap: onOpenPasswordVault,
+            fitContent: true,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 10,
+          child: AdminHeaderQuickActionButton(
+            icon: AppIcons.autoAwesome,
+            label: 'Gemini Keys',
+            onTap: onOpenGeminiKeys,
+            fitContent: true,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final textScale = MediaQuery.textScalerOf(context).scale(12.0);
@@ -211,119 +247,45 @@ class _QuickActionBar extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final fitsThreeInRow =
-            !hasInstitutions &&
-            constraints.maxWidth >= 320 &&
-            textScale <= 15.0;
-        final fitsFourInRow =
-            hasInstitutions &&
-            constraints.maxWidth >= 430 &&
-            textScale <= 14.0;
+        final fitsThreeInViewport =
+            constraints.maxWidth >= 280 && textScale <= 15.0;
 
-        if (fitsFourInRow) {
-          return Row(
-            children: [
-              Expanded(
-                flex: 10,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.personAdd,
-                  label: 'Add Teacher',
-                  onTap: onAddTeacher,
-                  fitContent: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 12,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.vpnKey,
-                  label: 'Password Vault',
-                  onTap: onOpenPasswordVault,
-                  fitContent: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 10,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.autoAwesome,
-                  label: 'Gemini Keys',
-                  onTap: onOpenGeminiKeys,
-                  fitContent: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 9,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.institution,
-                  label: 'Institutes',
-                  onTap: onOpenInstitutions!,
-                  fitContent: true,
-                ),
-              ),
-            ],
-          );
+        if (!hasInstitutions && fitsThreeInViewport) {
+          return _buildPrimaryThreeRow();
         }
 
-        if (fitsThreeInRow) {
-          return Row(
-            children: [
-              Expanded(
-                flex: 10,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.personAdd,
-                  label: 'Add Teacher',
-                  onTap: onAddTeacher,
-                  fitContent: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 12,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.vpnKey,
-                  label: 'Password Vault',
-                  onTap: onOpenPasswordVault,
-                  fitContent: true,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 10,
-                child: AdminHeaderQuickActionButton(
-                  icon: AppIcons.autoAwesome,
-                  label: 'Gemini Keys',
-                  onTap: onOpenGeminiKeys,
-                  fitContent: true,
-                ),
-              ),
-            ],
-          );
-        }
-
+        // Single-row bar: initially displays the 3 primary pills across the
+        // viewport width and scrolls horizontally to reveal Institutes.
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),
           child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              AdminHeaderQuickActionButton(
-                icon: AppIcons.personAdd,
-                label: 'Add Teacher',
-                onTap: onAddTeacher,
-              ),
-              const SizedBox(width: 8),
-              AdminHeaderQuickActionButton(
-                icon: AppIcons.vpnKey,
-                label: 'Password Vault',
-                onTap: onOpenPasswordVault,
-              ),
-              const SizedBox(width: 8),
-              AdminHeaderQuickActionButton(
-                icon: AppIcons.autoAwesome,
-                label: 'Gemini Keys',
-                onTap: onOpenGeminiKeys,
-              ),
+              if (fitsThreeInViewport)
+                SizedBox(
+                  width: constraints.maxWidth,
+                  child: _buildPrimaryThreeRow(),
+                )
+              else ...[
+                AdminHeaderQuickActionButton(
+                  icon: AppIcons.personAdd,
+                  label: 'Add Teacher',
+                  onTap: onAddTeacher,
+                ),
+                const SizedBox(width: 8),
+                AdminHeaderQuickActionButton(
+                  icon: AppIcons.vpnKey,
+                  label: 'Password Vault',
+                  onTap: onOpenPasswordVault,
+                ),
+                const SizedBox(width: 8),
+                AdminHeaderQuickActionButton(
+                  icon: AppIcons.autoAwesome,
+                  label: 'Gemini Keys',
+                  onTap: onOpenGeminiKeys,
+                ),
+              ],
               if (hasInstitutions) ...[
                 const SizedBox(width: 8),
                 AdminHeaderQuickActionButton(

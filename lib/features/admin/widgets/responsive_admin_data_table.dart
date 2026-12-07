@@ -7,7 +7,7 @@ import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
 typedef IndexedDataRowBuilder = DataRow Function(BuildContext context, int index);
 
 /// Responsive Arctic Ice DataTable wrapper with horizontal scrollbars and
-/// optional lazy pagination for Desktop and Landscape Tablet web views.
+/// lazy pagination for Desktop and Landscape Tablet web views.
 class ResponsiveAdminDataTable extends StatefulWidget {
   const ResponsiveAdminDataTable({
     super.key,
@@ -15,9 +15,17 @@ class ResponsiveAdminDataTable extends StatefulWidget {
     required List<DataRow> rows,
     this.minTableWidth = 820,
     this.paginate = true,
+    this.alwaysShowPagination = false,
     this.initialRowsPerPage = 25,
-    this.rowsPerPageOptions = const [25, 50, 100],
+    this.rowsPerPageOptions = const [10, 25, 50, 100],
     this.enableTextSelection = false,
+    this.itemLabel = 'items',
+    this.dataRowMinHeight = 54,
+    this.dataRowMaxHeight = 62,
+    this.headingRowHeight = 46,
+    this.sortColumnIndex,
+    this.sortAscending = true,
+    this.resetPageKey,
   }) : _rows = rows,
        _itemCount = null,
        _rowBuilder = null;
@@ -31,9 +39,17 @@ class ResponsiveAdminDataTable extends StatefulWidget {
     required IndexedDataRowBuilder rowBuilder,
     this.minTableWidth = 820,
     this.paginate = true,
+    this.alwaysShowPagination = false,
     this.initialRowsPerPage = 25,
-    this.rowsPerPageOptions = const [25, 50, 100],
+    this.rowsPerPageOptions = const [10, 25, 50, 100],
     this.enableTextSelection = false,
+    this.itemLabel = 'items',
+    this.dataRowMinHeight = 54,
+    this.dataRowMaxHeight = 62,
+    this.headingRowHeight = 46,
+    this.sortColumnIndex,
+    this.sortAscending = true,
+    this.resetPageKey,
   }) : assert(itemCount >= 0),
        _rows = null,
        _itemCount = itemCount,
@@ -45,9 +61,17 @@ class ResponsiveAdminDataTable extends StatefulWidget {
   final IndexedDataRowBuilder? _rowBuilder;
   final double minTableWidth;
   final bool paginate;
+  final bool alwaysShowPagination;
   final int initialRowsPerPage;
   final List<int> rowsPerPageOptions;
   final bool enableTextSelection;
+  final String itemLabel;
+  final double dataRowMinHeight;
+  final double dataRowMaxHeight;
+  final double headingRowHeight;
+  final int? sortColumnIndex;
+  final bool sortAscending;
+  final Object? resetPageKey;
 
   @override
   State<ResponsiveAdminDataTable> createState() =>
@@ -73,6 +97,9 @@ class _ResponsiveAdminDataTableState extends State<ResponsiveAdminDataTable> {
     if (widget.initialRowsPerPage != oldWidget.initialRowsPerPage) {
       _rowsPerPage = widget.initialRowsPerPage;
     }
+    if (widget.resetPageKey != oldWidget.resetPageKey) {
+      _currentPage = 0;
+    }
     _clampCurrentPage();
   }
 
@@ -97,7 +124,10 @@ class _ResponsiveAdminDataTableState extends State<ResponsiveAdminDataTable> {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(AdminArcticPalette.panelRadius);
     final total = _totalCount;
-    final showPagination = widget.paginate && total > _rowsPerPage;
+    final showPagination =
+        widget.paginate &&
+        total > 0 &&
+        (widget.alwaysShowPagination || total > _rowsPerPage);
     final pageCount = (!widget.paginate || total == 0)
         ? 1
         : (total / _rowsPerPage).ceil();
@@ -139,11 +169,14 @@ class _ResponsiveAdminDataTableState extends State<ResponsiveAdminDataTable> {
 
                   Widget table = DataTable(
                     showCheckboxColumn: false,
-                    dataRowMinHeight: 62,
-                    dataRowMaxHeight: 74,
-                    headingRowHeight: 48,
+                    sortColumnIndex: widget.sortColumnIndex,
+                    sortAscending: widget.sortAscending,
+                    dataRowMinHeight: widget.dataRowMinHeight,
+                    dataRowMaxHeight: widget.dataRowMaxHeight,
+                    headingRowHeight: widget.headingRowHeight,
                     horizontalMargin: 18,
-                    columnSpacing: 20,
+                    columnSpacing: 18,
+                    dividerThickness: 1,
                     columns: widget.columns,
                     rows: visibleRows,
                   );
@@ -171,6 +204,7 @@ class _ResponsiveAdminDataTableState extends State<ResponsiveAdminDataTable> {
                   start: startIndex + 1,
                   end: endIndex,
                   total: total,
+                  itemLabel: widget.itemLabel,
                   currentPage: safePage,
                   pageCount: pageCount,
                   rowsPerPage: _rowsPerPage,
@@ -198,6 +232,7 @@ class _TablePaginationBar extends StatelessWidget {
     required this.start,
     required this.end,
     required this.total,
+    required this.itemLabel,
     required this.currentPage,
     required this.pageCount,
     required this.rowsPerPage,
@@ -209,6 +244,7 @@ class _TablePaginationBar extends StatelessWidget {
   final int start;
   final int end;
   final int total;
+  final String itemLabel;
   final int currentPage;
   final int pageCount;
   final int rowsPerPage;
@@ -216,26 +252,56 @@ class _TablePaginationBar extends StatelessWidget {
   final ValueChanged<int> onRowsPerPageChanged;
   final ValueChanged<int> onPageChanged;
 
+  List<int> _visiblePageTokens() {
+    if (pageCount <= 7) {
+      return List<int>.generate(pageCount, (i) => i);
+    }
+    if (currentPage <= 3) {
+      return [0, 1, 2, 3, 4, -1, pageCount - 1];
+    }
+    if (currentPage >= pageCount - 4) {
+      return [
+        0,
+        -1,
+        pageCount - 5,
+        pageCount - 4,
+        pageCount - 3,
+        pageCount - 2,
+        pageCount - 1,
+      ];
+    }
+    return [
+      0,
+      -1,
+      currentPage - 1,
+      currentPage,
+      currentPage + 1,
+      -1,
+      pageCount - 1,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final canPrev = currentPage > 0;
     final canNext = currentPage < pageCount - 1;
+    final pageTokens = _visiblePageTokens();
 
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: AdminArcticPalette.frostWhite,
+        color: AdminArcticPalette.cardSurface,
         border: Border(top: BorderSide(color: AdminArcticPalette.cardBorder)),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         child: Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 16,
-          runSpacing: 8,
+          runSpacing: 10,
           children: [
             Text(
-              'Showing $start–$end of $total',
+              'Showing $start–$end of $total $itemLabel',
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -244,118 +310,53 @@ class _TablePaginationBar extends StatelessWidget {
             ),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10,
-              runSpacing: 6,
+              spacing: 12,
+              runSpacing: 8,
               children: [
                 if (rowsPerPageOptions.isNotEmpty)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Rows:',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AdminArcticPalette.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      PopupMenuButton<int>(
-                        tooltip: 'Rows per page',
-                        onSelected: onRowsPerPageChanged,
-                        itemBuilder: (_) => rowsPerPageOptions
-                            .map(
-                              (count) => PopupMenuItem<int>(
-                                value: count,
-                                height: 34,
-                                child: Text(
-                                  '$count / page',
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: count == rowsPerPage
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                    color: count == rowsPerPage
-                                        ? AdminArcticPalette.oceanBlue
-                                        : AdminArcticPalette.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AdminArcticPalette.cardSurface,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: AdminArcticPalette.cardBorder,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                '$rowsPerPage',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AdminArcticPalette.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              const Icon(
-                                AppIcons.arrowDropDown,
-                                size: 16,
-                                color: AdminArcticPalette.textSecondary,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+                  _RowsPerPageSelector(
+                    rowsPerPage: rowsPerPage,
+                    options: rowsPerPageOptions,
+                    onSelected: onRowsPerPageChanged,
                   ),
-                Text(
-                  'Page ${currentPage + 1} of $pageCount',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: AdminArcticPalette.textPrimary,
-                  ),
-                ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _PaginationIconButton(
-                      icon: Icons.first_page_rounded,
-                      tooltip: 'First page',
-                      onPressed: canPrev ? () => onPageChanged(0) : null,
-                    ),
-                    const SizedBox(width: 4),
-                    _PaginationIconButton(
+                    _PaginationNavButton(
                       icon: Icons.chevron_left_rounded,
                       tooltip: 'Previous page',
                       onPressed: canPrev
                           ? () => onPageChanged(currentPage - 1)
                           : null,
                     ),
-                    const SizedBox(width: 4),
-                    _PaginationIconButton(
+                    const SizedBox(width: 6),
+                    for (int i = 0; i < pageTokens.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 4),
+                      if (pageTokens[i] == -1)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            '…',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: AdminArcticPalette.textSecondary,
+                            ),
+                          ),
+                        )
+                      else
+                        _PageNumberPill(
+                          pageNumber: pageTokens[i] + 1,
+                          selected: pageTokens[i] == currentPage,
+                          onTap: () => onPageChanged(pageTokens[i]),
+                        ),
+                    ],
+                    const SizedBox(width: 6),
+                    _PaginationNavButton(
                       icon: Icons.chevron_right_rounded,
                       tooltip: 'Next page',
                       onPressed: canNext
                           ? () => onPageChanged(currentPage + 1)
-                          : null,
-                    ),
-                    const SizedBox(width: 4),
-                    _PaginationIconButton(
-                      icon: Icons.last_page_rounded,
-                      tooltip: 'Last page',
-                      onPressed: canNext
-                          ? () => onPageChanged(pageCount - 1)
                           : null,
                     ),
                   ],
@@ -369,8 +370,137 @@ class _TablePaginationBar extends StatelessWidget {
   }
 }
 
-class _PaginationIconButton extends StatelessWidget {
-  const _PaginationIconButton({
+class _RowsPerPageSelector extends StatelessWidget {
+  const _RowsPerPageSelector({
+    required this.rowsPerPage,
+    required this.options,
+    required this.onSelected,
+  });
+
+  final int rowsPerPage;
+  final List<int> options;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Rows:',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AdminArcticPalette.textSecondary,
+          ),
+        ),
+        const SizedBox(width: 6),
+        PopupMenuButton<int>(
+          tooltip: 'Rows per page',
+          onSelected: onSelected,
+          itemBuilder: (_) => options
+              .map(
+                (count) => PopupMenuItem<int>(
+                  value: count,
+                  height: 34,
+                  child: Text(
+                    '$count / page',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: count == rowsPerPage
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: count == rowsPerPage
+                          ? AdminArcticPalette.oceanBlue
+                          : AdminArcticPalette.textPrimary,
+                    ),
+                  ),
+                ),
+              )
+              .toList(),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: AdminArcticPalette.frostWhite,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AdminArcticPalette.cardBorder),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '$rowsPerPage',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AdminArcticPalette.deepArctic,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                const Icon(
+                  AppIcons.arrowDropDown,
+                  size: 16,
+                  color: AdminArcticPalette.oceanBlue,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PageNumberPill extends StatelessWidget {
+  const _PageNumberPill({
+    required this.pageNumber,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final int pageNumber;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? AdminArcticPalette.oceanBlue
+          : AdminArcticPalette.cardSurface,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        hoverColor: AdminArcticPalette.frostWhite,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: selected
+                  ? AdminArcticPalette.oceanBlue
+                  : AdminArcticPalette.cardBorder,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '$pageNumber',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? Colors.white : AdminArcticPalette.deepArctic,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaginationNavButton extends StatelessWidget {
+  const _PaginationNavButton({
     required this.icon,
     required this.tooltip,
     required this.onPressed,
@@ -390,11 +520,9 @@ class _PaginationIconButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
       style: IconButton.styleFrom(
-        backgroundColor: enabled
-            ? AdminArcticPalette.cardSurface
-            : Colors.transparent,
+        backgroundColor: AdminArcticPalette.cardSurface,
         foregroundColor: enabled
-            ? AdminArcticPalette.oceanBlue
+            ? AdminArcticPalette.deepArctic
             : AdminArcticPalette.textMuted,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),

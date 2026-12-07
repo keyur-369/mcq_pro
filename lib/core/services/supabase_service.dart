@@ -1037,6 +1037,31 @@ class SupabaseService {
     }
   }
 
+  /// Read-only batch fetch of scope assignments grouped by teacher ID.
+  Future<Map<String, List<TeacherAssignment>>> getTeacherAssignmentsMap(
+    List<String> teacherIds,
+  ) async {
+    final cleanIds = teacherIds.where((id) => id.trim().isNotEmpty).toList();
+    if (cleanIds.isEmpty) return const {};
+    try {
+      final response = await supabase
+          .from('teacher_assignments')
+          .select()
+          .inFilter('teacher_id', cleanIds);
+      final grouped = <String, List<TeacherAssignment>>{};
+      for (final item in (response as List)) {
+        final assignment = TeacherAssignment.fromMap(
+          Map<String, dynamic>.from(item as Map),
+        );
+        grouped.putIfAbsent(assignment.teacherId, () => []).add(assignment);
+      }
+      return grouped;
+    } catch (e) {
+      debugPrint('Error fetching teacher assignments map: $e');
+      return const {};
+    }
+  }
+
   Future<void> createTeacher({
     required String name,
     required String email,

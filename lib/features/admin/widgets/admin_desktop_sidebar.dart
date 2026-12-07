@@ -15,9 +15,11 @@ class AdminDesktopSidebar extends StatelessWidget {
     required this.onOpenMaterials,
     required this.onOpenGeminiKeys,
     this.onOpenInstitutions,
+    this.selectedSecondaryIndex,
   });
 
   final int selectedTabIndex;
+  final int? selectedSecondaryIndex;
   final bool collapsed;
   final ValueChanged<int> onSelectTab;
   final VoidCallback onOpenPasswordVault;
@@ -161,7 +163,7 @@ class AdminDesktopSidebar extends StatelessWidget {
                       _SidebarNavItem(
                         icon: AppIcons.vpnKey,
                         label: 'Password Vault',
-                        selected: false,
+                        selected: selectedSecondaryIndex == 0,
                         showLabel: showExpandedText,
                         onTap: onOpenPasswordVault,
                       ),
@@ -169,7 +171,7 @@ class AdminDesktopSidebar extends StatelessWidget {
                       _SidebarNavItem(
                         icon: AppIcons.menuBook,
                         label: 'Study Materials',
-                        selected: false,
+                        selected: selectedSecondaryIndex == 1,
                         showLabel: showExpandedText,
                         onTap: onOpenMaterials,
                       ),
@@ -177,7 +179,7 @@ class AdminDesktopSidebar extends StatelessWidget {
                       _SidebarNavItem(
                         icon: AppIcons.autoAwesome,
                         label: 'Gemini Keys',
-                        selected: false,
+                        selected: selectedSecondaryIndex == 2,
                         showLabel: showExpandedText,
                         onTap: onOpenGeminiKeys,
                       ),
@@ -186,7 +188,7 @@ class AdminDesktopSidebar extends StatelessWidget {
                         _SidebarNavItem(
                           icon: AppIcons.institution,
                           label: 'Institutes',
-                          selected: false,
+                          selected: selectedSecondaryIndex == 3,
                           showLabel: showExpandedText,
                           onTap: onOpenInstitutions!,
                         ),
