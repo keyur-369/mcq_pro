@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
@@ -56,7 +58,6 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
 
   final _titleController = TextEditingController();
   final _topicController = TextEditingController();
-  final _topicHintController = TextEditingController();
   final _mcqCountController = TextEditingController(text: '10');
   final _durationController = TextEditingController(text: '30');
 
@@ -64,8 +65,10 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
   bool _shuffleQuestions = true;
 
   // ── Real progress state ──────────────────────────────────────────────────
-  int _generatedCount = 0; // actual questions generated so far
-  int _targetCount = 0; // total requested
+  int _generatedCount = 0; // actual questions generated/extracted so far
+  int _targetCount = 0; // total requested (topic mode)
+  int _currentPdfPage = 0;
+  int _totalPdfPages = 0;
 
   // ── Animation controllers ────────────────────────────────────────────────
   late AnimationController _pulseController;
@@ -168,6 +171,7 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf'],
+      withData: true,
     );
     if (result != null) setState(() => selectedPdf = result.files.first);
   }
@@ -186,8 +190,10 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
 
     setState(() {
       _isLoading = true;
-      _targetCount = count;
+      _targetCount = genMode == GenerationMode.topic ? count : 0;
       _generatedCount = 0;
+      _currentPdfPage = 0;
+      _totalPdfPages = 0;
     });
 
     try {
@@ -200,6 +206,9 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
       }
 
       final titleText = _titleController.text.trim();
+      final pdfFallbackTopic = selectedPdf?.name
+          .replaceAll(RegExp(r'\.pdf$', caseSensitive: false), '')
+          .trim();
       final test = Test(
         title: titleText.isNotEmpty ? titleText : null,
         teacherId: SupabaseService().currentUser?.id ?? '',
@@ -209,7 +218,9 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
         medium: selectedMedium?.toLowerCase() ?? 'english',
         subject: selectedSubject ?? 'Physics',
         topic: genMode == GenerationMode.pdf
-            ? _topicHintController.text
+            ? (pdfFallbackTopic?.isNotEmpty == true
+                  ? pdfFallbackTopic!
+                  : 'PDF Exam Paper')
             : _topicController.text,
         level: selectedLevel?.split(' / ').first.toLowerCase() ?? 'boards',
         duration: duration,
@@ -217,10 +228,24 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
         shuffleQuestions: _shuffleQuestions,
       );
 
-      final selectedKey = ref.read(selectedApiKeyProvider);
-      if (selectedKey == null) {
+      final initialKey = ref.read(selectedApiKeyProvider);
+      final allKeys = ref.read(apiKeysProvider).valueOrNull ?? const [];
+      if (initialKey == null && allKeys.isEmpty) {
         throw 'Please select an AI API key on the dashboard first';
       }
+
+      // Build ordered candidate keys: selected key first, then all other active keys.
+      // On Flutter Web, prioritize Gemini keys since OpenAI blocks browser CORS requests.
+      final orderedKeys = [
+        ?initialKey,
+        ...allKeys.where((k) => k.id != initialKey?.id),
+      ];
+      final candidateKeys = kIsWeb
+          ? [
+              ...orderedKeys.where((k) => !k.key.trim().startsWith('sk-')),
+              ...orderedKeys.where((k) => k.key.trim().startsWith('sk-')),
+            ]
+          : orderedKeys;
 
       // onProgress: called each time a batch finishes with actual count
       void onProgress(int generatedSoFar) {
@@ -236,40 +261,79 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                 ? 'Medium'
                 : 'Medium');
 
-      List<Question> questions;
+      final pdfBytes = genMode == GenerationMode.pdf
+          ? await _readFileBytes(selectedPdf!)
+          : null;
+
+      List<Question>? generatedQuestions;
+      List<Uint8List>? extractedPdfPages;
+      var activeKey = candidateKeys.first;
+      Object? lastError;
+      final fallbackKeyStrings = candidateKeys.map((k) => k.key).toList();
+
       if (genMode == GenerationMode.pdf) {
-        questions = await aiService.generateQuestionsFromPdf(
-          subject: test.subject,
-          topic: test.topic,
-          level: test.level,
-          difficulty: diff,
-          count: count,
+        final extraction = await aiService.extractExactMcqsFromPdf(
+          pdfBytes: pdfBytes!,
           testId: '',
-          medium: test.medium,
-          pdfBytes: await _readFileBytes(selectedPdf!),
-          apiKey: selectedKey.key,
+          apiKey: candidateKeys.first.key,
+          fallbackApiKeys: fallbackKeyStrings,
           modelName: selectedModel,
-          onProgress: onProgress,
+          medium: test.medium,
+          onPageProgress: (extractedSoFar, currentPage, totalPages) {
+            if (mounted) {
+              setState(() {
+                _generatedCount = extractedSoFar;
+                _currentPdfPage = currentPage;
+                _totalPdfPages = totalPages;
+              });
+            }
+          },
         );
+        if (extraction.questions.isEmpty) {
+          throw 'No MCQs found in the uploaded PDF.';
+        }
+        generatedQuestions = extraction.questions;
+        extractedPdfPages = extraction.pageImages;
       } else {
-        questions = await aiService.generateQuestions(
-          subject: test.subject,
-          topic: test.topic,
-          level: test.level,
-          difficulty: diff,
-          count: count,
-          testId: '',
-          medium: test.medium,
-          apiKey: selectedKey.key,
-          modelName: selectedModel,
-          onProgress: onProgress,
-        );
+        for (final candidate in candidateKeys) {
+          activeKey = candidate;
+          aiService.resetTokenCount();
+          try {
+            generatedQuestions = await aiService.generateQuestions(
+              subject: test.subject,
+              topic: test.topic,
+              level: test.level,
+              difficulty: diff,
+              count: count,
+              testId: '',
+              medium: test.medium,
+              apiKey: candidate.key,
+              fallbackApiKeys: fallbackKeyStrings,
+              modelName: selectedModel,
+              onProgress: onProgress,
+            );
+            // Remember the working key for subsequent generations
+            if (mounted) {
+              ref.read(selectedApiKeyProvider.notifier).state = candidate;
+            }
+            break;
+          } catch (e) {
+            lastError = e;
+            debugPrint('⚠️ API key "${candidate.name}" failed: $e');
+            // Try next available key
+          }
+        }
       }
+
+      if (generatedQuestions == null) {
+        throw lastError ?? 'All API keys failed to generate questions.';
+      }
+      final questions = generatedQuestions;
 
       if (aiService.estimatedTokensUsed > 0) {
         try {
           await SupabaseService().incrementTokenUsage(
-            selectedKey.id,
+            activeKey.id,
             aiService.estimatedTokensUsed,
           );
           ref.invalidate(apiKeysProvider);
@@ -280,7 +344,9 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
       // Snap to full before navigating
       if (mounted) setState(() => _generatedCount = questions.length);
 
-      if (questions.length < count && mounted) {
+      if (genMode == GenerationMode.topic &&
+          questions.length < count &&
+          mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -298,8 +364,11 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) =>
-                QuestionPreviewScreen(test: test, questions: questions),
+            builder: (_) => QuestionPreviewScreen(
+              test: test,
+              questions: questions,
+              pdfPageImages: extractedPdfPages,
+            ),
           ),
         );
       }
@@ -530,20 +599,41 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
   // ── Loading overlay ──────────────────────────────────────────────────────
 
   Widget _buildLoadingOverlay() {
-    final progress = _targetCount == 0
-        ? 0.0
-        : (_generatedCount / _targetCount).clamp(0.0, 1.0);
+    final isPdfMode = genMode == GenerationMode.pdf;
+    final progress = isPdfMode
+        ? (_totalPdfPages == 0
+              ? 0.0
+              : (_currentPdfPage / _totalPdfPages).clamp(0.0, 1.0))
+        : (_targetCount == 0
+              ? 0.0
+              : (_generatedCount / _targetCount).clamp(0.0, 1.0));
     final percent = (progress * 100).round();
 
     // Dynamic status message based on progress
     final String statusMsg;
-    if (_generatedCount == 0) {
-      statusMsg = 'Initializing batch generation...';
-    } else if (progress < 1.0) {
-      statusMsg = 'Generating questions with de-duplication...';
+    if (isPdfMode) {
+      if (_totalPdfPages == 0) {
+        statusMsg = 'Rendering PDF pages...';
+      } else if (progress < 1.0) {
+        statusMsg = 'Scanning page $_currentPdfPage of $_totalPdfPages...';
+      } else {
+        statusMsg = 'All $_generatedCount MCQs extracted!';
+      }
     } else {
-      statusMsg = 'All $_targetCount questions ready!';
+      if (_generatedCount == 0) {
+        statusMsg = 'Initializing batch generation...';
+      } else if (progress < 1.0) {
+        statusMsg = 'Generating questions with de-duplication...';
+      } else {
+        statusMsg = 'All $_targetCount questions ready!';
+      }
     }
+
+    final countLabel = isPdfMode
+        ? (_totalPdfPages == 0
+              ? 'Preparing PDF...'
+              : '$_generatedCount MCQs found (Page $_currentPdfPage/$_totalPdfPages)')
+        : '$_generatedCount/$_targetCount questions ready';
 
     final done = progress >= 1.0;
 
@@ -585,10 +675,12 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                           ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    'AI is crafting your questions...',
+                  Text(
+                    isPdfMode
+                        ? 'Extracting MCQs from PDF...'
+                        : 'AI is crafting your questions...',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -0.3,
@@ -689,8 +781,8 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                       child: FadeTransition(opacity: animation, child: child),
                     ),
                     child: Text(
-                      '$_generatedCount/$_targetCount questions ready',
-                      key: ValueKey(_generatedCount),
+                      countLabel,
+                      key: ValueKey(countLabel),
                       style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
@@ -932,19 +1024,12 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                   ),
                 ),
               ] else ...[
-                _buildLabel('Reference Document'),
+                _buildLabel('Upload MCQ PDF'),
                 _buildPdfPicker(),
-                const SizedBox(height: 16),
-                _buildLabel('Focus Area (Optional)'),
-                TextField(
-                  controller: _topicHintController,
-                  minLines: 2,
-                  maxLines: 4,
-                  keyboardType: TextInputType.multiline,
-                  decoration: _fieldDecoration(
-                    hint: 'e.g. Focus on Page 12-15 or specific subtopics',
-                    icon: AppIcons.lightbulbOutline,
-                  ),
+                const SizedBox(height: 10),
+                const Text(
+                  'All MCQs found in the uploaded PDF will be extracted automatically.',
+                  style: AppTextStyles.caption,
                 ),
               ],
             ],
@@ -961,23 +1046,25 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildLabel('Question Count'),
-                        TextField(
-                          controller: _mcqCountController,
-                          keyboardType: TextInputType.number,
-                          decoration: _fieldDecoration(
-                            hint: '10',
-                            icon: AppIcons.numbers,
+                  if (genMode == GenerationMode.topic) ...[
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildLabel('Question Count'),
+                          TextField(
+                            controller: _mcqCountController,
+                            keyboardType: TextInputType.number,
+                            decoration: _fieldDecoration(
+                              hint: '10',
+                              icon: AppIcons.numbers,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 14),
+                    const SizedBox(width: 14),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1048,14 +1135,6 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                           {
                             'name': 'Gemini 2.5 Flash Lite (Google - Light)',
                             'id': 'gemini-2.5-flash-lite',
-                          },
-                          {
-                            'name': 'GPT-4o mini (OpenAI - Fast & Structured)',
-                            'id': 'gpt-4o-mini',
-                          },
-                          {
-                            'name': 'GPT-4o (OpenAI - Highest Accuracy)',
-                            'id': 'gpt-4o',
                           },
                         ]
                         .map(
@@ -1742,7 +1821,6 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
     _pulseController.dispose();
     _titleController.dispose();
     _topicController.dispose();
-    _topicHintController.dispose();
     _mcqCountController.dispose();
     _durationController.dispose();
     super.dispose();

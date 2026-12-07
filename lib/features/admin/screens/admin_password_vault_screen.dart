@@ -91,7 +91,9 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen> {
       return List.generate(8, (_) => chars[rnd.nextInt(chars.length)]).join();
     }
 
-    final passController = TextEditingController(text: generateSimplePass());
+    final passController = TextEditingController(
+      text: user.isStudent ? '123456' : generateSimplePass(),
+    );
     bool requirePasswordChange = true;
 
     showDialog(

@@ -29,6 +29,8 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
 
   List<AppUser> _allStudents = [];
   List<TeacherAssignment> _assignments = [];
+  List<Map<String, dynamic>> _pendingRequests = [];
+  final Set<String> _processingRequestIds = {};
   bool _isLoading = true;
   String? _errorMessage;
 
@@ -60,15 +62,24 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
           ? _supabase.getTeacherAssignments(user.id)
           : Future.value(<TeacherAssignment>[]);
       final studentsFuture = _supabase.getAllStudents();
+      final requestsFuture = user != null
+          ? _supabase.getPendingStudentRequestsForTeacher(user.id)
+          : Future.value(<Map<String, dynamic>>[]);
 
-      final results = await Future.wait([assignmentsFuture, studentsFuture]);
+      final results = await Future.wait([
+        assignmentsFuture,
+        studentsFuture,
+        requestsFuture,
+      ]);
       final assignments = results[0] as List<TeacherAssignment>;
       final students = results[1] as List<AppUser>;
+      final pendingRequests = results[2] as List<Map<String, dynamic>>;
 
       if (mounted) {
         setState(() {
           _assignments = assignments;
           _allStudents = students;
+          _pendingRequests = pendingRequests;
           _errorMessage = null;
           _isLoading = false;
         });
@@ -81,6 +92,210 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         });
       }
     }
+  }
+
+  Future<void> _handleRequestAction(
+    Map<String, dynamic> req, {
+    required bool approve,
+  }) async {
+    final reqId = req['id']?.toString() ?? '';
+    if (reqId.isEmpty || _processingRequestIds.contains(reqId)) return;
+
+    setState(() => _processingRequestIds.add(reqId));
+    try {
+      if (approve) {
+        final res = await _supabase.approveStudentSignupRequest(reqId);
+        final roll = res['roll_no']?.toString() ?? 'Allocated';
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '✅ Approved ${req['name'] ?? 'student'}! Account created (Roll No: $roll).',
+              ),
+              backgroundColor: AppColors.success,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      } else {
+        await _supabase.rejectStudentSignupRequest(reqId);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Rejected request from ${req['name'] ?? 'student'}.'),
+              backgroundColor: AppColors.secondary,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+      await _loadData();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Action failed: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _processingRequestIds.remove(reqId));
+      }
+    }
+  }
+
+  Widget _buildPendingRequestsSection() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.secondary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.secondary.withValues(alpha: 0.35),
+          width: 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.secondary.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  AppIcons.personAdd,
+                  color: AppColors.secondary,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Pending Student Requests (${_pendingRequests.length})',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          for (int i = 0; i < _pendingRequests.length; i++) ...[
+            if (i > 0) const SizedBox(height: 10),
+            _buildPendingRequestCard(_pendingRequests[i]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPendingRequestCard(Map<String, dynamic> req) {
+    final reqId = req['id']?.toString() ?? '';
+    final isBusy = _processingRequestIds.contains(reqId);
+    final name = req['name']?.toString() ?? 'Student';
+    final email = req['email']?.toString() ?? '';
+    final std = req['standard']?.toString() ?? '';
+    final div = req['division']?.toString() ?? '';
+    final med = req['medium']?.toString() ?? '';
+    final group = req['student_group']?.toString() ?? '';
+    final inst = req['institution']?.toString() ?? '';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            email,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '$inst • Std $std - Div $div • $med • $group',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppColors.primary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: isBusy
+                      ? null
+                      : () => _handleRequestAction(req, approve: false),
+                  icon: const Icon(AppIcons.close, size: 16),
+                  label: const Text('Reject'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton.icon(
+                  onPressed: isBusy
+                      ? null
+                      : () => _handleRequestAction(req, approve: true),
+                  icon: isBusy
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(AppIcons.check, size: 16),
+                  label: Text(isBusy ? 'Processing...' : 'Approve & Create'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   /// Checks if a student matches a single teacher assignment
@@ -609,6 +824,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
         children: [
+          if (_pendingRequests.isNotEmpty) ...[
+            _buildPendingRequestsSection(),
+            const SizedBox(height: 16),
+          ],
           _buildScopeOverviewCard(),
           const SizedBox(height: 22),
           _buildSimpleMessageCard(
@@ -637,6 +856,10 @@ class _TeacherStudentsScreenState extends State<TeacherStudentsScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
       children: [
+        if (_pendingRequests.isNotEmpty) ...[
+          _buildPendingRequestsSection(),
+          const SizedBox(height: 14),
+        ],
         _buildScopeOverviewCard(),
         const SizedBox(height: 14),
         _buildHeaderHero(

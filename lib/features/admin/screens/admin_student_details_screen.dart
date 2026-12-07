@@ -234,7 +234,7 @@ class _AdminStudentDetailsScreenState extends State<AdminStudentDetailsScreen>
   }
 
   void _showResetPasswordDialog() {
-    final passController = TextEditingController(text: 'Pass@1234');
+    final passController = TextEditingController(text: '123456');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(

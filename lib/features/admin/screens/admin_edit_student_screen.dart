@@ -8,6 +8,7 @@ import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/models/institution_config.dart';
 import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
 
@@ -36,35 +37,40 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
   late String _selectedAcademicYear;
   late bool _isActive;
   late List<String> _availableAcademicYears;
+  List<InstitutionConfig> _institutions = InstitutionConfig.defaultInstitutions;
 
   bool _isSaving = false;
+
+  InstitutionConfig get _currentInstitutionConfig => _institutions.firstWhere(
+    (i) => i.name.toLowerCase() == _selectedInstitution.toLowerCase(),
+    orElse: () => InstitutionConfig(
+      name: _selectedInstitution,
+      standards: [_selectedClass],
+      divisions: [_selectedDivision],
+    ),
+  );
 
   @override
   void initState() {
     super.initState();
+    _loadInstitutions();
     final student = widget.student;
 
     _nameController = TextEditingController(text: student.name ?? '');
     _emailController = TextEditingController(text: student.email);
     _rollNoController = TextEditingController(text: student.rollNo ?? '');
 
-    _selectedClass = (student.studentClass == '12') ? '12' : '11';
+    _selectedClass = (student.studentClass ?? '').trim().isNotEmpty
+        ? student.studentClass!.trim()
+        : '11';
 
-    // Institution resolution
+    // Institution resolution (supports custom institutions)
     final inst = (student.institution ?? '').trim();
-    if (inst.toLowerCase().contains('acc')) {
-      _selectedInstitution = 'Tuition ACC';
-    } else {
-      _selectedInstitution = 'Sharda Mandir';
-    }
+    _selectedInstitution = inst.isNotEmpty ? inst : 'Sharda Mandir';
 
     // Division resolution
     final rawDiv = (student.division ?? 'A').trim().toUpperCase();
-    if (_selectedInstitution == 'Tuition ACC') {
-      _selectedDivision = 'ACC';
-    } else {
-      _selectedDivision = ['A', 'B', 'C'].contains(rawDiv) ? rawDiv : 'A';
-    }
+    _selectedDivision = rawDiv.isNotEmpty ? rawDiv : 'A';
 
     // Medium resolution
     final rawMedium = (student.medium ?? 'English').trim();
@@ -106,16 +112,25 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
     super.dispose();
   }
 
+  Future<void> _loadInstitutions() async {
+    final list = await _supabase.getInstitutions();
+    if (!mounted || list.isEmpty) return;
+    setState(() {
+      _institutions = list;
+    });
+  }
+
   void _onInstitutionChanged(String? newInst) {
     if (newInst == null) return;
     setState(() {
       _selectedInstitution = newInst;
-      if (newInst == 'Tuition ACC') {
-        _selectedDivision = 'ACC';
-      } else {
-        if (!['A', 'B', 'C'].contains(_selectedDivision)) {
-          _selectedDivision = 'A';
-        }
+      final cfg = _currentInstitutionConfig;
+      if (cfg.standards.isNotEmpty && !cfg.standards.contains(_selectedClass)) {
+        _selectedClass = cfg.standards.first;
+      }
+      if (cfg.divisions.isNotEmpty &&
+          !cfg.divisions.contains(_selectedDivision)) {
+        _selectedDivision = cfg.divisions.first;
       }
     });
   }
@@ -155,7 +170,7 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
   }
 
   void _showResetPasswordDialog() {
-    final passController = TextEditingController(text: 'Pass@1234');
+    final passController = TextEditingController(text: '123456');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -596,7 +611,9 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
   }
 
   Widget _buildAcademicCard() {
-    final isAcc = _selectedInstitution == 'Tuition ACC';
+    final cfg = _currentInstitutionConfig;
+    final stdList = <String>{...cfg.standards, _selectedClass}.toList();
+    final divList = <String>{...cfg.divisions, _selectedDivision}.toList();
 
     return AppCard(
       padding: const EdgeInsets.all(18),
@@ -621,48 +638,34 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _buildChoiceChip(
-                  label: 'Sharda Mandir',
-                  selected: _selectedInstitution == 'Sharda Mandir',
-                  onSelected: () => _onInstitutionChanged('Sharda Mandir'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildChoiceChip(
-                  label: 'Tuition ACC',
-                  selected: _selectedInstitution == 'Tuition ACC',
-                  onSelected: () => _onInstitutionChanged('Tuition ACC'),
-                ),
-              ),
-            ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _institutions.map((inst) {
+              return _buildChoiceChip(
+                label: inst.name,
+                selected:
+                    _selectedInstitution.toLowerCase() ==
+                    inst.name.toLowerCase(),
+                onSelected: () => _onInstitutionChanged(inst.name),
+              );
+            }).toList(),
           ),
           const SizedBox(height: 16),
 
           // Standard / Class
           const Text('Standard / Class', style: AppTextStyles.supportingStrong),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _buildChoiceChip(
-                  label: 'Std 11 (11th)',
-                  selected: _selectedClass == '11',
-                  onSelected: () => setState(() => _selectedClass = '11'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _buildChoiceChip(
-                  label: 'Std 12 (12th)',
-                  selected: _selectedClass == '12',
-                  onSelected: () => setState(() => _selectedClass = '12'),
-                ),
-              ),
-            ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: stdList.map((std) {
+              return _buildChoiceChip(
+                label: 'Std $std',
+                selected: _selectedClass == std,
+                onSelected: () => setState(() => _selectedClass = std),
+              );
+            }).toList(),
           ),
           const SizedBox(height: 16),
 
@@ -672,28 +675,17 @@ class _AdminEditStudentScreenState extends State<AdminEditStudentScreen> {
             style: AppTextStyles.supportingStrong,
           ),
           const SizedBox(height: 8),
-          if (isAcc) ...[
-            _buildChoiceChip(
-              label: 'ACC Division',
-              selected: true,
-              onSelected: () {},
-            ),
-          ] else ...[
-            Row(
-              children: ['A', 'B', 'C'].map((div) {
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: _buildChoiceChip(
-                      label: 'Div $div',
-                      selected: _selectedDivision == div,
-                      onSelected: () => setState(() => _selectedDivision = div),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: divList.map((div) {
+              return _buildChoiceChip(
+                label: div.toUpperCase() == 'ACC' ? 'ACC Division' : 'Div $div',
+                selected: _selectedDivision == div,
+                onSelected: () => setState(() => _selectedDivision = div),
+              );
+            }).toList(),
+          ),
           const SizedBox(height: 16),
 
           // Medium of Instruction

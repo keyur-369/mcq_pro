@@ -173,10 +173,19 @@ class _SplashScreenState extends State<SplashScreen>
             );
           }
         } else if (profile.isStudent) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => StudentDashboard(user: profile)),
-          );
+          if (profile.mustChangePassword) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ChangePasswordScreen(user: profile),
+              ),
+            );
+          } else {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => StudentDashboard(user: profile)),
+            );
+          }
         } else {
           await SupabaseService().logout();
           if (mounted) {

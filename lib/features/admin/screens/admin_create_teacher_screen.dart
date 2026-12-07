@@ -9,6 +9,7 @@ import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/models/institution_config.dart';
 import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
 
@@ -31,6 +32,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
   final Set<String> _selectedMediums = {'English'};
   final Set<String> _selectedSubjects = {'Physics', 'Chemistry'};
 
+  List<InstitutionConfig> _institutions = InstitutionConfig.defaultInstitutions;
   String? _selectedInstitution;
   late List<String> _availableAcademicYears;
   String _selectedAcademicYear = '2026-2027';
@@ -39,9 +41,20 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
 
   bool get isEditing => widget.teacher != null;
 
+  InstitutionConfig? get _currentInstitutionConfig {
+    if (_selectedInstitution == null) return null;
+    for (final i in _institutions) {
+      if (i.name.toLowerCase() == _selectedInstitution!.toLowerCase()) {
+        return i;
+      }
+    }
+    return null;
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadInstitutions();
     _availableAcademicYears = AcademicYearUtils.getDynamicAcademicYears(
       extraYear: widget.teacher?.academicYear,
     );
@@ -52,10 +65,8 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
       _passwordController.text = widget.teacher!.temporaryPassword ?? '';
 
       final inst = (widget.teacher!.institution ?? '').trim();
-      if (inst.toLowerCase().contains('acc')) {
-        _selectedInstitution = 'Tuition ACC';
-      } else if (inst.isNotEmpty) {
-        _selectedInstitution = 'Sharda Mandir';
+      if (inst.isNotEmpty) {
+        _selectedInstitution = inst;
       }
 
       if (widget.teacher!.academicYear != null &&
@@ -218,10 +229,7 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
           }
 
           if (assignments.first.institution.isNotEmpty) {
-            final aInst = assignments.first.institution.toLowerCase();
-            _selectedInstitution = aInst.contains('acc')
-                ? 'Tuition ACC'
-                : 'Sharda Mandir';
+            _selectedInstitution = assignments.first.institution.trim();
           }
           if (assignments.first.academicYear.isNotEmpty) {
             _selectedAcademicYear = assignments.first.academicYear;
@@ -237,17 +245,13 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
             _selectedMediums.add('Both');
           }
 
-          // Clean up divisions according to institution to ensure no invalid cross-combinations
-          if (_selectedInstitution == 'Sharda Mandir') {
+          final allowedDivs = _currentInstitutionConfig?.divisions
+              .map((d) => d.toUpperCase())
+              .toSet();
+          if (allowedDivs != null && allowedDivs.isNotEmpty) {
             for (final std in _selectedStandards) {
               _standardDivisions[std]?.removeWhere(
-                (d) => !['A', 'B', 'C'].contains(d.toUpperCase()),
-              );
-            }
-          } else if (_selectedInstitution == 'Tuition ACC') {
-            for (final std in _selectedStandards) {
-              _standardDivisions[std]?.removeWhere(
-                (d) => d.toUpperCase() != 'ACC',
+                (d) => !allowedDivs.contains(d.toUpperCase()),
               );
             }
           }
@@ -260,7 +264,26 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
     }
   }
 
+  Future<void> _loadInstitutions() async {
+    final list = await SupabaseService().getInstitutions();
+    if (!mounted || list.isEmpty) return;
+    setState(() {
+      _institutions = list;
+    });
+  }
+
   List<Map<String, String>> get _divisionOptions {
+    final cfg = _currentInstitutionConfig;
+    if (cfg != null) {
+      return cfg.divisions
+          .map(
+            (d) => {
+              'val': d,
+              'label': d.toUpperCase() == 'ACC' ? 'ACC' : 'Div $d',
+            },
+          )
+          .toList();
+    }
     if (_selectedInstitution == 'Sharda Mandir') {
       return const [
         {'val': 'A', 'label': 'Div A'},
@@ -272,7 +295,11 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
         {'val': 'ACC', 'label': 'ACC'},
       ];
     }
-    return const [];
+    return const [
+      {'val': 'A', 'label': 'Div A'},
+      {'val': 'B', 'label': 'Div B'},
+      {'val': 'C', 'label': 'Div C'},
+    ];
   }
 
   void _saveTeacher() async {
@@ -325,31 +352,21 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
       }
     }
 
-    // Frontend validation to prevent invalid institution-division combinations
-    final isAcc = _selectedInstitution!.toLowerCase().contains('acc');
-    for (final std in _selectedStandards) {
-      final divs = _standardDivisions[std] ?? {};
-      if (isAcc) {
-        final invalid = divs.where((d) => d.toUpperCase() != 'ACC').toList();
-        if (invalid.isNotEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Invalid divisions for Standard $std in Tuition ACC. Only ACC is allowed.',
-              ),
-            ),
-          );
-          return;
-        }
-      } else {
+    // Validate divisions against the selected institution's configured divisions
+    final allowedDivs = (_currentInstitutionConfig?.divisions ?? const [])
+        .map((d) => d.toUpperCase())
+        .toSet();
+    if (allowedDivs.isNotEmpty) {
+      for (final std in _selectedStandards) {
+        final divs = _standardDivisions[std] ?? {};
         final invalid = divs
-            .where((d) => !['A', 'B', 'C'].contains(d.toUpperCase()))
+            .where((d) => !allowedDivs.contains(d.toUpperCase()))
             .toList();
         if (invalid.isNotEmpty) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'Invalid divisions for Standard $std in Sharda Mandir. Only Div A, Div B, Div C are allowed.',
+                'Invalid divisions for Standard $std in $_selectedInstitution. Allowed: ${allowedDivs.join(', ')}.',
               ),
             ),
           );
@@ -707,7 +724,10 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
-                          children: ['11', '12'].map((std) {
+                          runSpacing: 6,
+                          children: (_currentInstitutionConfig?.standards ??
+                                  const ['11', '12'])
+                              .map((std) {
                             final isSel = _selectedStandards.contains(std);
                             return FilterChip(
                               showCheckmark: false,
@@ -750,52 +770,38 @@ class _AdminCreateTeacherScreenState extends State<AdminCreateTeacherScreen> {
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
-                          children: [
-                            ChoiceChip(
+                          runSpacing: 6,
+                          children: _institutions.map((inst) {
+                            final isSel =
+                                _selectedInstitution?.toLowerCase() ==
+                                inst.name.toLowerCase();
+                            return ChoiceChip(
                               showCheckmark: false,
-                              label: const Text('Sharda mandir'),
+                              label: Text(inst.name),
                               labelStyle: TextStyle(
-                                color: _selectedInstitution == 'Sharda Mandir'
+                                color: isSel
                                     ? Colors.white
                                     : AppColors.textSecondary,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
                               ),
-                              selected: _selectedInstitution == 'Sharda Mandir',
+                              selected: isSel,
                               onSelected: (val) {
                                 setState(() {
-                                  if (_selectedInstitution != 'Sharda Mandir') {
-                                    _selectedInstitution = 'Sharda Mandir';
+                                  if (_selectedInstitution != inst.name) {
+                                    _selectedInstitution = inst.name;
+                                    _selectedStandards
+                                      ..clear()
+                                      ..addAll(inst.standards);
+                                    _standardDivisions.clear();
                                     for (final std in _selectedStandards) {
-                                      _standardDivisions[std]?.clear();
+                                      _standardDivisions[std] = <String>{};
                                     }
                                   }
                                 });
                               },
-                            ),
-                            ChoiceChip(
-                              showCheckmark: false,
-                              label: const Text('Tuition ACC'),
-                              labelStyle: TextStyle(
-                                color: _selectedInstitution == 'Tuition ACC'
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 13,
-                              ),
-                              selected: _selectedInstitution == 'Tuition ACC',
-                              onSelected: (val) {
-                                setState(() {
-                                  if (_selectedInstitution != 'Tuition ACC') {
-                                    _selectedInstitution = 'Tuition ACC';
-                                    for (final std in _selectedStandards) {
-                                      _standardDivisions[std]?.clear();
-                                    }
-                                  }
-                                });
-                              },
-                            ),
-                          ],
+                            );
+                          }).toList(),
                         ),
                         const SizedBox(height: 16),
 

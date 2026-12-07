@@ -7,6 +7,7 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_create_teacher_screen.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_gemini_keys_screen.dart';
+import 'package:mcq_test_app/features/admin/screens/admin_institutions_screen.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_password_vault_screen.dart';
 import 'package:mcq_test_app/features/admin/tabs/admin_analytics_tab.dart';
 // import 'package:mcq_test_app/features/admin/tabs/admin_audit_tab.dart'; // TODO: Enable in the future
@@ -186,6 +187,13 @@ class _AdminDashboardState extends State<AdminDashboard>
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const AdminGeminiKeysScreen()),
+    );
+  }
+
+  void _openInstitutions() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const AdminInstitutionsScreen()),
     );
   }
 
@@ -583,6 +591,13 @@ class _AdminDashboardState extends State<AdminDashboard>
                               icon: AppIcons.autoAwesome,
                               label: 'Gemini Keys',
                               onTap: _openGeminiKeys,
+                            ),
+                            const SizedBox(width: 10),
+                            _QuickAction(
+                              animation: _glassController,
+                              icon: AppIcons.institution,
+                              label: 'Institutes',
+                              onTap: _openInstitutions,
                             ),
                           ],
                         ),

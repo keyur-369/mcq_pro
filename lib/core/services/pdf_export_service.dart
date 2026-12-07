@@ -8,6 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:mcq_test_app/core/services/pdf_download_helper_stub.dart'
+    if (dart.library.html) 'package:mcq_test_app/core/services/pdf_download_helper_web.dart';
 import 'package:mcq_test_app/core/utils/scientific_formatter.dart';
 import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/models/test.dart';
@@ -208,6 +210,34 @@ class PdfExportService {
     return Uint8List.fromList(bytes);
   }
 
+  static Future<String?> _savePdfBytes({
+    required Uint8List bytes,
+    required String filename,
+    required String dialogTitle,
+  }) async {
+    if (kIsWeb) {
+      downloadPdfBytesOnWeb(bytes, filename);
+      return filename;
+    }
+
+    final output = await FilePicker.platform.saveFile(
+      dialogTitle: dialogTitle,
+      fileName: filename,
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+      bytes: bytes,
+    );
+    if (output == null) return null;
+
+    try {
+      final file = File(output);
+      if (!file.existsSync() || file.lengthSync() == 0) {
+        await file.writeAsBytes(bytes);
+      }
+    } catch (_) {}
+    return output;
+  }
+
   static Future<String?> generateAndSaveSolutionPdf({
     required Test test,
     required List<Question> questions,
@@ -218,42 +248,26 @@ class PdfExportService {
     required String rollNumber,
     DateTime? submissionDate,
   }) async {
-    try {
-      final bytes = await generateSolutionPdfBytes(
-        test: test,
-        questions: questions,
-        selectedAnswers: selectedAnswers,
-        score: score,
-        total: total,
-        studentName: studentName,
-        rollNumber: rollNumber,
-        submissionDate: submissionDate,
-      );
+    final bytes = await generateSolutionPdfBytes(
+      test: test,
+      questions: questions,
+      selectedAnswers: selectedAnswers,
+      score: score,
+      total: total,
+      studentName: studentName,
+      rollNumber: rollNumber,
+      submissionDate: submissionDate,
+    );
 
-      final safeRoll = rollNumber.replaceAll(RegExp(r'[^\w\-]'), '_');
-      final filename =
-          'MCQPro_Solution_${test.testCode ?? "TEST"}_Roll_$safeRoll.pdf';
+    final safeRoll = rollNumber.replaceAll(RegExp(r'[^\w\-]'), '_');
+    final filename =
+        'MCQPro_Solution_${test.testCode ?? "TEST"}_Roll_$safeRoll.pdf';
 
-      final output = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save Test Solutions PDF',
-        fileName: filename,
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-        bytes: bytes,
-      );
-      if (output != null) {
-        try {
-          final file = File(output);
-          if (!file.existsSync() || file.lengthSync() == 0) {
-            await file.writeAsBytes(bytes);
-          }
-        } catch (_) {}
-      }
-      return output ?? filename;
-    } catch (e) {
-      debugPrint('Error saving file: $e');
-      return null;
-    }
+    return _savePdfBytes(
+      bytes: bytes,
+      filename: filename,
+      dialogTitle: 'Save Test Solutions PDF',
+    );
   }
 
   // ==========================================
@@ -358,36 +372,20 @@ class PdfExportService {
     required List<Question> questions,
     bool includeAnswerKey = true,
   }) async {
-    try {
-      final bytes = await generateTestPaperPdfBytes(
-        test: test,
-        questions: questions,
-        includeAnswerKey: includeAnswerKey,
-      );
+    final bytes = await generateTestPaperPdfBytes(
+      test: test,
+      questions: questions,
+      includeAnswerKey: includeAnswerKey,
+    );
 
-      final filename =
-          'MCQPro_Test_${test.testCode ?? "TEST"}_Std${test.studentClass}.pdf';
+    final filename =
+        'MCQPro_Test_${test.testCode ?? "TEST"}_Std${test.studentClass}.pdf';
 
-      final output = await FilePicker.platform.saveFile(
-        dialogTitle: 'Save Test Question Paper PDF',
-        fileName: filename,
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-        bytes: bytes,
-      );
-      if (output != null) {
-        try {
-          final file = File(output);
-          if (!file.existsSync() || file.lengthSync() == 0) {
-            await file.writeAsBytes(bytes);
-          }
-        } catch (_) {}
-      }
-      return output ?? filename;
-    } catch (e) {
-      debugPrint('Error saving file: $e');
-      return null;
-    }
+    return _savePdfBytes(
+      bytes: bytes,
+      filename: filename,
+      dialogTitle: 'Save Test Question Paper PDF',
+    );
   }
 
   // ==========================================

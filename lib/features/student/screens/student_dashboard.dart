@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
@@ -5,6 +6,7 @@ import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
 import 'package:mcq_test_app/core/widgets/glass_card.dart';
+import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
 import 'package:mcq_test_app/features/student/screens/history_screen.dart';
@@ -47,6 +49,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
   bool _isChatLoading = true;
   int _unreadChatCount = 0;
   RealtimeChannel? _chatRealtime;
+  RealtimeChannel? _sessionRealtime;
+  RealtimeChannel? _testsRealtime;
+  Timer? _scheduleCheckTimer;
+  List<Test> _upcomingTests = [];
+  final Set<String> _knownUpcomingIds = {};
+  bool _initialUpcomingLoaded = false;
+  bool _forcedLogoutHandled = false;
 
   @override
   void initState() {
@@ -60,13 +69,147 @@ class _StudentDashboardState extends State<StudentDashboard> {
     // 2. Fetch recent history and chat in background
     _loadDashboardData();
     _setupChatRealtime();
+    _setupSessionRealtime();
+    _setupTestsRealtime();
+    _startScheduleTimer();
   }
 
   @override
   void dispose() {
     _chatRealtime?.unsubscribe();
+    _sessionRealtime?.unsubscribe();
+    _testsRealtime?.unsubscribe();
+    _scheduleCheckTimer?.cancel();
     _testIdController.dispose();
     super.dispose();
+  }
+
+  void _setupSessionRealtime() {
+    final uid = _supabase.currentUser?.id ?? _user?.id;
+    if (uid == null || uid.isEmpty) return;
+    _sessionRealtime?.unsubscribe();
+    _sessionRealtime = _supabase.subscribeToUserSession(
+      uid,
+      onTokenChanged: (remoteToken) {
+        final localToken = _supabase.currentSessionToken;
+        if (localToken != null &&
+            remoteToken != null &&
+            remoteToken.isNotEmpty &&
+            remoteToken != localToken) {
+          _handleForcedLogout();
+        }
+      },
+    );
+  }
+
+  void _setupTestsRealtime() {
+    _testsRealtime?.unsubscribe();
+    final channel = _supabase.supabase.channel('student_upcoming_tests');
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'tests',
+          callback: (_) {
+            if (mounted) _refreshUpcomingTests(notifyNew: true);
+          },
+        )
+        .subscribe();
+    _testsRealtime = channel;
+  }
+
+  void _startScheduleTimer() {
+    _scheduleCheckTimer?.cancel();
+    _scheduleCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (!mounted || _upcomingTests.isEmpty) return;
+      final nowLive = _upcomingTests
+          .where((t) => !t.isScheduledInFuture)
+          .toList();
+      if (nowLive.isNotEmpty) {
+        final first = nowLive.first;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '🔔 Scheduled test "${first.subject}: ${first.topic}" is now LIVE!',
+            ),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+        _refreshUpcomingTests(notifyNew: false);
+      } else {
+        setState(() {}); // refresh countdown text
+      }
+    });
+  }
+
+  Future<void> _refreshUpcomingTests({bool notifyNew = false}) async {
+    final p = _user ?? widget.user;
+    if (p == null) return;
+    try {
+      final available = await _supabase.getAvailableTests(
+        studentClass: p.studentClass ?? '11',
+        division: p.division ?? 'A',
+        medium: p.medium ?? 'English',
+        studentGroup: p.studentGroup,
+      );
+      final upcoming =
+          available.where((t) => t.isScheduledInFuture).toList()
+            ..sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
+
+      if (!mounted) return;
+      if (notifyNew && _initialUpcomingLoaded) {
+        final newlyScheduled = upcoming
+            .where((t) => !_knownUpcomingIds.contains(t.id))
+            .toList();
+        if (newlyScheduled.isNotEmpty) {
+          final t = newlyScheduled.first;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '📅 New test scheduled: ${t.subject} (${t.topic}) at ${TestScheduleHelper.formatDateTime(t.scheduledAt!)}',
+              ),
+              backgroundColor: AppColors.secondary,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 5),
+              action: SnackBarAction(
+                label: 'View',
+                textColor: Colors.white,
+                onPressed: _showUpcomingTestsSheet,
+              ),
+            ),
+          );
+        }
+      }
+      _knownUpcomingIds
+        ..clear()
+        ..addAll(upcoming.map((t) => t.id));
+      _initialUpcomingLoaded = true;
+      setState(() => _upcomingTests = upcoming);
+    } catch (_) {}
+  }
+
+  Future<void> _handleForcedLogout() async {
+    if (_forcedLogoutHandled || !mounted) return;
+    _forcedLogoutHandled = true;
+    await _supabase.logout();
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Logged out: your account was signed in on another device.',
+        ),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 5),
+      ),
+    );
   }
 
   void _setupChatRealtime() {
@@ -116,6 +259,13 @@ class _StudentDashboardState extends State<StudentDashboard> {
         return;
       }
 
+      // Single-device check: if another device logged in, force logout here
+      final sessionOk = await _supabase.isCurrentSessionValid(currentUser.id);
+      if (!sessionOk) {
+        await _handleForcedLogout();
+        return;
+      }
+
       AppUser? profile = _user ?? widget.user;
       if (profile == null) {
         profile = await _supabase.getUserProfile(currentUser.id);
@@ -135,6 +285,23 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
       final history = await _supabase.getStudentHistory();
 
+      // Load upcoming scheduled tests for notification badge & banner
+      List<Test> upcoming = [];
+      try {
+        final available = await _supabase.getAvailableTests(
+          studentClass: profile.studentClass ?? '11',
+          division: profile.division ?? 'A',
+          medium: profile.medium ?? 'English',
+          studentGroup: profile.studentGroup,
+        );
+        upcoming = available.where((t) => t.isScheduledInFuture).toList()
+          ..sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
+        _knownUpcomingIds
+          ..clear()
+          ..addAll(upcoming.map((t) => t.id));
+        _initialUpcomingLoaded = true;
+      } catch (_) {}
+
       // Load assigned teachers and chat conversations
       List<AssignedTeacher> teachers = [];
       List<ChatConversation> conversations = [];
@@ -151,6 +318,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
         setState(() {
           _user = profile;
           _recentAttempts = history;
+          _upcomingTests = upcoming;
           _assignedTeachers = teachers;
           _chatConversations = conversations;
           _unreadChatCount = conversations.fold(
@@ -295,6 +463,117 @@ class _StudentDashboardState extends State<StudentDashboard> {
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),
         (route) => false,
+      );
+    }
+  }
+
+  Future<void> _confirmForgotPasswordReset() async {
+    final email = _user?.email ?? _supabase.currentUser?.email ?? '';
+    if (email.trim().isEmpty) return;
+
+    bool isResetting = false;
+    String? errorMsg;
+
+    final didReset = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: const Row(
+              children: [
+                Icon(AppIcons.vpnKey, color: AppColors.primary, size: 22),
+                SizedBox(width: 8),
+                Text(
+                  'Reset Password?',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your password for $email will be reset to 123456 and you will be redirected to the Login screen. Log in with 123456 to create your new password.',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                if (errorMsg != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    errorMsg!,
+                    style: const TextStyle(
+                      color: AppColors.error,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: isResetting ? null : () => Navigator.pop(ctx, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                onPressed: isResetting
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          isResetting = true;
+                          errorMsg = null;
+                        });
+                        try {
+                          await _supabase.forgotStudentPassword(email);
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (e) {
+                          if (ctx.mounted) {
+                            setDialogState(() {
+                              isResetting = false;
+                              errorMsg = e.toString();
+                            });
+                          }
+                        }
+                      },
+                child: isResetting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Reset to 123456'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (didReset == true && mounted) {
+      await _supabase.logout();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Password reset to 123456! Please log in with 123456 to create a new password.',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 5),
+        ),
       );
     }
   }
@@ -511,6 +790,29 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 ),
                 _profileRow(AppIcons.translate, 'Medium', cleanMedium),
                 _profileRow(AppIcons.badge, 'Roll No', cleanRoll),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _confirmForgotPasswordReset();
+                    },
+                    icon: const Icon(AppIcons.vpnKey, size: 18),
+                    label: const Text(
+                      'Forgot Password?',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primary,
+                      side: const BorderSide(color: AppColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -552,6 +854,8 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   ],
                 ),
               ),
+              _topNotificationButton(),
+              const SizedBox(width: 8),
               _topChatButton(),
               const SizedBox(width: 8),
               _topIconButton(AppIcons.person, showProfile),
@@ -560,6 +864,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
             ],
           ),
         ),
+        if (_upcomingTests.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _buildUpcomingNotificationBanner(_upcomingTests.first),
+        ],
         const SizedBox(height: 16),
 
         // Hero card
@@ -812,6 +1120,306 @@ class _StudentDashboardState extends State<StudentDashboard> {
         width: 44,
         height: 44,
         child: Icon(icon, color: AppColors.primary, size: 21),
+      ),
+    );
+  }
+
+  Widget _topNotificationButton() {
+    return GlassCard(
+      radius: 16,
+      blur: 12,
+      padding: EdgeInsets.zero,
+      onTap: _showUpcomingTestsSheet,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            const Icon(AppIcons.campaign, color: AppColors.primary, size: 20),
+            if (_upcomingTests.isNotEmpty)
+              Positioned(
+                top: 5,
+                right: 5,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: AppColors.secondary,
+                    shape: BoxShape.circle,
+                  ),
+                  constraints: const BoxConstraints(
+                    minWidth: 17,
+                    minHeight: 17,
+                  ),
+                  child: Center(
+                    child: Text(
+                      _upcomingTests.length > 9
+                          ? '9+'
+                          : '${_upcomingTests.length}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatCountdown(DateTime target) {
+    final diff = target.difference(DateTime.now());
+    if (diff.isNegative) return 'Live now';
+    if (diff.inDays >= 1) {
+      final hrs = diff.inHours % 24;
+      return hrs > 0
+          ? 'Starts in ${diff.inDays}d ${hrs}h'
+          : 'Starts in ${diff.inDays}d';
+    }
+    if (diff.inHours >= 1) {
+      final mins = diff.inMinutes % 60;
+      return mins > 0
+          ? 'Starts in ${diff.inHours}h ${mins}m'
+          : 'Starts in ${diff.inHours}h';
+    }
+    final mins = diff.inMinutes.clamp(1, 59);
+    return 'Starts in $mins min${mins == 1 ? '' : 's'}';
+  }
+
+  Widget _buildUpcomingNotificationBanner(Test nextTest) {
+    final title = (nextTest.title != null && nextTest.title!.isNotEmpty)
+        ? '${nextTest.subject}: ${nextTest.title}'
+        : '${nextTest.subject}: ${nextTest.topic}';
+    final timeStr = nextTest.scheduledAt != null
+        ? TestScheduleHelper.formatDateTime(nextTest.scheduledAt!)
+        : '';
+    final countdown = nextTest.scheduledAt != null
+        ? _formatCountdown(nextTest.scheduledAt!)
+        : '';
+
+    return GlassCard(
+      radius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      onTap: _showUpcomingTestsSheet,
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: AppColors.secondary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              AppIcons.schedule,
+              color: AppColors.secondary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _upcomingTests.length > 1
+                      ? 'Upcoming Scheduled Test (+${_upcomingTests.length - 1} more)'
+                      : 'Upcoming Scheduled Test',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.secondary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (timeStr.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '$countdown • $timeStr',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const Icon(
+            AppIcons.forwardChevron,
+            size: 16,
+            color: AppColors.textSecondary,
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showUpcomingTestsSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Icon(AppIcons.campaign, color: AppColors.primary, size: 22),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Scheduled & Upcoming Tests',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _refreshUpcomingTests(notifyNew: false);
+                  },
+                  icon: const Icon(AppIcons.refresh, size: 20),
+                  tooltip: 'Refresh',
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (_upcomingTests.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 28),
+                child: Center(
+                  child: Text(
+                    'No upcoming scheduled tests right now.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.55,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: _upcomingTests.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final t = _upcomingTests[i];
+                    final label = (t.title != null && t.title!.isNotEmpty)
+                        ? '${t.subject}: ${t.title}'
+                        : '${t.subject}: ${t.topic}';
+                    final when = t.scheduledAt != null
+                        ? TestScheduleHelper.formatDateTime(t.scheduledAt!)
+                        : '';
+                    final countdown = t.scheduledAt != null
+                        ? _formatCountdown(t.scheduledAt!)
+                        : '';
+
+                    return Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.background,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: AppColors.secondary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              AppIcons.schedule,
+                              color: AppColors.secondary,
+                              size: 20,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  label,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  '$countdown • $when',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.secondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${t.duration} mins${t.testCode != null ? " • Code: ${t.testCode}" : ""}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

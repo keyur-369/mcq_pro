@@ -1,4 +1,5 @@
 import 'dart:ui' show FontFeature;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
@@ -1553,7 +1554,13 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
       data: (keys) {
         if (selectedKey == null && keys.isNotEmpty) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            ref.read(selectedApiKeyProvider.notifier).state = keys.first;
+            final defaultKey = kIsWeb
+                ? keys.firstWhere(
+                    (k) => !k.key.trim().startsWith('sk-'),
+                    orElse: () => keys.first,
+                  )
+                : keys.first;
+            ref.read(selectedApiKeyProvider.notifier).state = defaultKey;
           });
         }
 

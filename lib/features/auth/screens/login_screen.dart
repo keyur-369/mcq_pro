@@ -146,10 +146,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           );
         }
       } else if (role == 'student') {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => StudentDashboard(user: profile)),
-        );
+        await SupabaseService().registerSingleDeviceSession(profile.id);
+        if (!mounted) return;
+        if (profile.mustChangePassword) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => ChangePasswordScreen(user: profile!),
+            ),
+          );
+        } else {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(builder: (_) => StudentDashboard(user: profile)),
+          );
+        }
       } else {
         // Invalid or unassigned role: reject and sign out
         await SupabaseService().logout();

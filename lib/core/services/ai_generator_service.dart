@@ -1,13 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
 import 'package:mcq_test_app/core/services/reaction_diagram_service.dart';
 import 'package:mcq_test_app/core/utils/scientific_formatter.dart';
 import 'package:mcq_test_app/models/question.dart';
+import 'package:printing/printing.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+
+class PdfExtractionResult {
+  final List<Question> questions;
+  final List<Uint8List> pageImages;
+  const PdfExtractionResult({
+    required this.questions,
+    required this.pageImages,
+  });
+}
 
 /// Represents a distinct concept in the Layer 1 concept outline.
 class ConceptItem {
@@ -29,7 +40,7 @@ class ConceptItem {
 }
 
 class AiGeneratorService {
-  static const int _batchSize = 5;
+  static const int _batchSize = 10;
   static const int _maxRetries = 2;
 
   int _estimatedTokensUsed = 0;
@@ -75,18 +86,25 @@ class AiGeneratorService {
       }
     }
 
-    try {
-      final geminiModel = modelName.toLowerCase().contains('gemini')
-          ? modelName
-          : 'gemini-2.5-flash';
-      final model = GenerativeModel(model: geminiModel, apiKey: cleanKey);
-      final response = await model
-          .generateContent([Content.text('Hi')])
-          .timeout(const Duration(seconds: 10));
-      return response.text != null && response.text!.isNotEmpty;
-    } catch (e) {
-      return false;
+    final geminiModel = modelName.toLowerCase().contains('gemini')
+        ? modelName
+        : 'gemini-2.5-flash';
+    for (final candidate in _modelFallbackChain(geminiModel)) {
+      try {
+        final model = GenerativeModel(model: candidate, apiKey: cleanKey);
+        final response = await model
+            .generateContent([Content.text('Hi')])
+            .timeout(const Duration(seconds: 10));
+        if (response.text != null && response.text!.isNotEmpty) {
+          return true;
+        }
+      } catch (e) {
+        if (!_shouldTryNextModel(e)) {
+          return false;
+        }
+      }
     }
+    return false;
   }
 
   // ── Error Helpers ──────────────────────────────────────────────────────────
@@ -252,6 +270,25 @@ class AiGeneratorService {
     return dot / (math.sqrt(norm1) * math.sqrt(norm2));
   }
 
+  // ── Gujarati & Unicode Sanitizer ───────────────────────────────────────────
+
+  static String _sanitizeGeneratedText(String input) {
+    if (input.isEmpty) return input;
+    var s = input
+        // Remove replacement / box / dotted-circle characters
+        .replaceAll('\uFFFD', '')
+        .replaceAll('\u25A1', '')
+        .replaceAll('\u25CC', '');
+    // Collapse duplicate Gujarati virama (halant)
+    s = s.replaceAll(RegExp(r'\u0ACD{2,}'), '\u0ACD');
+    // Virama cannot follow a vowel sign (matra), anusvara/visarga, or whitespace
+    s = s.replaceAllMapped(
+      RegExp(r'([\u0ABE-\u0ACC\u0A81-\u0A83\s])\u0ACD+'),
+      (m) => m.group(1)!,
+    );
+    return s.trim();
+  }
+
   // ── Model → Question ───────────────────────────────────────────────────────
 
   Question _mapToQuestion(dynamic item, String testId) {
@@ -259,19 +296,25 @@ class AiGeneratorService {
     if (item['options'] is Map) {
       options = Map<String, dynamic>.from(item['options']);
     }
-    final qText = (item['question'] ?? item['questionText'] ?? '').toString();
-    final optA =
-        (options?['A'] ?? options?['a'] ?? item['a'] ?? item['optionA'] ?? '')
-            .toString();
-    final optB =
-        (options?['B'] ?? options?['b'] ?? item['b'] ?? item['optionB'] ?? '')
-            .toString();
-    final optC =
-        (options?['C'] ?? options?['c'] ?? item['c'] ?? item['optionC'] ?? '')
-            .toString();
-    final optD =
-        (options?['D'] ?? options?['d'] ?? item['d'] ?? item['optionD'] ?? '')
-            .toString();
+    final qText = _sanitizeGeneratedText(
+      (item['question'] ?? item['questionText'] ?? '').toString(),
+    );
+    final optA = _sanitizeGeneratedText(
+      (options?['A'] ?? options?['a'] ?? item['a'] ?? item['optionA'] ?? '')
+          .toString(),
+    );
+    final optB = _sanitizeGeneratedText(
+      (options?['B'] ?? options?['b'] ?? item['b'] ?? item['optionB'] ?? '')
+          .toString(),
+    );
+    final optC = _sanitizeGeneratedText(
+      (options?['C'] ?? options?['c'] ?? item['c'] ?? item['optionC'] ?? '')
+          .toString(),
+    );
+    final optD = _sanitizeGeneratedText(
+      (options?['D'] ?? options?['d'] ?? item['d'] ?? item['optionD'] ?? '')
+          .toString(),
+    );
     var ans = (item['answer'] ?? item['correctAnswer'] ?? 'A')
         .toString()
         .toUpperCase()
@@ -282,7 +325,9 @@ class AiGeneratorService {
     final correctAnswer = (ans.isNotEmpty && 'ABCD'.contains(ans[0]))
         ? ans[0]
         : 'A';
-    final expl = (item['explanation'] ?? '').toString();
+    final expl = _sanitizeGeneratedText(
+      (item['explanation'] ?? '').toString(),
+    );
 
     return Question(
       id: '',
@@ -455,30 +500,40 @@ class AiGeneratorService {
     required String modelName,
   }) async {
     final url = Uri.parse('https://api.openai.com/v1/chat/completions');
-    final response = await http
-        .post(
-          url,
-          headers: {
-            'Content-Type': 'application/json; charset=utf-8',
-            'Authorization': 'Bearer $apiKey',
-          },
-          body: jsonEncode({
-            'model': modelName,
-            'temperature': 0.8,
-            'frequency_penalty': 0.5,
-            'presence_penalty': 0.5,
-            'response_format': {'type': 'json_object'},
-            'messages': [
-              {
-                'role': 'system',
-                'content':
-                    'You are an expert exam setter and MCQ writer. Return valid JSON only, no extra text, no markdown.',
-              },
-              {'role': 'user', 'content': prompt},
-            ],
-          }),
-        )
-        .timeout(const Duration(seconds: 50));
+    final http.Response response;
+    try {
+      response = await http
+          .post(
+            url,
+            headers: {
+              'Content-Type': 'application/json; charset=utf-8',
+              'Authorization': 'Bearer $apiKey',
+            },
+            body: jsonEncode({
+              'model': modelName,
+              'temperature': 0.8,
+              'frequency_penalty': 0.5,
+              'presence_penalty': 0.5,
+              'response_format': {'type': 'json_object'},
+              'messages': [
+                {
+                  'role': 'system',
+                  'content':
+                      'You are an expert exam setter and MCQ writer. Return valid JSON only, no extra text, no markdown.',
+                },
+                {'role': 'user', 'content': prompt},
+              ],
+            }),
+          )
+          .timeout(const Duration(seconds: 50));
+    } catch (e) {
+      if (kIsWeb && e.toString().contains('Failed to fetch')) {
+        throw Exception(
+          'OpenAI API cannot be called directly from a web browser (CORS/network blocked). Please switch to a Gemini API key on the dashboard or run the app on Android/Windows.',
+        );
+      }
+      rethrow;
+    }
 
     if (response.statusCode != 200) {
       final errBody = utf8.decode(response.bodyBytes);
@@ -570,15 +625,28 @@ class AiGeneratorService {
     required String testId,
     required String medium,
     required String apiKey,
+    List<String>? fallbackApiKeys,
     String? difficulty,
     String modelName = 'gpt-4o',
     void Function(int generatedSoFar)? onProgress,
   }) async {
-    const int maxBatchSize = _batchSize; // 5 questions per call
-    const int maxAttempts = 20;
+    const int maxBatchSize = _batchSize; // 10 questions per call
+    final int maxAttempts = math.max((count / maxBatchSize).ceil() * 3 + 5, 25);
 
     final cleanKey = apiKey.trim();
-    final useOpenAi = shouldUseOpenAi(apiKey: cleanKey, modelName: modelName);
+    final keyPool = <String>[
+      if (cleanKey.isNotEmpty) cleanKey,
+      if (fallbackApiKeys != null)
+        ...fallbackApiKeys
+            .map((k) => k.trim())
+            .where((k) => k.isNotEmpty && k != cleanKey),
+    ];
+    int keyIdx = 0;
+    String currentKey() => keyPool.isNotEmpty ? keyPool[keyIdx] : cleanKey;
+    bool isOpenAiKey(String k) =>
+        shouldUseOpenAi(apiKey: k, modelName: modelName);
+
+    var useOpenAi = isOpenAiKey(currentKey());
 
     // LAYER 4: Model Selection
     final isGujarati = medium.trim().toLowerCase() == 'gujarati';
@@ -676,12 +744,17 @@ class AiGeneratorService {
             level: level,
             difficulty: diffStr,
             count: math.max(currentBatchSize + 5, 10),
-            apiKey: cleanKey,
+            apiKey: currentKey(),
             modelName: activeModel,
             excludedConcepts: acceptedNormalizedConceptKeys.toList(),
           );
           unusedConcepts.addAll(moreConcepts);
-        } catch (_) {}
+        } catch (_) {
+          if (keyPool.length > 1) {
+            keyIdx = (keyIdx + 1) % keyPool.length;
+            useOpenAi = isOpenAiKey(currentKey());
+          }
+        }
 
         // Graceful stop if topic is too narrow
         if (unusedConcepts.isEmpty && acceptedQuestions.isNotEmpty) {
@@ -736,7 +809,11 @@ Difficulty: $diffStr
 Question language: $medium
 
 LANGUAGE RULES:
-- If language is "Gujarati": write the question, all 4 options and the explanation in correct, natural, textbook-quality Gujarati (Gujarati script). Use standard terminology used in Gujarat board textbooks. Do not mix in Hindi or English words unless it is a standard technical term or a formula/symbol.
+- If language is "Gujarati":
+  * Write the question, all 4 options, and the explanation in 100% grammatically accurate, GSEB/NCERT textbook-standard Gujarati (Gujarati script, Unicode U+0A80–U+0AFF).
+  * Strictly verify Gujarati spelling (જોડણી — hrasva/dirgha િ/ી, ુ/ૂ, anusvara ં, and conjuncts/જોડાક્ષર) so there are ZERO spelling errors.
+  * NEVER output broken Unicode, invalid matra+virama sequences (e.g. a vowel sign before ્), replacement boxes (□), or Devanagari/Hindi characters.
+  * Do not mix English words unless it is a standard scientific/chemical formula, symbol, or IUPAC name.
 - If language is "English": write everything in clear, simple, grammatically correct English.
 - Never mix languages inside one question, except standard technical terms.
 
@@ -763,35 +840,43 @@ The "questions" array must contain exactly $currentBatchSize items.
 
       List<dynamic>? rawBatchItems;
       int retryCount = 0;
-      while (retryCount <= _maxRetries && rawBatchItems == null) {
+      final int maxBatchTries = math.max(_maxRetries, keyPool.length);
+      while (retryCount <= maxBatchTries && rawBatchItems == null) {
         try {
           totalApiCalls++;
-          if (useOpenAi) {
+          final k = currentKey();
+          final callOpenAi = isOpenAiKey(k);
+          if (callOpenAi) {
             rawBatchItems = await _callOpenAi(
               prompt: prompt,
-              apiKey: cleanKey,
+              apiKey: k,
               modelName: activeModel,
             );
           } else {
             rawBatchItems = await _callGemini(
               prompt: prompt,
-              apiKey: cleanKey,
+              apiKey: k,
               modelName: activeModel,
             );
           }
         } catch (e) {
           retryCount++;
           debugPrint(
-            '⚠️ Batch attempt $attempt (retry $retryCount/$_maxRetries) failed: $e',
+            '⚠️ Batch attempt $attempt (retry $retryCount/$maxBatchTries) failed: $e',
           );
-          if (retryCount > _maxRetries) {
+          if (keyPool.length > 1) {
+            keyIdx = (keyIdx + 1) % keyPool.length;
+            useOpenAi = isOpenAiKey(currentKey());
+            debugPrint('🔁 Rotating to fallback API key #$keyIdx');
+          }
+          if (retryCount > maxBatchTries) {
             if (acceptedQuestions.isEmpty) {
               throw 'AI question generation failed after retries: $e';
             } else {
               break;
             }
           }
-          await Future.delayed(Duration(milliseconds: 600 * retryCount));
+          await Future.delayed(Duration(milliseconds: 500 * retryCount));
         }
       }
 
@@ -1069,7 +1154,9 @@ Language: $medium
 Number of questions to generate now: $currentBatchSize
 
 LANGUAGE RULES:
-- If language is "Gujarati": write in correct, standard Gujarati textbook terminology.
+- If language is "Gujarati":
+  * Write in 100% grammatically accurate, GSEB/NCERT textbook-standard Gujarati (Unicode U+0A80–U+0AFF) with zero spelling (જોડણી / જોડાક્ષર) mistakes.
+  * NEVER output broken Unicode, invalid matra+virama sequences, replacement boxes (□), or Devanagari/Hindi characters.
 - If language is "English": write in clear, simple English.
 
 PDF Content Chunk:
@@ -1190,5 +1277,440 @@ The "questions" array must contain exactly $currentBatchSize items.
     );
 
     return acceptedQuestions;
+  }
+
+  // ── PUBLIC: Extract Exact Same-to-Same MCQs + Cropped Diagrams from PDF ────
+
+  Future<PdfExtractionResult> extractExactMcqsFromPdf({
+    required List<int> pdfBytes,
+    required String testId,
+    required String apiKey,
+    List<String>? fallbackApiKeys,
+    String modelName = 'gemini-2.5-flash',
+    String medium = 'English',
+    void Function(int extractedSoFar, int currentPage, int totalPages)?
+    onPageProgress,
+  }) async {
+    final cleanKey = apiKey.trim();
+    final keyPool = <String>[
+      if (cleanKey.isNotEmpty) cleanKey,
+      if (fallbackApiKeys != null)
+        ...fallbackApiKeys
+            .map((k) => k.trim())
+            .where((k) => k.isNotEmpty && k != cleanKey && !k.startsWith('sk-')),
+    ];
+    if (keyPool.isEmpty) {
+      throw 'A Gemini API key is required to extract MCQs from PDF pages.';
+    }
+
+    // 1. Rasterize all PDF pages into PNG images (120 DPI balances clarity and upload speed)
+    final pageImages = <Uint8List>[];
+    await for (final page in Printing.raster(
+      Uint8List.fromList(pdfBytes),
+      dpi: 120,
+    )) {
+      pageImages.add(await page.toPng());
+    }
+
+    if (pageImages.isEmpty) {
+      throw 'Could not render any pages from the uploaded PDF.';
+    }
+
+    final totalPages = pageImages.length;
+    onPageProgress?.call(0, 0, totalPages);
+
+    final baseModel = modelName.toLowerCase().contains('gemini')
+        ? modelName
+        : 'gemini-2.5-flash';
+    final fallbacks = _modelFallbackChain(baseModel);
+
+    final pageResults =
+        List<List<({Question question, int? questionNumber})>>.generate(
+          totalPages,
+          (_) => [],
+        );
+    final pageAnswerKeys = List<Map<int, String>>.generate(
+      totalPages,
+      (_) => {},
+    );
+    final pageErrors = List<Object?>.filled(totalPages, null);
+    int nextPageIdx = 0;
+    int completedPages = 0;
+    int extractedCountSoFar = 0;
+
+    final prompt =
+        '''
+# ROLE: Universal PDF-to-MCQ Extraction and Visual Reconstruction Engine
+Analyze this PDF page image and extract EVERY MCQ and any Answer Key while preserving ORIGINAL CONTENT, LANGUAGE ($medium / Gujarati / English), MATHEMATICAL STRUCTURE, AND VISUAL ARRANGEMENT. Do NOT simplify, rewrite, translate, or modify questions/options.
+
+RULES:
+1. Extract ALL MCQs in order with "question_number" (integer, e.g. 75, or null if unnumbered).
+2. Preserve exact original text, Gujarati Unicode spelling (જોડણી), punctuation, and blank lines (______).
+3. MATHEMATICAL FORMULA PRESERVATION: Represent math expressions in "math" segments using valid LaTeX (\\frac{a}{b}, \\dfrac{a}{b}, \\left(...\\right), x^{2}, H_{2}O, \\sqrt{x}, \\rightarrow, \\text{...}). Never flatten stacked fractions into plain text. Do not put ordinary Gujarati/English sentences inside "math" segments.
+4. SEGMENT TYPES: "text", "math", "line_break", "table". Every segment must appear in exact visual order.
+5. OPTIONS: Extract every option (A, B, C, D, etc.) preserving its own segments. Do not infer "correct_answer" from option content. Set "correct_answer" to "A"-"D" ONLY if explicitly marked on this page, else null.
+6. ANSWER KEY: If this page contains an Answer Key / Solutions / ઉત્તરવહી / જવાબ list or table (e.g. at the end of a PDF or bottom of a page), extract EVERY entry into "answer_key": [{"question_number": 1, "answer": "A"}]. Otherwise "answer_key": [].
+7. DIAGRAMS: Set "has_diagram": true ONLY if the question has an actual drawn picture, geometry figure, circuit, graph/plot, ray diagram, or 2D chemical bond-line structure that cannot be represented as text/LaTeX, and set "diagram_box": [ymin, xmin, ymax, xmax] (0-1000 normalized, tightly framing ONLY that figure, excluding question/option text). NEVER set "has_diagram": true for plain text, blanks (____), or math fractions. Otherwise "has_diagram": false, "diagram_box": null.
+
+Return ONLY valid JSON (no markdown, no code fences):
+{
+  "questions": [
+    {
+      "question_number": 1,
+      "question_segments": [
+        {"type": "text", "content": "Original text "},
+        {"type": "math", "content": "\\\\frac{a}{b}"}
+      ],
+      "options": [
+        {"label": "A", "segments": [{"type": "text", "content": "Option text"}]}
+      ],
+      "correct_answer": null,
+      "explanation": "",
+      "has_diagram": false,
+      "diagram_box": null,
+      "needs_review": false,
+      "review_reason": null
+    }
+  ],
+  "answer_key": [{"question_number": 1, "answer": "A"}]
+}
+''';
+
+    Future<void> processPage(int pageIdx) async {
+      final pagePng = pageImages[pageIdx];
+      List<dynamic>? pageItems;
+      List<dynamic> pageKeyItems = const [];
+      Object? lastErr;
+
+      // Spread initial key across concurrent pages to reduce per-key rate limits
+      final startKeyOffset = pageIdx % keyPool.length;
+      outer:
+      for (int kAttempt = 0; kAttempt < keyPool.length; kAttempt++) {
+        final activeKey = keyPool[(startKeyOffset + kAttempt) % keyPool.length];
+        for (final candidateModel in fallbacks) {
+          try {
+            final model = GenerativeModel(
+              model: candidateModel,
+              apiKey: activeKey,
+              systemInstruction: Content.system(
+                'You are a Universal PDF-to-MCQ Extraction and Visual Reconstruction Engine. Return valid JSON only.',
+              ),
+              generationConfig: GenerationConfig(
+                responseMimeType: 'application/json',
+                temperature: 0.1,
+              ),
+            );
+
+            final response = await model
+                .generateContent([
+                  Content.multi([
+                    TextPart(prompt),
+                    DataPart('image/png', pagePng),
+                  ]),
+                ])
+                .timeout(const Duration(seconds: 60));
+
+            if (response.usageMetadata?.totalTokenCount != null) {
+              _estimatedTokensUsed += response.usageMetadata!.totalTokenCount!;
+            }
+
+            final text = response.text;
+            if (text == null || text.trim().isEmpty) {
+              throw Exception('Empty response from Gemini Vision');
+            }
+            final decoded = decodeJsonObjectOrArray(text);
+            if (decoded is Map) {
+              pageItems = decoded['questions'] is List
+                  ? decoded['questions'] as List
+                  : const [];
+              pageKeyItems = decoded['answer_key'] is List
+                  ? decoded['answer_key'] as List
+                  : const [];
+            } else if (decoded is List) {
+              pageItems = decoded;
+            } else {
+              throw const FormatException(
+                'Expected a JSON object or array for PDF page.',
+              );
+            }
+            break outer;
+          } catch (e) {
+            lastErr = e;
+            if (!_shouldTryNextModel(e)) {
+              break; // try next API key
+            }
+          }
+        }
+      }
+
+      if (pageItems == null) {
+        pageErrors[pageIdx] = lastErr;
+        debugPrint('⚠️ Page ${pageIdx + 1} extraction failed: $lastErr');
+      } else {
+        for (final keyEntry in pageKeyItems) {
+          if (keyEntry is! Map) continue;
+          final rawNum = keyEntry['question_number'];
+          final qNum = rawNum is num
+              ? rawNum.toInt()
+              : int.tryParse('$rawNum'.trim());
+          final rawAns = (keyEntry['answer'] ?? '').toString().toUpperCase();
+          final ansMatch = RegExp(r'[A-D]').firstMatch(rawAns);
+          if (qNum != null && ansMatch != null) {
+            pageAnswerKeys[pageIdx][qNum] = ansMatch.group(0)!;
+          }
+        }
+
+        final pageQuestions = <({Question question, int? questionNumber})>[];
+        for (final item in pageItems) {
+          if (item is! Map) continue;
+          final mapped = _mapPdfItemToQuestion(item, testId);
+          if (mapped.questionText.trim().isEmpty) continue;
+
+          final rawQNum = item['question_number'];
+          int? qNum = rawQNum is num
+              ? rawQNum.toInt()
+              : int.tryParse('$rawQNum'.trim());
+          if (qNum == null) {
+            final prefixMatch = RegExp(
+              r'^\s*(\d+)[\.\)\-:]',
+            ).firstMatch(mapped.questionText);
+            if (prefixMatch != null) {
+              qNum = int.tryParse(prefixMatch.group(1)!);
+            }
+          }
+
+          String? croppedDataUri;
+          final hasDiagram = item['has_diagram'] == true;
+          final rawBox = item['diagram_box'];
+          if (hasDiagram && rawBox is List && rawBox.length == 4) {
+            final coords = rawBox
+                .map(
+                  (v) => (v is num) ? v.toDouble() : double.tryParse('$v') ?? 0,
+                )
+                .toList();
+            croppedDataUri = await _cropPngRegion(pagePng, coords);
+          }
+
+          pageQuestions.add((
+            question: mapped.copyWith(imageUrl: croppedDataUri),
+            questionNumber: qNum,
+          ));
+        }
+        pageResults[pageIdx] = pageQuestions;
+        extractedCountSoFar += pageQuestions.length;
+      }
+
+      completedPages++;
+      onPageProgress?.call(extractedCountSoFar, completedPages, totalPages);
+    }
+
+    // Process up to 4 pages in parallel for much faster extraction
+    final workerCount = math.min(4, totalPages);
+    await Future.wait(
+      List.generate(workerCount, (_) async {
+        while (nextPageIdx < totalPages) {
+          final currentIdx = nextPageIdx++;
+          await processPage(currentIdx);
+        }
+      }),
+    );
+
+    // Merge all answer keys found anywhere in the PDF (e.g. last pages)
+    final answerKeyMap = <int, String>{};
+    for (final pageKey in pageAnswerKeys) {
+      answerKeyMap.addAll(pageKey);
+    }
+
+    final extractedQuestions = <Question>[];
+    final seenNormalized = <String>{};
+    for (final pageQuestions in pageResults) {
+      for (final entry in pageQuestions) {
+        final q = entry.question;
+        final norm = normalizeText(q.questionText);
+        if (norm.isNotEmpty && !seenNormalized.add(norm)) continue;
+
+        final qNum = entry.questionNumber;
+        String finalAnswer = q.correctAnswer;
+        if (qNum != null && answerKeyMap.containsKey(qNum)) {
+          finalAnswer = answerKeyMap[qNum]!;
+        } else if (qNum == null &&
+            answerKeyMap.containsKey(extractedQuestions.length + 1)) {
+          finalAnswer = answerKeyMap[extractedQuestions.length + 1]!;
+        }
+
+        extractedQuestions.add(
+          finalAnswer == q.correctAnswer
+              ? q
+              : q.copyWith(correctAnswer: finalAnswer),
+        );
+      }
+    }
+
+    if (extractedQuestions.isEmpty) {
+      final firstErr = pageErrors.whereType<Object>().firstOrNull;
+      if (firstErr != null) {
+        throw firstErr;
+      }
+    }
+
+    return PdfExtractionResult(
+      questions: extractedQuestions,
+      pageImages: pageImages,
+    );
+  }
+
+  /// Maps a segment-based PDF extraction JSON item into a [Question],
+  /// preserving `$...$` LaTeX math segments for visual rendering in [FormulaText].
+  Question _mapPdfItemToQuestion(Map<dynamic, dynamic> item, String testId) {
+    final hasSegments = item['question_segments'] is List;
+    if (!hasSegments) {
+      return _mapToQuestion(item, testId);
+    }
+
+    final qText = _segmentsToText(item['question_segments'] as List);
+    String optA = '';
+    String optB = '';
+    String optC = '';
+    String optD = '';
+
+    final rawOpts = item['options'];
+    if (rawOpts is List) {
+      for (final o in rawOpts) {
+        if (o is! Map) continue;
+        final label = (o['label'] ?? '').toString().trim().toUpperCase();
+        final text = o['segments'] is List
+            ? _segmentsToText(o['segments'] as List)
+            : (o['text'] ?? o['content'] ?? '').toString();
+        switch (label) {
+          case 'A':
+            optA = text;
+            break;
+          case 'B':
+            optB = text;
+            break;
+          case 'C':
+            optC = text;
+            break;
+          case 'D':
+            optD = text;
+            break;
+        }
+      }
+    } else if (rawOpts is Map) {
+      optA = (rawOpts['A'] ?? rawOpts['a'] ?? '').toString();
+      optB = (rawOpts['B'] ?? rawOpts['b'] ?? '').toString();
+      optC = (rawOpts['C'] ?? rawOpts['c'] ?? '').toString();
+      optD = (rawOpts['D'] ?? rawOpts['d'] ?? '').toString();
+    }
+
+    final rawAns = (item['correct_answer'] ?? item['answer'] ?? 'A')
+        .toString()
+        .trim()
+        .toUpperCase();
+    final ansMatch = RegExp(r'[A-D]').firstMatch(rawAns);
+    final answer = ansMatch != null ? ansMatch.group(0)! : 'A';
+    final expl = (item['explanation'] ?? '').toString().trim();
+
+    return Question(
+      id: '',
+      testId: testId,
+      questionText: qText.trim(),
+      optionA: optA.trim(),
+      optionB: optB.trim(),
+      optionC: optC.trim(),
+      optionD: optD.trim(),
+      correctAnswer: answer,
+      explanation: expl,
+    );
+  }
+
+  /// Reconstructs ordered segments (`text`, `math`, `line_break`, `table`)
+  /// into a single string with `$...$` around LaTeX math segments.
+  String _segmentsToText(List<dynamic> segments) {
+    final buf = StringBuffer();
+    for (final seg in segments) {
+      if (seg is! Map) continue;
+      final type = (seg['type'] ?? 'text').toString().toLowerCase();
+      final content = (seg['content'] ?? '').toString();
+      switch (type) {
+        case 'math':
+          final trimmed = content.trim();
+          if (trimmed.isNotEmpty) {
+            if (trimmed.startsWith(r'$') && trimmed.endsWith(r'$')) {
+              buf.write(trimmed);
+            } else {
+              buf.write('\$$trimmed\$');
+            }
+          }
+          break;
+        case 'line_break':
+          buf.write('\n');
+          break;
+        case 'table':
+          if (content.trim().isNotEmpty) {
+            buf.write('\n${content.trim()}\n');
+          }
+          break;
+        default:
+          buf.write(content);
+          break;
+      }
+    }
+    return buf.toString();
+  }
+
+  /// Crops a normalized [ymin, xmin, ymax, xmax] (0..1000) region from [pagePng].
+  static Future<String?> _cropPngRegion(
+    Uint8List pagePng,
+    List<double> box,
+  ) async {
+    if (box.length != 4) return null;
+    final ymin = box[0].clamp(0.0, 1000.0);
+    final xmin = box[1].clamp(0.0, 1000.0);
+    final ymax = box[2].clamp(0.0, 1000.0);
+    final xmax = box[3].clamp(0.0, 1000.0);
+    if (ymax <= ymin || xmax <= xmin) return null;
+
+    ui.Image? srcImg;
+    ui.Image? croppedImg;
+    try {
+      final codec = await ui.instantiateImageCodec(pagePng);
+      final frame = await codec.getNextFrame();
+      srcImg = frame.image;
+      final imgW = srcImg.width.toDouble();
+      final imgH = srcImg.height.toDouble();
+
+      const pad = 6.0;
+      final left = ((xmin / 1000.0) * imgW - pad).clamp(0.0, imgW - 1);
+      final top = ((ymin / 1000.0) * imgH - pad).clamp(0.0, imgH - 1);
+      final right = ((xmax / 1000.0) * imgW + pad).clamp(left + 1, imgW);
+      final bottom = ((ymax / 1000.0) * imgH + pad).clamp(top + 1, imgH);
+
+      final cropW = right - left;
+      final cropH = bottom - top;
+      if (cropW < 16 || cropH < 16) return null;
+
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImageRect(
+        srcImg,
+        ui.Rect.fromLTWH(left, top, cropW, cropH),
+        ui.Rect.fromLTWH(0, 0, cropW, cropH),
+        ui.Paint(),
+      );
+      final picture = recorder.endRecording();
+      croppedImg = await picture.toImage(cropW.round(), cropH.round());
+      final byteData = await croppedImg.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      if (byteData == null) return null;
+      return 'data:image/png;base64,${base64Encode(byteData.buffer.asUint8List())}';
+    } catch (e) {
+      debugPrint('Diagram crop failed: $e');
+      return null;
+    } finally {
+      srcImg?.dispose();
+      croppedImg?.dispose();
+    }
   }
 }

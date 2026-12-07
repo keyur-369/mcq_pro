@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +10,7 @@ import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/models/api_key.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:mcq_test_app/models/academic_configuration.dart';
+import 'package:mcq_test_app/models/institution_config.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
 import 'package:mcq_test_app/models/performance_aggregate.dart';
 import 'package:mcq_test_app/models/assigned_teacher.dart';
@@ -95,8 +97,93 @@ class SupabaseService {
     return response;
   }
 
+  String? _currentSessionToken;
+  String? get currentSessionToken => _currentSessionToken;
+
+  /// Registers a new single-device session token for the logged-in student,
+  /// revokes refresh tokens on other devices, and broadcasts the new token so
+  /// any previously active device is logged out immediately.
+  Future<String> registerSingleDeviceSession(String userId) async {
+    final token =
+        '${DateTime.now().microsecondsSinceEpoch}_${math.Random().nextInt(999999)}';
+    _currentSessionToken = token;
+
+    try {
+      await supabase.auth.signOut(scope: SignOutScope.others);
+    } catch (e) {
+      debugPrint('Notice: signOut(others) skipped: $e');
+    }
+
+    try {
+      await supabase
+          .from('users')
+          .update({'active_session_token': token})
+          .eq('id', userId);
+    } catch (e) {
+      debugPrint('Notice: could not update active_session_token: $e');
+    }
+    return token;
+  }
+
+  /// Checks whether this device still holds the active single-device session.
+  Future<bool> isCurrentSessionValid(String userId) async {
+    final localToken = _currentSessionToken;
+    if (localToken == null) return true;
+    try {
+      final row = await supabase
+          .from('users')
+          .select('active_session_token')
+          .eq('id', userId)
+          .maybeSingle();
+      final remoteToken = row?['active_session_token']?.toString();
+      if (remoteToken == null || remoteToken.isEmpty) return true;
+      return remoteToken == localToken;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Subscribes to Realtime updates on `public.users` for [userId] so another
+  /// device logging in triggers immediate auto-logout here.
+  RealtimeChannel subscribeToUserSession(
+    String userId, {
+    required void Function(String? remoteToken) onTokenChanged,
+  }) {
+    final channel = supabase.channel('user_session_$userId');
+    channel
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'users',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'id',
+            value: userId,
+          ),
+          callback: (payload) {
+            final token = payload.newRecord['active_session_token']?.toString();
+            onTokenChanged(token);
+          },
+        )
+        .subscribe();
+    return channel;
+  }
+
   Future<void> logout() async {
+    _currentSessionToken = null;
     await supabase.auth.signOut();
+  }
+
+  /// Resets a student's password to '123456' and flags must_change_password = true.
+  Future<void> forgotStudentPassword(String email) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail.isEmpty) {
+      throw 'Please enter your email address.';
+    }
+    await supabase.rpc(
+      'student_forgot_password',
+      params: {'p_email': cleanEmail},
+    );
   }
 
   Future<void> sendPasswordResetEmail(String email) async {
@@ -252,6 +339,87 @@ class SupabaseService {
     }
 
     return response;
+  }
+
+  /// Submits a student signup request that waits for an assigned teacher's approval
+  /// before creating the student account. Returns the list of assigned teacher names.
+  Future<List<String>> submitStudentSignupRequest({
+    required String email,
+    required String password,
+    required String name,
+    required String studentClass,
+    required String division,
+    required String medium,
+    String? studentGroup,
+    String institution = 'Sharda Mandir',
+    String academicYear = '2026-2027',
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    final effectiveGroup =
+        (studentGroup != null && studentGroup.trim().isNotEmpty)
+        ? studentGroup.trim()
+        : 'Biology';
+
+    final res = await supabase.rpc(
+      'submit_student_signup_request',
+      params: {
+        'p_email': cleanEmail,
+        'p_password': password,
+        'p_name': name.trim(),
+        'p_standard': studentClass,
+        'p_division': division,
+        'p_medium': medium,
+        'p_student_group': effectiveGroup,
+        'p_institution': institution,
+        'p_academic_year': academicYear,
+      },
+    );
+
+    if (res is Map && res['assigned_teacher_names'] is List) {
+      return (res['assigned_teacher_names'] as List)
+          .map((e) => e.toString())
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+    }
+    return const [];
+  }
+
+  /// Fetches pending student signup requests assigned to [teacherId].
+  Future<List<Map<String, dynamic>>> getPendingStudentRequestsForTeacher(
+    String teacherId,
+  ) async {
+    try {
+      final response = await supabase
+          .from('student_signup_requests')
+          .select()
+          .eq('status', 'pending')
+          .contains('assigned_teacher_ids', [teacherId])
+          .order('created_at', ascending: false);
+      return List<Map<String, dynamic>>.from(response as List);
+    } catch (e) {
+      debugPrint('Error loading pending student requests: $e');
+      return [];
+    }
+  }
+
+  Future<Map<String, dynamic>> approveStudentSignupRequest(
+    String requestId,
+  ) async {
+    final res = await supabase.rpc(
+      'approve_student_signup_request',
+      params: {'p_request_id': requestId},
+    );
+    if (res is Map) {
+      return Map<String, dynamic>.from(res);
+    }
+    return const {};
+  }
+
+  Future<void> rejectStudentSignupRequest(String requestId) async {
+    await supabase.rpc(
+      'reject_student_signup_request',
+      params: {'p_request_id': requestId},
+    );
   }
 
   /// Automatically creates missing public.users and student_enrollments
@@ -883,26 +1051,23 @@ class SupabaseService {
   }) async {
     final cleanEmail = email.trim().toLowerCase();
 
-    // Backend validation for institution-division compatibility
-    final normInst = institution.trim().toLowerCase();
-    final isAcc = normInst.contains('acc');
-    final canonicalInstitution = isAcc ? 'Tuition ACC' : 'Sharda Mandir';
+    // Preserve custom institution names added by Admin
+    final canonicalInstitution = institution.trim().isNotEmpty
+        ? institution.trim()
+        : 'Sharda Mandir';
+    final normInst = canonicalInstitution.toLowerCase();
 
     final allDivsToCheck = standardDivisions != null
         ? standardDivisions.values.expand((v) => v).toSet()
         : divisions;
 
-    if (isAcc) {
+    if (allDivsToCheck.isEmpty) {
+      throw 'Please select at least one division.';
+    }
+    if (normInst == 'tuition acc') {
       for (final d in allDivsToCheck) {
         if (d.trim().toUpperCase() != 'ACC') {
           throw 'Invalid division "$d" for Tuition ACC. Only "ACC" is allowed.';
-        }
-      }
-    } else {
-      for (final d in allDivsToCheck) {
-        final upper = d.trim().toUpperCase();
-        if (upper != 'A' && upper != 'B' && upper != 'C') {
-          throw 'Invalid division "$d" for Sharda Mandir. Only "A", "B", and "C" are allowed.';
         }
       }
     }
@@ -1097,26 +1262,23 @@ class SupabaseService {
     String institution = 'Sharda Mandir',
     String academicYear = '2026-2027',
   }) async {
-    // Backend validation for institution-division compatibility
-    final normInst = institution.trim().toLowerCase();
-    final isAcc = normInst.contains('acc');
-    final canonicalInstitution = isAcc ? 'Tuition ACC' : 'Sharda Mandir';
+    // Preserve custom institution names added by Admin
+    final canonicalInstitution = institution.trim().isNotEmpty
+        ? institution.trim()
+        : 'Sharda Mandir';
+    final normInst = canonicalInstitution.toLowerCase();
 
     final allDivsToCheck = standardDivisions != null
         ? standardDivisions.values.expand((v) => v).toSet()
         : divisions;
 
-    if (isAcc) {
+    if (allDivsToCheck.isEmpty) {
+      throw 'Please select at least one division.';
+    }
+    if (normInst == 'tuition acc') {
       for (final d in allDivsToCheck) {
         if (d.trim().toUpperCase() != 'ACC') {
           throw 'Invalid division "$d" for Tuition ACC. Only "ACC" is allowed.';
-        }
-      }
-    } else {
-      for (final d in allDivsToCheck) {
-        final upper = d.trim().toUpperCase();
-        if (upper != 'A' && upper != 'B' && upper != 'C') {
-          throw 'Invalid division "$d" for Sharda Mandir. Only "A", "B", and "C" are allowed.';
         }
       }
     }
@@ -1327,6 +1489,102 @@ class SupabaseService {
     }
     final maps = uniqueQuestions.map((q) => q.toMap()).toList();
     await supabase.from('questions').insert(maps);
+  }
+
+  /// Updates editable metadata of an existing test (title, topic, duration,
+  /// level, medium, class, division, shuffle_questions, status).
+  Future<void> updateTestDetails(Test test) async {
+    if (test.id.isEmpty) return;
+    final updateMap = <String, dynamic>{
+      'title': test.title?.trim().isNotEmpty == true ? test.title!.trim() : null,
+      'class': test.studentClass,
+      'division': test.division,
+      'medium': test.medium,
+      'subject': test.subject,
+      'topic': test.topic,
+      'level': test.level,
+      'duration': test.duration,
+      'status': test.status.name,
+      'shuffle_questions': test.shuffleQuestions,
+    };
+
+    try {
+      await supabase.from('tests').update(updateMap).eq('id', test.id);
+    } catch (e) {
+      final errStr = e.toString().toLowerCase();
+      if (errStr.contains('title') ||
+          errStr.contains('scheduled_at') ||
+          errStr.contains('shuffle_questions') ||
+          errStr.contains('pgrst204')) {
+        final fallbackMap = Map<String, dynamic>.from(updateMap)
+          ..remove('title')
+          ..remove('shuffle_questions');
+        var topicStr = test.topic;
+        if (!test.shuffleQuestions) {
+          topicStr = '$topicStr:::no_shuffle';
+        }
+        if (test.scheduledAt != null) {
+          topicStr =
+              '$topicStr:::scheduled_at:${test.scheduledAt!.toUtc().toIso8601String()}';
+        }
+        if (test.title != null && test.title!.trim().isNotEmpty) {
+          topicStr = '$topicStr:::title:${test.title!.trim()}';
+        }
+        fallbackMap['topic'] = topicStr;
+        await supabase.from('tests').update(fallbackMap).eq('id', test.id);
+      } else {
+        rethrow;
+      }
+    }
+
+    if (test.status == TestStatus.published) {
+      triggerTestBackup(test.id);
+    }
+  }
+
+  /// Synchronizes the questions of an existing test: deletes removed questions,
+  /// updates modified existing questions, and inserts newly added questions.
+  Future<void> syncTestQuestions(String testId, List<Question> questions) async {
+    if (testId.isEmpty) return;
+
+    final existingRows = await supabase
+        .from('questions')
+        .select('id')
+        .eq('test_id', testId);
+    final existingIds = (existingRows as List)
+        .map((row) => (row['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final currentIds = questions
+        .map((q) => q.id)
+        .where((id) => id.isNotEmpty)
+        .toSet();
+
+    final deletedIds = existingIds.difference(currentIds);
+    if (deletedIds.isNotEmpty) {
+      await supabase
+          .from('questions')
+          .delete()
+          .inFilter('id', deletedIds.toList());
+    }
+
+    final newQuestions = <Question>[];
+    for (final q in questions) {
+      final withTestId = q.copyWith(testId: testId);
+      if (q.id.isNotEmpty && existingIds.contains(q.id)) {
+        await supabase
+            .from('questions')
+            .update(withTestId.toMap())
+            .eq('id', q.id);
+      } else {
+        newQuestions.add(withTestId);
+      }
+    }
+
+    if (newQuestions.isNotEmpty) {
+      await saveQuestions(newQuestions);
+    }
   }
 
   Future<List<Test>> getTeacherTests(String teacherId) async {
@@ -2948,5 +3206,48 @@ class SupabaseService {
       debugPrint('Error fetching student study materials: $e');
       return [];
     }
+  }
+
+  // ── Institutions & Classes Management ───────────────────────────────────────
+
+  Future<List<InstitutionConfig>> getInstitutions() async {
+    try {
+      final response = await supabase
+          .from('institutions')
+          .select()
+          .eq('is_active', true)
+          .order('created_at', ascending: true);
+      final list = (response as List)
+          .map((e) => InstitutionConfig.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+      if (list.isNotEmpty) return list;
+    } catch (e) {
+      debugPrint('Notice: institutions table fallback: $e');
+    }
+    return InstitutionConfig.defaultInstitutions;
+  }
+
+  Future<void> createInstitution(InstitutionConfig inst) async {
+    await supabase.from('institutions').insert(inst.toMap());
+  }
+
+  Future<void> updateInstitution(InstitutionConfig inst) async {
+    if (inst.id.isEmpty) return;
+    await supabase
+        .from('institutions')
+        .update(inst.toMap())
+        .eq('id', inst.id);
+  }
+
+  Future<void> clearTeacherConversation(String conversationId) async {
+    await supabase.rpc(
+      'clear_teacher_conversation',
+      params: {'p_conversation_id': conversationId},
+    );
+  }
+
+  Future<void> deleteInstitution(String id) async {
+    if (id.isEmpty) return;
+    await supabase.from('institutions').delete().eq('id', id);
   }
 }

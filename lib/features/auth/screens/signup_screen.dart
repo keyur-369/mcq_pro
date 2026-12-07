@@ -8,6 +8,7 @@ import 'package:mcq_test_app/core/widgets/app_card.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/models/institution_config.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -23,6 +24,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
 
+  List<InstitutionConfig> _institutions = InstitutionConfig.defaultInstitutions;
   String _selectedClass = '11';
   String _selectedDivision = 'A';
   String _selectedMedium = 'English';
@@ -35,6 +37,43 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _obscureConfirmPassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    _loadInstitutions();
+  }
+
+  Future<void> _loadInstitutions() async {
+    final list = await SupabaseService().getInstitutions();
+    if (!mounted || list.isEmpty) return;
+    setState(() {
+      _institutions = list;
+      if (!_institutions.any((i) => i.name == _selectedInstitution)) {
+        _onInstitutionChanged(_institutions.first.name);
+      } else {
+        _syncClassAndDivisionForInstitution();
+      }
+    });
+  }
+
+  InstitutionConfig get _currentInstitutionConfig => _institutions.firstWhere(
+    (i) => i.name == _selectedInstitution,
+    orElse: () => InstitutionConfig.defaultInstitutions.first,
+  );
+
+  void _syncClassAndDivisionForInstitution() {
+    final cfg = _currentInstitutionConfig;
+    if (cfg.standards.isNotEmpty && !cfg.standards.contains(_selectedClass)) {
+      _selectedClass = cfg.standards.first;
+    }
+    if (cfg.divisions.isNotEmpty && !cfg.divisions.contains(_selectedDivision)) {
+      _selectedDivision = cfg.divisions.first;
+    }
+    if (cfg.mediums.isNotEmpty && !cfg.mediums.contains(_selectedMedium)) {
+      _selectedMedium = cfg.mediums.first;
+    }
+  }
+
+  @override
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
@@ -44,28 +83,21 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   List<Map<String, String>> get _divisionOptions {
-    if (_selectedInstitution.trim().toLowerCase().contains('acc')) {
-      return const [
-        {'val': 'ACC', 'label': 'ACC'},
-      ];
-    }
-    return const [
-      {'val': 'A', 'label': 'Div A'},
-      {'val': 'B', 'label': 'Div B'},
-      {'val': 'C', 'label': 'Div C'},
-    ];
+    final divs = _currentInstitutionConfig.divisions;
+    return divs
+        .map(
+          (d) => {
+            'val': d,
+            'label': d.toUpperCase() == 'ACC' ? 'ACC' : 'Div $d',
+          },
+        )
+        .toList();
   }
 
   void _onInstitutionChanged(String newInst) {
     setState(() {
       _selectedInstitution = newInst;
-      if (newInst.trim().toLowerCase().contains('acc')) {
-        _selectedDivision = 'ACC';
-      } else {
-        if (!['A', 'B', 'C'].contains(_selectedDivision)) {
-          _selectedDivision = 'A';
-        }
-      }
+      _syncClassAndDivisionForInstitution();
     });
   }
 
@@ -93,169 +125,95 @@ class _SignupScreenState extends State<SignupScreen> {
 
     setState(() => _isLoading = true);
     try {
-      // Strictly register as role = 'student'
-      final res = await SupabaseService().signupStudent(
-        email: email,
-        password: password,
-        name: name,
-        studentClass: _selectedClass,
-        division: _selectedInstitution.toLowerCase().contains('acc')
-            ? 'ACC'
-            : _selectedDivision,
-        medium: _selectedMedium,
-        studentGroup: _selectedGroup,
-        institution: _selectedInstitution,
-        academicYear: _selectedAcademicYear,
-      );
+      final effectiveDivision = _selectedInstitution.toLowerCase().contains('acc')
+          ? 'ACC'
+          : _selectedDivision;
 
-      final studentId = res.user?.id;
-      final isEmailConfirmationRequired = res.session == null;
-
-      String allocatedRollNo = 'Allocated';
-      if (studentId != null && !isEmailConfirmationRequired) {
-        final profile = await SupabaseService().getUserProfile(studentId);
-        allocatedRollNo = profile?.rollNo ?? 'Allocated';
-      }
+      // Submit signup request to the assigned teacher(s) for approval.
+      // The student account is NOT created until a teacher approves.
+      final assignedTeachers = await SupabaseService()
+          .submitStudentSignupRequest(
+            email: email,
+            password: password,
+            name: name,
+            studentClass: _selectedClass,
+            division: effectiveDivision,
+            medium: _selectedMedium,
+            studentGroup: _selectedGroup,
+            institution: _selectedInstitution,
+            academicYear: _selectedAcademicYear,
+          );
 
       if (!mounted) return;
 
-      if (isEmailConfirmationRequired) {
-        // Supabase Email Confirmation is enabled
-        await showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            title: const Row(
-              children: [
-                Icon(AppIcons.mailRead, color: AppColors.primary, size: 28),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Verification Sent!',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
+      final teacherNamesStr = assignedTeachers.isNotEmpty
+          ? assignedTeachers.join(', ')
+          : 'your assigned class teacher';
+
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          title: const Row(
+            children: [
+              Icon(AppIcons.pendingActions, color: AppColors.secondary, size: 28),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Request Sent for Approval',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Welcome, $name!',
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Hello $name!',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Your account request has been sent to $teacherNamesStr. Once your teacher approves it, your student account will be created and you can log in.',
+                style: const TextStyle(fontSize: 13.5, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$_selectedInstitution • Std $_selectedClass - Div $effectiveDivision ($_selectedMedium)',
                   style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  'A verification email has been sent to $email. Please click the confirmation link in the email to activate your student account, then return to log in.',
-                  style: const TextStyle(fontSize: 13.5, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    'Standard: $_selectedClass - Division: $_selectedDivision ($_selectedMedium Medium)',
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx); // Close dialog
-                  Navigator.pop(context); // Return to login
-                },
-                child: const Text('Back to Login'),
               ),
             ],
           ),
-        );
-      } else {
-        // Direct enrollment complete (instant session)
-        await showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+          actions: [
+            ElevatedButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                Navigator.pop(context);
+              },
+              child: const Text('Back to Login'),
             ),
-            title: const Row(
-              children: [
-                Icon(AppIcons.checkCircle, color: AppColors.success, size: 28),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Enrollment Complete!',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Welcome, $name! Your student account is ready.',
-                  style: const TextStyle(fontSize: 14),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(AppIcons.badge, color: AppColors.primary),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          'Assigned Roll Number: $allocatedRollNo',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Standard: $_selectedClass - Division: $_selectedDivision ($_selectedMedium Medium)',
-                  style: AppTextStyles.supportingMid,
-                ),
-              ],
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx); // Close dialog
-                  Navigator.pop(context); // Return to login
-                },
-                child: const Text('Proceed to Login'),
-              ),
-            ],
-          ),
-        );
-      }
+          ],
+        ),
+      );
     } catch (e) {
       if (mounted) {
         String msg = e.toString().replaceAll('Exception:', '').trim();
@@ -483,12 +441,12 @@ class _SignupScreenState extends State<SignupScreen> {
                                       ),
                                     ),
                                   ),
-                                  items: ['Sharda Mandir', 'Tuition ACC']
+                                  items: _institutions
                                       .map(
-                                        (e) => DropdownMenuItem(
-                                          value: e,
+                                        (inst) => DropdownMenuItem(
+                                          value: inst.name,
                                           child: Text(
-                                            e,
+                                            inst.name,
                                             style: const TextStyle(
                                               color: AppColors.textPrimary,
                                               fontSize: 13.5,
@@ -543,7 +501,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                       ),
                                     ),
                                   ),
-                                  items: ['11', '12']
+                                  items: _currentInstitutionConfig.standards
                                       .map(
                                         (e) => DropdownMenuItem(
                                           value: e,

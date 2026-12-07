@@ -261,6 +261,61 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _confirmClearChat() async {
+    if (_conversationId == null || _conversationId!.isEmpty) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text(
+          'Clear Chat?',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        content: const Text(
+          'This will clear all messages and shared test cards in this conversation.',
+          style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Clear All'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true || !mounted) return;
+
+    try {
+      await _supabase.clearTeacherConversation(_conversationId!);
+      if (mounted) {
+        setState(() => _messages.clear());
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Chat messages and tests cleared'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to clear chat: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
   String get _initials {
     final parts = widget.otherUserName
         .trim()
@@ -400,6 +455,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
             ),
+            if (_isTeacher)
+              IconButton(
+                onPressed: _messages.isEmpty ? null : _confirmClearChat,
+                icon: const Icon(AppIcons.deleteOutline, size: 21),
+                color: AppColors.error,
+                splashRadius: 22,
+                tooltip: 'Clear chat',
+              ),
             IconButton(
               onPressed: _initChat,
               icon: const Icon(AppIcons.refresh, size: 21),

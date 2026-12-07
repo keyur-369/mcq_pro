@@ -154,13 +154,16 @@ class _TeacherTestsScreenState extends State<TeacherTestsScreen> {
           final questions = await supabase.getTestQuestions(test.id);
           if (context.mounted) {
             Navigator.pop(context); // Close loading dialog
-            Navigator.push(
+            await Navigator.push(
               context,
               MaterialPageRoute(
                 builder: (_) =>
                     QuestionPreviewScreen(test: test, questions: questions),
               ),
             );
+            if (mounted) {
+              setState(() {});
+            }
           }
         } catch (e) {
           if (context.mounted) {

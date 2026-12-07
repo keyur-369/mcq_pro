@@ -47,7 +47,7 @@ class ScientificFormatter {
   static String format(String? input) {
     if (input == null || input.isEmpty) return '';
 
-    String text = input;
+    String text = _cleanLatex(input);
 
     // 1. Explicit caret superscripts: e.g. x^2 -> x², ^3 -> ³, 10^-3 -> 10⁻³, sp^2 -> sp²
     text = text.replaceAllMapped(
@@ -145,5 +145,113 @@ class ScientificFormatter {
 
       return token;
     });
+  }
+
+  /// Converts raw LaTeX expressions (e.g. `$\left(\frac{\text{લિટર}}{\text{મોલ}}\right)^{-1}$`,
+  /// `$\underline{\quad\quad}$`) into clean readable Unicode text.
+  static String _cleanLatex(String input) {
+    if (!input.contains(r'$') && !input.contains(r'\')) return input;
+
+    var text = input;
+
+    // Remove $...$ / $$...$$ math delimiters (preserve currency like $100 if any)
+    text = text.replaceAll(r'$$', '');
+    text = text.replaceAllMapped(RegExp(r'\$([^$]+)\$'), (m) => m.group(1)!);
+
+    // Replace \underline{\quad...} or \underline{   } with a clean blank
+    text = text.replaceAll(
+      RegExp(r'\\underline\{(?:\\quad|\\qquad|\s|_)*\}'),
+      '______',
+    );
+    text = text.replaceAllMapped(
+      RegExp(r'\\underline\{([^}]*)\}'),
+      (m) => m.group(1)!.trim().isEmpty ? '______' : m.group(1)!,
+    );
+
+    // Spacing commands
+    text = text.replaceAll(RegExp(r'\\(?:qquad|quad|,|;|!)'), ' ');
+    text = text.replaceAll(r'\ ', ' ');
+
+    // Unwrap \text{...}, \mathrm{...}, \mathbf{...}, \textbf{...}, \textit{...}
+    text = text.replaceAllMapped(
+      RegExp(r'\\(?:text|mathrm|mathbf|textbf|textit|mathit)\{([^{}]*)\}'),
+      (m) => m.group(1)!,
+    );
+
+    // \left / \right bracket sizing
+    text = text
+        .replaceAll(r'\left(', '(')
+        .replaceAll(r'\right)', ')')
+        .replaceAll(r'\left[', '[')
+        .replaceAll(r'\right]', ']')
+        .replaceAll(r'\left\{', '{')
+        .replaceAll(r'\right\}', '}')
+        .replaceAll(r'\left|', '|')
+        .replaceAll(r'\right|', '|')
+        .replaceAll(r'\left.', '')
+        .replaceAll(r'\right.', '');
+
+    // \frac{num}{den} and \dfrac{num}{den} (repeat to handle simple nesting)
+    for (int i = 0; i < 2; i++) {
+      text = text.replaceAllMapped(
+        RegExp(r'\\d?frac\{([^{}]+)\}\{([^{}]+)\}'),
+        (m) => '${m.group(1)!.trim()}/${m.group(2)!.trim()}',
+      );
+    }
+
+    // \sqrt{x} -> √(x) or √x
+    text = text.replaceAllMapped(RegExp(r'\\sqrt\{([^{}]+)\}'), (m) {
+      final inner = m.group(1)!.trim();
+      return inner.length <= 2 ? '√$inner' : '√($inner)';
+    });
+
+    // Common LaTeX symbols
+    const symbolReplacements = <String, String>{
+      r'\rightleftharpoons': '⇌',
+      r'\leftrightarrow': '⇌',
+      r'\rightarrow': '→',
+      r'\leftarrow': '←',
+      r'\implies': '⇒',
+      r'\to': '→',
+      r'\times': '×',
+      r'\cdot': '·',
+      r'\div': '÷',
+      r'\pm': '±',
+      r'\mp': '∓',
+      r'\leq': '≤',
+      r'\geq': '≥',
+      r'\neq': '≠',
+      r'\approx': '≈',
+      r'\equiv': '≡',
+      r'\propto': '∝',
+      r'\infty': '∞',
+      r'\degree': '°',
+      r'\circ': '°',
+      r'\Delta': 'Δ',
+      r'\alpha': 'α',
+      r'\beta': 'β',
+      r'\gamma': 'γ',
+      r'\delta': 'δ',
+      r'\theta': 'θ',
+      r'\lambda': 'λ',
+      r'\mu': 'μ',
+      r'\pi': 'π',
+      r'\sigma': 'σ',
+      r'\omega': 'ω',
+      r'\Omega': 'Ω',
+      r'\therefore': '∴',
+      r'\because': '∵',
+      r'\le': '≤',
+      r'\ge': '≥',
+      r'\ne': '≠',
+      r'\%': '%',
+    };
+    for (final entry in symbolReplacements.entries) {
+      text = text.replaceAll(entry.key, entry.value);
+    }
+
+    // Clean up multiple spaces introduced by LaTeX spacing
+    text = text.replaceAll(RegExp(r' {2,}'), ' ').trim();
+    return text;
   }
 }

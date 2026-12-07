@@ -66,14 +66,14 @@ class _ResultScreenState extends State<ResultScreen> {
             ?.toString()
             .toLowerCase()
             .trim();
-        if (metaRole == 'teacher') {
+        if (metaRole == 'teacher' || metaRole == 'admin') {
           if (mounted) setState(() => _isTeacher = true);
         }
         final profile = await SupabaseService().getUserProfile(user.id);
         if (profile != null && mounted) {
           setState(() {
             _currentUserProfile = profile;
-            if (profile.isTeacher) _isTeacher = true;
+            if (profile.isTeacher || profile.isAdmin) _isTeacher = true;
           });
         }
       }
@@ -233,42 +233,46 @@ class _ResultScreenState extends State<ResultScreen> {
                 _buildAnalysisSummary(),
                 const SizedBox(height: 24),
 
-                // Download Test with Solutions Button
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: _isDownloadingPdf ? null : _downloadSolutionsPdf,
-                    icon: _isDownloadingPdf
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
-                              strokeWidth: 2.5,
-                            ),
-                          )
-                        : const Icon(AppIcons.pdf, size: 22),
-                    label: Text(
-                      _isDownloadingPdf
-                          ? 'Generating PDF...'
-                          : 'Download Test with Solutions',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
+                if (_isTeacher) ...[
+                  // Download Test with Solutions Button (teachers/admins only)
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: ElevatedButton.icon(
+                      onPressed: _isDownloadingPdf
+                          ? null
+                          : _downloadSolutionsPdf,
+                      icon: _isDownloadingPdf
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2.5,
+                              ),
+                            )
+                          : const Icon(AppIcons.pdf, size: 22),
+                      label: Text(
+                        _isDownloadingPdf
+                            ? 'Generating PDF...'
+                            : 'Download Test with Solutions',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
                       ),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      elevation: 4,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 4,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 12),
+                  const SizedBox(height: 12),
+                ],
 
                 // Back to Dashboard Button
                 SizedBox(
@@ -291,48 +295,50 @@ class _ResultScreenState extends State<ResultScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 36),
+                if (_isTeacher) ...[
+                  const SizedBox(height: 36),
 
-                // Questions Review Header
-                Row(
-                  children: [
-                    const AppSectionTitle(title: 'Review Questions'),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        '${widget.questions.length} Qs',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                  // Questions Review Header (teachers/admins only — hidden from students)
+                  Row(
+                    children: [
+                      const AppSectionTitle(title: 'Review Questions'),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          '${widget.questions.length} Qs',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
 
-                ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: widget.questions.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 16),
-                  itemBuilder: (context, index) {
-                    return _buildQuestionReview(
-                      context,
-                      widget.questions[index],
-                      index + 1,
-                    );
-                  },
-                ),
+                  ListView.separated(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: widget.questions.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 16),
+                    itemBuilder: (context, index) {
+                      return _buildQuestionReview(
+                        context,
+                        widget.questions[index],
+                        index + 1,
+                      );
+                    },
+                  ),
+                ],
                 const SizedBox(height: 32),
               ],
             ),

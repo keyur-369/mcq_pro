@@ -160,7 +160,7 @@ class _AdminStudentsTabState extends State<AdminStudentsTab>
   }
 
   void _showResetPasswordDialog(AppUser student) {
-    final passController = TextEditingController(text: 'Pass@1234');
+    final passController = TextEditingController(text: '123456');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
