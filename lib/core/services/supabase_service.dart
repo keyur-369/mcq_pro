@@ -3104,17 +3104,17 @@ class SupabaseService {
 
   /// For Admin: Fetch all study materials across all teachers and institutions
   Future<List<StudyMaterial>> getAllStudyMaterials() async {
-    try {
-      final res = await supabase
+    const batchSize = 500;
+    final materials = <StudyMaterial>[];
+    for (var offset = 0; ; offset += batchSize) {
+      final rows = await supabase
           .from('study_materials')
           .select()
-          .order('created_at', ascending: false);
-      return (res as List)
-          .map((e) => StudyMaterial.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
-    } catch (e) {
-      debugPrint('Error fetching all study materials for admin: $e');
-      return [];
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(offset, offset + batchSize - 1);
+      materials.addAll(rows.map(StudyMaterial.fromMap));
+      if (rows.length < batchSize) return materials;
     }
   }
 

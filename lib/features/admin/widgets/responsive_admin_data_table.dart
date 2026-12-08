@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
 
-typedef IndexedDataRowBuilder = DataRow Function(BuildContext context, int index);
+typedef IndexedDataRowBuilder =
+    DataRow Function(BuildContext context, int index);
 
 /// Responsive Arctic Ice DataTable wrapper with horizontal scrollbars and
 /// lazy pagination for Desktop and Landscape Tablet web views.
@@ -200,7 +201,7 @@ class _ResponsiveAdminDataTableState extends State<ResponsiveAdminDataTable> {
                 },
               ),
               if (showPagination)
-                _TablePaginationBar(
+                AdminPaginationFooter(
                   start: startIndex + 1,
                   end: endIndex,
                   total: total,
@@ -227,8 +228,10 @@ class _ResponsiveAdminDataTableState extends State<ResponsiveAdminDataTable> {
   }
 }
 
-class _TablePaginationBar extends StatelessWidget {
-  const _TablePaginationBar({
+class AdminPaginationFooter extends StatelessWidget {
+  const AdminPaginationFooter({
+    super.key,
+    this.compact = false,
     required this.start,
     required this.end,
     required this.total,
@@ -251,6 +254,8 @@ class _TablePaginationBar extends StatelessWidget {
   final List<int> rowsPerPageOptions;
   final ValueChanged<int> onRowsPerPageChanged;
   final ValueChanged<int> onPageChanged;
+
+  final bool compact;
 
   List<int> _visiblePageTokens() {
     if (pageCount <= 7) {
@@ -330,27 +335,30 @@ class _TablePaginationBar extends StatelessWidget {
                           : null,
                     ),
                     const SizedBox(width: 6),
-                    for (int i = 0; i < pageTokens.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 4),
-                      if (pageTokens[i] == -1)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            '…',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AdminArcticPalette.textSecondary,
+                    if (compact)
+                      Text('Page ${currentPage + 1} / $pageCount')
+                    else
+                      for (int i = 0; i < pageTokens.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 4),
+                        if (pageTokens[i] == -1)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 4),
+                            child: Text(
+                              '…',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: AdminArcticPalette.textSecondary,
+                              ),
                             ),
+                          )
+                        else
+                          _PageNumberPill(
+                            pageNumber: pageTokens[i] + 1,
+                            selected: pageTokens[i] == currentPage,
+                            onTap: () => onPageChanged(pageTokens[i]),
                           ),
-                        )
-                      else
-                        _PageNumberPill(
-                          pageNumber: pageTokens[i] + 1,
-                          selected: pageTokens[i] == currentPage,
-                          onTap: () => onPageChanged(pageTokens[i]),
-                        ),
-                    ],
+                      ],
                     const SizedBox(width: 6),
                     _PaginationNavButton(
                       icon: Icons.chevron_right_rounded,

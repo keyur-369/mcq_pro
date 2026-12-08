@@ -1,18 +1,51 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:flutter/services.dart';
+import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_dashboard.dart';
+import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
 import 'package:mcq_test_app/features/auth/screens/change_password_screen.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
-import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
+import 'package:mcq_test_app/features/auth/widgets/login_arctic_components.dart';
+import 'package:mcq_test_app/features/auth/widgets/splash_arctic_components.dart';
 import 'package:mcq_test_app/features/student/screens/student_dashboard.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
+
+/// Destination resolved by initialization & authentication checks on startup.
+class SplashResolution {
+  const SplashResolution({
+    required this.destination,
+    this.snackBarMessage,
+    this.isErrorMessage = false,
+  });
+
+  final Widget destination;
+  final String? snackBarMessage;
+  final bool isErrorMessage;
+}
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  const SplashScreen({
+    super.key,
+    this.authResolverOverride,
+    this.introDurationOverride,
+    this.exitDurationOverride,
+  });
+
+  /// Optional auth/navigation resolver for deterministic widget testing.
+  @visibleForTesting
+  final Future<SplashResolution> Function()? authResolverOverride;
+
+  /// Optional entrance duration override for tests. Defaults to 2200ms.
+  @visibleForTesting
+  final Duration? introDurationOverride;
+
+  /// Optional Phase 6 exit duration override for tests. Defaults to 520ms.
+  @visibleForTesting
+  final Duration? exitDurationOverride;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -20,651 +53,721 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
-  // One-shot entrance animation (logo, title, tagline, loader).
-  late AnimationController _controller;
-  // Endless ambient animation (particles, rotating ring, glow pulse, shimmer).
-  late AnimationController _loop;
-
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _logoScale;
-  late Animation<double> _logoFade;
-  late Animation<double> _ringFade;
-  late Animation<double> _taglineFade;
-  late Animation<Offset> _taglineSlide;
-  late Animation<double> _loaderFade;
-  late Animation<double> _progress;
-
-  late final List<_Particle> _particles;
-
   static const String _title = 'MCQ PRO';
+  static const double _mobileMaxWidth = 600.0;
+  static const double _desktopMinWidth = 1024.0;
+
+  // Coordinated Phase 1-4 entrance controller (0-2200ms).
+  late final AnimationController _introController;
+  // Ambient background drift and indeterminate loader motion.
+  late final AnimationController _ambientController;
+  // Phase 6 cinematic logo zoom + circular reveal exit (520ms).
+  late final AnimationController _exitController;
+
+  late final Animation<double> _bgFade;
+  late final Animation<double> _waveReveal;
+  late final Animation<double> _logoFade;
+  late final Animation<double> _logoScale;
+  late final Animation<double> _typingProgress;
+  late final Animation<double> _taglineFade;
+  late final Animation<Offset> _taglineSlide;
+  late final Animation<double> _loaderFade;
+  late final Animation<double> _exitLogoZoom;
+  late final Animation<double> _exitTextFade;
+  late final Animation<double> _exitReveal;
+
+  final GlobalKey _stackKey = GlobalKey();
+  final GlobalKey _logoKey = GlobalKey();
+
+  late final Future<SplashResolution> _authFuture;
+  final Completer<void> _introDone = Completer<void>();
+  bool _initializedSequence = false;
+  bool _reduceMotion = false;
+  bool _introCompleted = false;
+  bool _hasNavigated = false;
+  bool _authReady = false;
+  Offset? _capturedLogoCenter;
+  double _currentLogoSize = 108.0;
 
   @override
   void initState() {
     super.initState();
 
-    final rnd = math.Random(7);
-    _particles = List.generate(26, (_) => _Particle.random(rnd));
-
-    _controller = AnimationController(
+    _introController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 2),
+      duration: widget.introDurationOverride ??
+          const Duration(milliseconds: 2200),
     );
-    _loop = AnimationController(
+    _ambientController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 8),
-    )..repeat();
+      duration: const Duration(seconds: 7),
+    );
+    _exitController = AnimationController(
+      vsync: this,
+      duration: widget.exitDurationOverride ?? const Duration(milliseconds: 520),
+    );
 
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+    // Phase 1 (0-400ms -> 0.000..0.182)
+    _bgFade = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.4, curve: Curves.easeOut),
+        parent: _introController,
+        curve: const Interval(0.0, 0.182, curve: Curves.easeOut),
       ),
     );
-    _logoScale = Tween<double>(begin: 0.4, end: 1.0).animate(
+    _waveReveal = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.55, curve: Curves.elasticOut),
+        parent: _introController,
+        curve: const Interval(0.0, 0.250, curve: Curves.easeOutCubic),
       ),
     );
-    _logoFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.0, 0.3, curve: Curves.easeOut),
+
+    // Phase 2 (400-1000ms -> 0.182..0.455): 25% -> 108% -> 100%
+    _logoFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.182, 0.300, curve: Curves.easeOut),
+      ),
     );
-    _ringFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.15, 0.6, curve: Curves.easeOut),
-    );
-    _taglineFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.6, 0.85, curve: Curves.easeOut),
-    );
-    _taglineSlide = Tween<Offset>(begin: const Offset(0, 0.6), end: Offset.zero)
-        .animate(
-          CurvedAnimation(
-            parent: _controller,
-            curve: const Interval(0.6, 0.85, curve: Curves.easeOutCubic),
-          ),
-        );
-    _loaderFade = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.7, 1.0, curve: Curves.easeOut),
-    );
-    _progress = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.1, 1.0, curve: Curves.easeInOutCubic),
+    _logoScale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.25,
+          end: 1.08,
+        ).chain(CurveTween(curve: Curves.easeOutCubic)),
+        weight: 68,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.08,
+          end: 1.0,
+        ).chain(CurveTween(curve: Curves.easeOutSine)),
+        weight: 32,
+      ),
+    ]).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.182, 0.455),
+      ),
     );
 
-    _controller.forward();
-    _checkAuth();
+    // Phase 3 (1000-1800ms -> 0.455..0.818): sequential character reveal
+    _typingProgress = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.455, 0.818, curve: Curves.linear),
+      ),
+    );
+
+    // Phase 4 (1800-2200ms -> 0.818..1.000): tagline fade + upward glide
+    _taglineFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.818, 1.0, curve: Curves.easeOut),
+      ),
+    );
+    _taglineSlide = Tween<Offset>(
+      begin: const Offset(0, 12),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.818, 1.0, curve: Curves.easeOutCubic),
+      ),
+    );
+
+    // Phase 5: Loader bar & caption settle in quietly after logo lands.
+    _loaderFade = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _introController,
+        curve: const Interval(0.36, 0.56, curve: Curves.easeOut),
+      ),
+    );
+
+    // Phase 6: Cinematic logo zoom + branding fade + circular reveal.
+    _exitLogoZoom = Tween<double>(begin: 1.0, end: 1.18).animate(
+      CurvedAnimation(
+        parent: _exitController,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeInOutCubic),
+      ),
+    );
+    _exitTextFade = Tween<double>(begin: 1.0, end: 0.0).animate(
+      CurvedAnimation(
+        parent: _exitController,
+        curve: const Interval(0.0, 0.45, curve: Curves.easeOut),
+      ),
+    );
+    _exitReveal = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _exitController,
+        curve: const Interval(0.10, 1.0, curve: Curves.easeInOutCubic),
+      ),
+    );
+
+    // Begin auth/session resolution immediately alongside entrance animation.
+    _authFuture = _resolveAuthSafely();
   }
 
-  void _checkAuth() async {
-    await Future.delayed(const Duration(seconds: 2));
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    final platformReduceMotion = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
+    final disableAnimations =
+        MediaQuery.disableAnimationsOf(context) || platformReduceMotion;
+
+    if (!_initializedSequence) {
+      _initializedSequence = true;
+      _reduceMotion = disableAnimations;
+      _startCoordinator();
+    } else if (disableAnimations && !_reduceMotion) {
+      // Respect live reduced-motion toggle without ever restarting on resize.
+      _reduceMotion = true;
+      _ambientController.stop();
+      _introController.value = 1.0;
+      _introCompleted = true;
+    }
+  }
+
+  void _startCoordinator() {
+    if (_reduceMotion) {
+      _introController.value = 1.0;
+      _introCompleted = true;
+      if (!_introDone.isCompleted) _introDone.complete();
+      _awaitReadyAndTransition();
+      return;
+    }
+
+    _ambientController.repeat();
+    _introController.forward().whenCompleteOrCancel(() {
+      _introCompleted = true;
+      if (!_introDone.isCompleted) {
+        _introDone.complete();
+      }
+    });
+    _awaitReadyAndTransition();
+  }
+
+  Future<void> _awaitReadyAndTransition() async {
+    final resolution = await _authFuture;
+    if (!mounted || _hasNavigated) return;
+    _authReady = true;
+
+    if (!_reduceMotion && !_introCompleted) {
+      await _introDone.future;
+    }
+
+    if (!mounted || _hasNavigated) return;
+    await _runExitAndNavigate(resolution);
+  }
+
+  /// Allows tapping once authentication has already completed to finish entrance promptly.
+  void _handleUserSkipIfAuthReady() {
+    if (_hasNavigated || !_authReady || _introCompleted) return;
+    if (!mounted) return;
+    _introController.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Future<void> _runExitAndNavigate(SplashResolution resolution) async {
+    if (!mounted || _hasNavigated) return;
+    _hasNavigated = true;
+
+    if (resolution.snackBarMessage != null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(resolution.snackBarMessage!),
+            backgroundColor: resolution.isErrorMessage
+                ? AdminArcticPalette.error
+                : AdminArcticPalette.oceanBlue,
+          ),
+        );
+    }
+
+    if (!_reduceMotion) {
+      _captureLogoCenter();
+      _ambientController.stop();
+      try {
+        await _exitController.forward();
+      } catch (_) {}
+    } else {
+      _exitController.value = 1.0;
+    }
+
     if (!mounted) return;
 
-    try {
-      final user = SupabaseService().currentUser;
+    final coordinator = AppNavigationScope.read(context);
+    var destination = resolution.destination;
+    String routeName = '/';
 
-      if (user != null) {
-        final profile = await SupabaseService().getUserProfile(user.id);
-        if (!mounted) return;
-        if (profile == null) {
-          await SupabaseService().logout();
-          if (mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            );
-          }
-          return;
-        }
+    if (destination is StudentDashboard) {
+      final initialLoc = coordinator?.enterStudent(destination.user);
+      routeName = initialLoc?.path ?? '/student/dashboard';
+    } else if (destination is LoginScreen) {
+      coordinator?.enterLogin(preservePendingPath: true);
+      routeName = '/login';
+    } else if (destination is AdminDashboard) {
+      coordinator?.enterAdmin();
+      routeName = '/admin';
+    } else if (destination is TeacherDashboard) {
+      coordinator?.enterTeacher(destination.user);
+      routeName = '/teacher';
+    } else if (destination is ChangePasswordScreen) {
+      coordinator?.enterChangePassword(destination.user);
+      routeName = '/change-password';
+    }
 
-        if (!profile.isActive) {
-          await SupabaseService().logout();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Your account has been deactivated. Please contact administrator.',
-                ),
-                backgroundColor: AppColors.error,
-              ),
-            );
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            );
-          }
-          return;
-        }
-
-        if (profile.isAdmin) {
-          // If admin profile had must_change_password set, auto-clear it
-          if (profile.mustChangePassword) {
-            try {
-              await SupabaseService().supabase
-                  .from('users')
-                  .update({
-                    'must_change_password': false,
-                    'temporary_password': null,
-                  })
-                  .eq('id', user.id);
-            } catch (_) {}
-          }
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const AdminDashboard()),
+    await Navigator.pushReplacement<void, void>(
+      context,
+      PageRouteBuilder<void>(
+        settings: RouteSettings(name: routeName),
+        transitionDuration: _reduceMotion
+            ? const Duration(milliseconds: 160)
+            : const Duration(milliseconds: 380),
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => destination,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          final fade = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
           );
-        } else if (profile.isTeacher) {
-          // First-time teacher login requires password change before dashboard access
-          if (profile.mustChangePassword) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ChangePasswordScreen(user: profile),
-              ),
-            );
-          } else {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => TeacherDashboard(user: profile),
-              ),
-            );
-          }
-        } else if (profile.isStudent) {
-          if (profile.mustChangePassword) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ChangePasswordScreen(user: profile),
-              ),
-            );
-          } else {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => StudentDashboard(user: profile)),
-            );
-          }
-        } else {
-          await SupabaseService().logout();
-          if (mounted) {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            );
-          }
-        }
-      } else {
-        if (mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
+          final scale = _reduceMotion
+              ? const AlwaysStoppedAnimation<double>(1.0)
+              : Tween<double>(begin: 0.985, end: 1.0).animate(fade);
+          return ColoredBox(
+            color: _reduceMotion
+                ? SplashArcticPalette.background
+                : SplashArcticPalette.darkNavy,
+            child: FadeTransition(
+              opacity: fade,
+              child: ScaleTransition(scale: scale, child: child),
+            ),
           );
-        }
+        },
+      ),
+    );
+  }
+
+  void _captureLogoCenter() {
+    final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final logoBox = _logoKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox != null &&
+        stackBox.hasSize &&
+        logoBox != null &&
+        logoBox.hasSize) {
+      final globalCenter = logoBox.localToGlobal(
+        logoBox.size.center(Offset.zero),
+      );
+      _capturedLogoCenter = stackBox.globalToLocal(globalCenter);
+    }
+  }
+
+  Future<SplashResolution> _resolveAuthSafely() async {
+    if (widget.authResolverOverride != null) {
+      try {
+        return await widget.authResolverOverride!();
+      } catch (e) {
+        debugPrint('Splash auth check failed: $e');
+        return const SplashResolution(destination: LoginScreen());
       }
-    } catch (e) {
-      debugPrint('Splash auth check failed: $e');
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(builder: (_) => const LoginScreen()),
+    }
+
+    try {
+      final supabase = SupabaseService();
+      final user = supabase.currentUser;
+
+      if (user == null) {
+        return const SplashResolution(destination: LoginScreen());
+      }
+
+      final profile = await supabase.getUserProfile(user.id);
+      if (profile == null) {
+        await supabase.logout();
+        return const SplashResolution(destination: LoginScreen());
+      }
+
+      if (!profile.isActive) {
+        await supabase.logout();
+        return const SplashResolution(
+          destination: LoginScreen(),
+          snackBarMessage:
+              'Your account has been deactivated. Please contact administrator.',
+          isErrorMessage: true,
         );
       }
+
+      if (profile.isAdmin) {
+        if (profile.mustChangePassword) {
+          try {
+            await supabase.supabase
+                .from('users')
+                .update({
+                  'must_change_password': false,
+                  'temporary_password': null,
+                })
+                .eq('id', user.id);
+          } catch (_) {}
+        }
+        return const SplashResolution(destination: AdminDashboard());
+      }
+
+      if (profile.isTeacher) {
+        if (profile.mustChangePassword) {
+          return SplashResolution(
+            destination: ChangePasswordScreen(user: profile),
+          );
+        }
+        return SplashResolution(
+          destination: TeacherDashboard(user: profile),
+        );
+      }
+
+      if (profile.isStudent) {
+        if (profile.mustChangePassword) {
+          return SplashResolution(
+            destination: ChangePasswordScreen(user: profile),
+          );
+        }
+        return SplashResolution(
+          destination: StudentDashboard(user: profile),
+        );
+      }
+
+      await supabase.logout();
+      return const SplashResolution(destination: LoginScreen());
+    } catch (e) {
+      debugPrint('Splash auth check failed: $e');
+      return const SplashResolution(destination: LoginScreen());
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
-    _loop.dispose();
+    _introController.dispose();
+    _ambientController.dispose();
+    _exitController.dispose();
     super.dispose();
   }
 
-  // ---------------------------------------------------------------- UI ----
-
-  Widget _buildLogo() {
-    const double size = 190;
-    return AnimatedBuilder(
-      animation: Listenable.merge([_controller, _loop]),
-      builder: (context, _) {
-        final t = _loop.value;
-        final pulse = 0.5 + 0.5 * math.sin(t * 2 * math.pi * 2);
-        return SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              // Soft pulsing glow
-              Opacity(
-                opacity: _logoFade.value,
-                child: Container(
-                  width: 120 + 34 * pulse,
-                  height: 120 + 34 * pulse,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(
-                          alpha: 0.22 + 0.14 * pulse,
-                        ),
-                        blurRadius: 50 + 20 * pulse,
-                        spreadRadius: 4 + 6 * pulse,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // Rotating gradient ring + orbiting dots
-              Opacity(
-                opacity: _ringFade.value,
-                child: CustomPaint(
-                  size: const Size(size, size),
-                  painter: _RingPainter(progress: t),
-                ),
-              ),
-              // Main logo disc
-              Opacity(
-                opacity: _logoFade.value,
-                child: Transform.scale(
-                  scale: _logoScale.value,
-                  child: Container(
-                    width: 112,
-                    height: 112,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [AppColors.primary, AppColors.secondary],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color(0x442F7CF6),
-                          blurRadius: 30,
-                          offset: Offset(0, 14),
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Glossy highlight
-                        Positioned(
-                          top: 8,
-                          left: 14,
-                          child: Container(
-                            width: 56,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(40),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.white.withValues(alpha: 0.38),
-                                  Colors.white.withValues(alpha: 0.0),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        Transform.translate(
-                          offset: Offset(0, -2 * math.sin(t * 2 * math.pi * 2)),
-                          child: const Icon(
-                            AppIcons.autoStories,
-                            size: 56,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
+  double _responsiveLogoSize(double width, double height) {
+    final base = width < _mobileMaxWidth
+        ? 108.0
+        : width < _desktopMinWidth
+        ? 132.0
+        : 152.0;
+    if (height < 480) {
+      return math.min(base, math.max(76.0, height * 0.25));
+    }
+    return base;
   }
 
-  Widget _buildTitle(TextTheme textTheme) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_controller, _loop]),
-      builder: (context, _) {
-        final shimmer = _loop.value;
-        final letters = <Widget>[];
-        for (int i = 0; i < _title.length; i++) {
-          final start = 0.35 + i * 0.045;
-          final end = (start + 0.28).clamp(0.0, 1.0);
-          final v = Curves.easeOutCubic.transform(
-            ((_controller.value - start) / (end - start)).clamp(0.0, 1.0),
-          );
-          letters.add(
-            Opacity(
-              opacity: v,
-              child: Transform.translate(
-                offset: Offset(0, 18 * (1 - v)),
-                child: Text(
-                  _title[i],
-                  style: textTheme.headlineMedium?.copyWith(
-                    fontSize: 36,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: _title[i] == ' ' ? 6 : 5,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          );
-        }
-        return ShaderMask(
-          blendMode: BlendMode.srcIn,
-          shaderCallback: (rect) => LinearGradient(
-            colors: const [
-              AppColors.primary,
-              AppColors.secondary,
-              AppColors.primary,
-            ],
-            stops: const [0.0, 0.5, 1.0],
-            begin: Alignment(-2 + shimmer * 4, 0),
-            end: Alignment(0 + shimmer * 4, 0),
-            tileMode: TileMode.mirror,
-          ).createShader(rect),
-          child: Row(mainAxisSize: MainAxisSize.min, children: letters),
-        );
-      },
-    );
+  double _responsiveTitleSize(double width) {
+    if (width < _mobileMaxWidth) return 32.0;
+    if (width < _desktopMinWidth) return 38.0;
+    return 46.0;
   }
 
-  Widget _buildTagline(TextTheme textTheme) {
-    return FadeTransition(
-      opacity: _taglineFade,
-      child: SlideTransition(
-        position: _taglineSlide,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _dividerLine(true),
-            const SizedBox(width: 12),
-            Text(
-              'Smart Tests. Strong Outcomes.',
-              style: textTheme.titleSmall?.copyWith(
-                letterSpacing: 0.6,
-                color: AppColors.textSecondary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 12),
-            _dividerLine(false),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _dividerLine(bool left) {
-    return Container(
-      width: 22,
-      height: 2,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(2),
-        gradient: LinearGradient(
-          colors: left
-              ? [AppColors.primary.withValues(alpha: 0.0), AppColors.primary]
-              : [
-                  AppColors.secondary,
-                  AppColors.secondary.withValues(alpha: 0.0),
-                ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoader(TextTheme textTheme) {
-    return FadeTransition(
-      opacity: _loaderFade,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 150,
-            child: AnimatedBuilder(
-              animation: _progress,
-              builder: (context, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Stack(
-                  children: [
-                    Container(
-                      height: 5,
-                      color: AppColors.primary.withValues(alpha: 0.12),
-                    ),
-                    FractionallySizedBox(
-                      widthFactor: _progress.value.clamp(0.02, 1.0),
-                      child: Container(
-                        height: 5,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [AppColors.primary, AppColors.secondary],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Preparing your workspace…',
-            style: textTheme.bodySmall?.copyWith(
-              color: AppColors.textSecondary,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ],
-      ),
-    );
+  double _responsiveTaglineSize(double width) {
+    if (width < _mobileMaxWidth) return 13.5;
+    if (width < _desktopMinWidth) return 15.5;
+    return 17.0;
   }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      body: AppGradientBackground(
-        child: Stack(
-          children: [
-            // Ambient floating particles + soft blurred orbs
-            Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _loop,
-                builder: (context, _) => CustomPaint(
-                  painter: _AmbientPainter(
-                    t: _loop.value,
-                    particles: _particles,
-                  ),
-                ),
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: SplashArcticPalette.lightCyan,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: Scaffold(
+        backgroundColor: SplashArcticPalette.background,
+        body: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: _handleUserSkipIfAuthReady,
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.0, 0.55, 1.0],
+                colors: [
+                  SplashArcticPalette.background,
+                  Color(0xFFF3FAFD),
+                  SplashArcticPalette.lightCyan,
+                ],
               ),
             ),
-            // Main content
-            Center(
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final height = constraints.maxHeight;
+                final isMobile = width < _mobileMaxWidth;
+                final isDesktop = width >= _desktopMinWidth;
+
+                final logoSize = _responsiveLogoSize(width, height);
+                _currentLogoSize = logoSize;
+                final titleSize = _responsiveTitleSize(width);
+                final taglineSize = _responsiveTaglineSize(width);
+                final loaderWidth = isMobile ? 176.0 : (isDesktop ? 228.0 : 204.0);
+                final fallbackCenter = Offset(width * 0.5, height * 0.43);
+
+                final titleTextStyle =
+                    textTheme.headlineMedium ?? const TextStyle();
+                final taglineTextStyle =
+                    textTheme.titleSmall ?? const TextStyle();
+                final statusTextStyle =
+                    textTheme.bodySmall ?? const TextStyle();
+
+                return Stack(
+                  key: _stackKey,
                   children: [
-                    _buildLogo(),
-                    const SizedBox(height: 18),
-                    _buildTitle(textTheme),
-                    const SizedBox(height: 12),
-                    _buildTagline(textTheme),
+                    // Phase 1 + ambient waves and subtle radial highlight
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge([
+                              _introController,
+                              _ambientController,
+                            ]),
+                            builder: (context, _) {
+                              return Opacity(
+                                opacity: _bgFade.value,
+                                child: CustomPaint(
+                                  painter: ArcticSplashBackgroundPainter(
+                                    entranceProgress: _waveReveal.value,
+                                    ambientProgress: _ambientController.value,
+                                    logoCenter: fallbackCenter,
+                                    logoSize: logoSize,
+                                    reduceMotion: _reduceMotion,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Centered Logo + MCQ PRO typing + Tagline
+                    SafeArea(
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isMobile ? 20 : 32,
+                            height < 500 ? 10 : 16,
+                            isMobile ? 20 : 32,
+                            height < 500 ? 64 : (isMobile ? 84 : 96),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              // Phase 2 Logo Zoom + Phase 6 Exit Zoom
+                              AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  _introController,
+                                  _exitController,
+                                ]),
+                                builder: (context, child) {
+                                  final combinedScale =
+                                      _logoScale.value * _exitLogoZoom.value;
+                                  final fadeOut = _exitController.value > 0.65
+                                      ? (1.0 -
+                                              ((_exitController.value - 0.65) /
+                                                  0.30))
+                                          .clamp(0.0, 1.0)
+                                      : 1.0;
+
+                                  return Opacity(
+                                    opacity: _logoFade.value * fadeOut,
+                                    child: Transform.scale(
+                                      scale: combinedScale,
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: RepaintBoundary(
+                                  child: Container(
+                                    key: _logoKey,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                        logoSize * 0.27,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: SplashArcticPalette.primaryBlue
+                                              .withValues(alpha: 0.18),
+                                          blurRadius: logoSize * 0.28,
+                                          spreadRadius: 2,
+                                          offset: Offset(0, logoSize * 0.10),
+                                        ),
+                                      ],
+                                    ),
+                                    child: McqProArcticLogo(size: logoSize),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                height: height < 500
+                                    ? 12
+                                    : (isMobile ? 20 : 26),
+                              ),
+
+                              // Phase 3 MCQ PRO Typing Animation + Exit Fade
+                              AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  _introController,
+                                  _ambientController,
+                                  _exitController,
+                                ]),
+                                builder: (context, _) {
+                                  final introVal = _introController.value;
+                                  final typingActive =
+                                      !_reduceMotion &&
+                                      introVal >= 0.455 &&
+                                      introVal < 0.818 &&
+                                      _exitController.value == 0.0;
+
+                                  return Opacity(
+                                    opacity: _exitTextFade.value,
+                                    child: SplashTypingTitle(
+                                      title: _title,
+                                      typingProgress: _reduceMotion
+                                          ? 1.0
+                                          : _typingProgress.value,
+                                      ambientProgress:
+                                          _ambientController.value,
+                                      fontSize: titleSize,
+                                      showCursor: typingActive,
+                                      baseStyle: titleTextStyle,
+                                    ),
+                                  );
+                                },
+                              ),
+                              SizedBox(height: isMobile ? 8 : 10),
+
+                              // Phase 4 Tagline Fade + Upward Glide + Exit Fade
+                              AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  _introController,
+                                  _exitController,
+                                ]),
+                                builder: (context, child) {
+                                  return Opacity(
+                                    opacity: _taglineFade.value *
+                                        _exitTextFade.value,
+                                    child: Transform.translate(
+                                      offset: _taglineSlide.value,
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: Text(
+                                  'Smart Tests. Strong Outcomes.',
+                                  textAlign: TextAlign.center,
+                                  style: taglineTextStyle.copyWith(
+                                    fontSize: taglineSize,
+                                    fontWeight: FontWeight.w600,
+                                    color: SplashArcticPalette.secondaryText,
+                                    letterSpacing: 0.35,
+                                    fontFamilyFallback:
+                                        AdminArcticPalette.fontFallback,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Phase 5 Minimal Bottom Loader + Status
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                            bottom: isMobile ? 28 : 38,
+                            left: 24,
+                            right: 24,
+                          ),
+                          child: AnimatedBuilder(
+                            animation: Listenable.merge([
+                              _introController,
+                              _ambientController,
+                              _exitController,
+                            ]),
+                            builder: (context, _) {
+                              final opacity =
+                                  _loaderFade.value * _exitTextFade.value;
+                              if (opacity <= 0) {
+                                return const SizedBox.shrink();
+                              }
+                              return Opacity(
+                                opacity: opacity,
+                                child: Center(
+                                  child: SplashLoadingIndicator(
+                                    ambientProgress: _ambientController.value,
+                                    width: loaderWidth,
+                                    reduceMotion: _reduceMotion,
+                                    textStyle: statusTextStyle,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // Phase 6 Circular Navy/Cyan Reveal Overlay
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: RepaintBoundary(
+                          child: AnimatedBuilder(
+                            animation: _exitController,
+                            builder: (context, _) {
+                              if (_exitReveal.value <= 0.0 || _reduceMotion) {
+                                return const SizedBox.shrink();
+                              }
+                              return CustomPaint(
+                                painter: CircularRevealTransitionPainter(
+                                  progress: _exitReveal.value,
+                                  center:
+                                      _capturedLogoCenter ?? fallbackCenter,
+                                  initialRadius: _currentLogoSize * 0.42,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
-                ),
-              ),
+                );
+              },
             ),
-            // Loader at the bottom
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 36),
-                  child: _buildLoader(textTheme),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
-}
-
-// ------------------------------------------------------------ painters ----
-
-class _Particle {
-  final double x, y, size, speed, phase;
-  const _Particle(this.x, this.y, this.size, this.speed, this.phase);
-
-  factory _Particle.random(math.Random r) => _Particle(
-    r.nextDouble(),
-    r.nextDouble(),
-    1.5 + r.nextDouble() * 3.5,
-    0.4 + r.nextDouble() * 0.9,
-    r.nextDouble() * math.pi * 2,
-  );
-}
-
-class _AmbientPainter extends CustomPainter {
-  final double t;
-  final List<_Particle> particles;
-  _AmbientPainter({required this.t, required this.particles});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Large drifting color orbs
-    void orb(Color c, double cx, double cy, double r, double phase) {
-      final dx = math.sin(t * 2 * math.pi + phase) * 24;
-      final dy = math.cos(t * 2 * math.pi + phase) * 24;
-      final paint = Paint()
-        ..shader =
-            RadialGradient(
-              colors: [c.withValues(alpha: 0.20), c.withValues(alpha: 0.0)],
-            ).createShader(
-              Rect.fromCircle(
-                center: Offset(size.width * cx + dx, size.height * cy + dy),
-                radius: r,
-              ),
-            );
-      canvas.drawCircle(
-        Offset(size.width * cx + dx, size.height * cy + dy),
-        r,
-        paint,
-      );
-    }
-
-    orb(AppColors.primary, 0.15, 0.18, size.width * 0.55, 0);
-    orb(AppColors.secondary, 0.90, 0.82, size.width * 0.60, 2.2);
-
-    // Rising particles
-    for (final p in particles) {
-      final prog = (p.y - t * p.speed) % 1.0;
-      final yy = (prog < 0 ? prog + 1 : prog) * size.height;
-      final xx =
-          p.x * size.width + math.sin(t * 2 * math.pi * 2 + p.phase) * 10;
-      final fade = math.sin((yy / size.height) * math.pi).clamp(0.0, 1.0);
-      final paint = Paint()
-        ..color = Color.lerp(
-          AppColors.primary,
-          AppColors.secondary,
-          p.x,
-        )!.withValues(alpha: 0.35 * fade);
-      canvas.drawCircle(Offset(xx, yy), p.size, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _AmbientPainter old) => old.t != t;
-}
-
-class _RingPainter extends CustomPainter {
-  final double progress;
-  _RingPainter({required this.progress});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final radius = size.width / 2 - 6;
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    final angle = progress * 2 * math.pi;
-
-    // Faint static track
-    canvas.drawCircle(
-      center,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = AppColors.primary.withValues(alpha: 0.15),
-    );
-
-    // Rotating sweep arc
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(angle);
-    canvas.translate(-center.dx, -center.dy);
-    canvas.drawArc(
-      rect,
-      0,
-      math.pi * 1.35,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 3.5
-        ..shader = SweepGradient(
-          startAngle: 0,
-          endAngle: math.pi * 1.35,
-          colors: [
-            AppColors.primary.withValues(alpha: 0.0),
-            AppColors.primary,
-            AppColors.secondary,
-          ],
-        ).createShader(rect),
-    );
-    canvas.restore();
-
-    // Orbiting dots (opposite direction)
-    for (int i = 0; i < 3; i++) {
-      final a = -angle * 1.4 + i * (2 * math.pi / 3);
-      final pos = center + Offset(math.cos(a), math.sin(a)) * (radius - 14);
-      canvas.drawCircle(
-        pos,
-        3.2 - i * 0.6,
-        Paint()
-          ..color = (i.isEven ? AppColors.primary : AppColors.secondary)
-              .withValues(alpha: 0.85),
-      );
-    }
-
-    // Leading bright dot on the sweep arc
-    final headAngle = angle + math.pi * 1.35;
-    final head =
-        center + Offset(math.cos(headAngle), math.sin(headAngle)) * radius;
-    canvas.drawCircle(
-      head,
-      6,
-      Paint()
-        ..color = AppColors.secondary.withValues(alpha: 0.35)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-    );
-    canvas.drawCircle(head, 3.4, Paint()..color = AppColors.secondary);
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter old) => old.progress != progress;
 }

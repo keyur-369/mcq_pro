@@ -23,7 +23,13 @@ enum VaultSortOption { nameAsc, nameDesc }
 
 /// Responsive Arctic Ice Admin Password Vault across Mobile, Tablet, and Web.
 class AdminPasswordVaultScreen extends StatefulWidget {
-  const AdminPasswordVaultScreen({super.key, this.initialUsers});
+  const AdminPasswordVaultScreen({
+    super.key,
+    this.initialUsers,
+    this.returnToMaterials = false,
+  });
+
+  final bool returnToMaterials;
 
   /// Optional fixture list used in offline widget tests.
   final List<AppUser>? initialUsers;
@@ -1033,13 +1039,23 @@ class _AdminPasswordVaultScreenState extends State<AdminPasswordVaultScreen>
                             Navigator.pop(context, tabIndex);
                           },
                           onOpenPasswordVault: () {},
-                          onOpenMaterials: () {
-                            Navigator.pushReplacement(
+                          onOpenMaterials: () async {
+                            if (widget.returnToMaterials) {
+                              Navigator.pop(context);
+                              return;
+                            }
+                            final tab = await Navigator.push<int>(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => const AdminMaterialsScreen(),
+                                builder: (_) => AdminMaterialsScreen(
+                                  initialSidebarCollapsed: collapsed,
+                                  returnToVault: true,
+                                ),
                               ),
                             );
+                            if (context.mounted && tab != null) {
+                              Navigator.pop(context, tab);
+                            }
                           },
                           onOpenGeminiKeys: () {
                             Navigator.pushReplacement(

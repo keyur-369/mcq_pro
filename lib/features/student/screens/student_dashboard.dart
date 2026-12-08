@@ -1,42 +1,72 @@
 import 'dart:async';
-import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:flutter/services.dart';
+import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
-import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
-import 'package:mcq_test_app/core/widgets/glass_card.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
+import 'package:mcq_test_app/features/student/navigation/student_web_navigation.dart';
 import 'package:mcq_test_app/features/student/screens/history_screen.dart';
-import 'package:mcq_test_app/features/student/screens/student_materials_screen.dart';
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/features/student/screens/student_chat_list_screen.dart';
+import 'package:mcq_test_app/features/student/screens/student_materials_screen.dart';
+import 'package:mcq_test_app/features/student/screens/student_profile_screen.dart';
 import 'package:mcq_test_app/features/student/screens/test_taking_screen.dart';
-import 'package:mcq_test_app/features/student/widgets/test_instructions_dialog.dart';
 import 'package:mcq_test_app/features/student/student_progress_summary.dart';
+import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
+import 'package:mcq_test_app/features/student/widgets/student_tests_notifications_views.dart';
+import 'package:mcq_test_app/features/student/widgets/student_web_shell.dart';
+import 'package:mcq_test_app/features/student/widgets/test_instructions_dialog.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/assigned_teacher.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:mcq_test_app/models/test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_tokens.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
-/// Reusable liquid-glass surface (blur + translucent gradient + bright rim).
 class StudentDashboard extends StatefulWidget {
+  const StudentDashboard({
+    super.key,
+    this.user,
+    this.initialLocation,
+    this.loadDashboardOverride,
+    this.joinTestByCodeOverride,
+  });
+
   final AppUser? user;
-  const StudentDashboard({super.key, this.user});
+  final StudentWebLocation? initialLocation;
+
+  /// Optional data loader used by offline widget tests.
+  @visibleForTesting
+  final Future<StudentDashboardSnapshot> Function()? loadDashboardOverride;
+
+  /// Optional test-code join handler used by offline widget tests.
+  @visibleForTesting
+  final Future<bool> Function(BuildContext context, String code)?
+  joinTestByCodeOverride;
 
   @override
   State<StudentDashboard> createState() => _StudentDashboardState();
 }
 
-class _StudentDashboardState extends State<StudentDashboard> {
+class _StudentDashboardState extends State<StudentDashboard>
+    with SingleTickerProviderStateMixin {
+  static const double _mobileMaxWidth = 600.0;
+  static const double _desktopMinWidth = 1024.0;
+  static const double _maxContentWidth = 1440.0;
+
   final TextEditingController _testIdController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   final SupabaseService _supabase = SupabaseService();
+
+  late final AnimationController _entranceController;
+  late final Animation<double> _entranceFade;
+  late final Animation<Offset> _entranceSlide;
+
+  bool _entranceStarted = false;
+  late StudentWebLocation _location;
 
   AppUser? _user;
   List<Map<String, dynamic>> _recentAttempts = [];
@@ -57,25 +87,80 @@ class _StudentDashboardState extends State<StudentDashboard> {
   bool _initialUpcomingLoaded = false;
   bool _forcedLogoutHandled = false;
 
+  User? get _safeCurrentAuth {
+    if (widget.loadDashboardOverride != null) return null;
+    try {
+      return _supabase.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    // 1. Immediately hydrate student profile synchronously so UI renders on frame 1
+
+    _entranceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
+    _entranceFade = CurvedAnimation(
+      parent: _entranceController,
+      curve: Curves.easeOutCubic,
+    );
+    _entranceSlide = Tween<Offset>(
+      begin: const Offset(0, 0.015),
+      end: Offset.zero,
+    ).animate(_entranceFade);
+    _location = widget.initialLocation ?? const StudentWebLocation.dashboard();
+
+    // 1. Immediately hydrate student profile synchronously so UI renders on frame 1.
     _user = widget.user;
-    final currentAuth = _supabase.currentUser;
+    final currentAuth = _safeCurrentAuth;
     if (_user == null && currentAuth != null) {
       _user = _supabase.getFallbackUserProfileFromAuth(currentAuth);
     }
-    // 2. Fetch recent history and chat in background
+
+    // 2. Fetch dashboard history, chat, and realtime subscriptions.
     _loadDashboardData();
-    _setupChatRealtime();
-    _setupSessionRealtime();
-    _setupTestsRealtime();
-    _startScheduleTimer();
+    if (widget.loadDashboardOverride == null) {
+      _setupChatRealtime();
+      _setupSessionRealtime();
+      _setupTestsRealtime();
+      _startScheduleTimer();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_entranceStarted) {
+      _entranceStarted = true;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _entranceController.value = 1.0;
+      } else {
+        _entranceController.forward();
+      }
+    }
+    final coordinator = AppNavigationScope.maybeOf(context);
+    if (coordinator != null && coordinator.stage == AppStage.student) {
+      if (_location != coordinator.studentLocation) {
+        _location = coordinator.studentLocation;
+      }
+    }
+  }
+
+  void _navigateWebLocation(StudentWebLocation next) {
+    if (_location != next) {
+      setState(() => _location = next);
+    }
+    AppNavigationScope.read(context)?.navigateStudent(next);
   }
 
   @override
   void dispose() {
+    _entranceController.dispose();
+    _scrollController.dispose();
     _chatRealtime?.unsubscribe();
     _sessionRealtime?.unsubscribe();
     _testsRealtime?.unsubscribe();
@@ -85,7 +170,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
   }
 
   void _setupSessionRealtime() {
-    final uid = _supabase.currentUser?.id ?? _user?.id;
+    final uid = _safeCurrentAuth?.id ?? _user?.id;
     if (uid == null || uid.isEmpty) return;
     _sessionRealtime?.unsubscribe();
     _sessionRealtime = _supabase.subscribeToUserSession(
@@ -130,21 +215,26 @@ class _StudentDashboardState extends State<StudentDashboard> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '🔔 Scheduled test "${first.subject}: ${first.topic}" is now LIVE!',
+              'Scheduled test "${first.subject}: ${first.topic}" is now LIVE!',
             ),
-            backgroundColor: AppColors.success,
+            backgroundColor: StudentArcticPalette.successGreen,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 5),
           ),
         );
         _refreshUpcomingTests(notifyNew: false);
       } else {
-        setState(() {}); // refresh countdown text
+        setState(() {});
       }
     });
   }
 
   Future<void> _refreshUpcomingTests({bool notifyNew = false}) async {
+    if (widget.loadDashboardOverride != null) {
+      await _loadDashboardData(showLoading: false);
+      return;
+    }
+
     final p = _user ?? widget.user;
     if (p == null) return;
     try {
@@ -168,9 +258,9 @@ class _StudentDashboardState extends State<StudentDashboard> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                '📅 New test scheduled: ${t.subject} (${t.topic}) at ${TestScheduleHelper.formatDateTime(t.scheduledAt!)}',
+                'New test scheduled: ${t.subject} (${t.topic}) at ${TestScheduleHelper.formatDateTime(t.scheduledAt!)}',
               ),
-              backgroundColor: AppColors.secondary,
+              backgroundColor: StudentArcticPalette.primaryBlue,
               behavior: SnackBarBehavior.floating,
               duration: const Duration(seconds: 5),
               action: SnackBarAction(
@@ -195,6 +285,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
     _forcedLogoutHandled = true;
     await _supabase.logout();
     if (!mounted) return;
+    AppNavigationScope.read(context)?.enterLogin();
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -205,7 +296,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
         content: Text(
           'Logged out: your account was signed in on another device.',
         ),
-        backgroundColor: AppColors.error,
+        backgroundColor: StudentArcticPalette.errorRed,
         behavior: SnackBarBehavior.floating,
         duration: Duration(seconds: 5),
       ),
@@ -235,8 +326,6 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
-  // ───────────────────────── LOGIC (unchanged) ─────────────────────────
-
   Future<void> _loadDashboardData({bool showLoading = true}) async {
     if (showLoading && mounted) {
       setState(() {
@@ -247,6 +336,26 @@ class _StudentDashboardState extends State<StudentDashboard> {
     }
 
     try {
+      if (widget.loadDashboardOverride != null) {
+        final snapshot = await widget.loadDashboardOverride!();
+        if (!mounted) return;
+        setState(() {
+          _user = snapshot.profile ?? _user ?? widget.user;
+          _recentAttempts = snapshot.history;
+          _upcomingTests = snapshot.upcomingTests;
+          _assignedTeachers = snapshot.assignedTeachers;
+          _chatConversations = snapshot.conversations;
+          _unreadChatCount = snapshot.conversations.fold(
+            0,
+            (sum, c) => sum + c.unreadCount,
+          );
+          _isHistoryLoading = false;
+          _isChatLoading = false;
+          _errorMessage = null;
+        });
+        return;
+      }
+
       final currentUser = _supabase.currentUser;
       if (currentUser == null) {
         if (mounted) {
@@ -259,7 +368,6 @@ class _StudentDashboardState extends State<StudentDashboard> {
         return;
       }
 
-      // Single-device check: if another device logged in, force logout here
       final sessionOk = await _supabase.isCurrentSessionValid(currentUser.id);
       if (!sessionOk) {
         await _handleForcedLogout();
@@ -285,7 +393,6 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
       final history = await _supabase.getStudentHistory();
 
-      // Load upcoming scheduled tests for notification badge & banner
       List<Test> upcoming = [];
       try {
         final available = await _supabase.getAvailableTests(
@@ -302,7 +409,6 @@ class _StudentDashboardState extends State<StudentDashboard> {
         _initialUpcomingLoaded = true;
       } catch (_) {}
 
-      // Load assigned teachers and chat conversations
       List<AssignedTeacher> teachers = [];
       List<ChatConversation> conversations = [];
       try {
@@ -342,32 +448,41 @@ class _StudentDashboardState extends State<StudentDashboard> {
     }
   }
 
-  Future<void> _joinTestById({
-    required BuildContext context,
+  Future<({String? error, Test? test})> _validateJoinTestCode({
+    required String code,
     required String studentClass,
     required String studentDivision,
   }) async {
-    final enteredCode = _testIdController.text.trim();
+    if (_isJoiningById) {
+      return (error: 'Verification already in progress...', test: null);
+    }
+    final enteredCode = code.trim();
     if (enteredCode.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Please enter test code')));
-      return;
+      return (error: 'Please enter test code', test: null);
+    }
+
+    if (widget.joinTestByCodeOverride != null) {
+      setState(() => _isJoiningById = true);
+      try {
+        final ok = await widget.joinTestByCodeOverride!(context, enteredCode);
+        if (!mounted) return (error: null, test: null);
+        if (ok) {
+          _testIdController.clear();
+          return (error: null, test: null);
+        }
+        return (error: 'Unable to join test with this code', test: null);
+      } finally {
+        if (mounted) setState(() => _isJoiningById = false);
+      }
     }
 
     setState(() => _isJoiningById = true);
-
     try {
       final test = await _supabase.getPublishedTestByCode(enteredCode);
-      if (!mounted) return;
+      if (!mounted) return (error: null, test: null);
 
       if (test == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Invalid test code or test is not published'),
-          ),
-        );
-        return;
+        return (error: 'Invalid test code or test is not published', test: null);
       }
 
       final testDigit = RegExp(r'\d+').firstMatch(test.studentClass)?.group(0);
@@ -378,14 +493,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 studentClass.trim().toLowerCase());
 
       if (!isClassMatch) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
+        return (
+          error:
               'This test is for Std ${test.studentClass}, but you are in Std $studentClass',
-            ),
-          ),
+          test: null,
         );
-        return;
       }
 
       final testDiv = test.division?.trim().toUpperCase() ?? '';
@@ -396,782 +508,160 @@ class _StudentDashboardState extends State<StudentDashboard> {
             .map((e) => e.trim())
             .where((e) => e.isNotEmpty)
             .toSet();
-        if (studentDivClean.isNotEmpty &&
-            !allowedDivs.contains(studentDivClean)) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
+        if (studentDivClean.isNotEmpty && !allowedDivs.contains(studentDivClean)) {
+          return (
+            error:
                 'This test is for Division $testDiv, but you are in Division $studentDivision',
-              ),
-            ),
+            test: null,
           );
-          return;
         }
       }
 
       if (test.isScheduledInFuture) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '⏳ This test is scheduled for ${test.scheduledAt!.toLocal().toString().substring(0, 16)}. You can start it then.',
-            ),
-            backgroundColor: AppColors.secondary,
-          ),
+        return (
+          error:
+              'This test is scheduled for ${test.scheduledAt!.toLocal().toString().substring(0, 16)}. You can start it then.',
+          test: null,
         );
-        return;
       }
 
       final alreadyAttempted = await _supabase.hasAttemptedTest(test.id);
-      if (!mounted) return;
+      if (!mounted) return (error: null, test: null);
       if (alreadyAttempted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('You have already submitted this test.'),
-          ),
-        );
-        return;
+        return (error: 'You have already submitted this test.', test: null);
       }
 
-      final shouldStart = await TestInstructionsDialog.show(context, test);
-      if (!shouldStart || !mounted) return;
-
-      await Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => TestTakingScreen(test: test)),
-      );
-
-      _testIdController.clear();
-      if (mounted) {
-        _loadDashboardData(showLoading: false);
-      }
+      return (error: null, test: test);
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to join test: $e'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      return (error: 'Unable to join test: $e', test: null);
     } finally {
       if (mounted) setState(() => _isJoiningById = false);
     }
   }
 
-  Future<void> _logout() async {
-    await _supabase.logout();
-    if (mounted) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (route) => false,
-      );
-    }
-  }
+  Future<void> _confirmAndStartTest(Test test) async {
+    final shouldStart = await TestInstructionsDialog.show(context, test);
+    if (!shouldStart || !mounted) return;
 
-  Future<void> _confirmForgotPasswordReset() async {
-    final email = _user?.email ?? _supabase.currentUser?.email ?? '';
-    if (email.trim().isEmpty) return;
-
-    bool isResetting = false;
-    String? errorMsg;
-
-    final didReset = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            title: const Row(
-              children: [
-                Icon(AppIcons.vpnKey, color: AppColors.primary, size: 22),
-                SizedBox(width: 8),
-                Text(
-                  'Reset Password?',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                ),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your password for $email will be reset to 123456 and you will be redirected to the Login screen. Log in with 123456 to create your new password.',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                    height: 1.4,
-                  ),
-                ),
-                if (errorMsg != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    errorMsg!,
-                    style: const TextStyle(
-                      color: AppColors.error,
-                      fontSize: 12,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: isResetting ? null : () => Navigator.pop(ctx, false),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: isResetting
-                    ? null
-                    : () async {
-                        setDialogState(() {
-                          isResetting = true;
-                          errorMsg = null;
-                        });
-                        try {
-                          await _supabase.forgotStudentPassword(email);
-                          if (ctx.mounted) Navigator.pop(ctx, true);
-                        } catch (e) {
-                          if (ctx.mounted) {
-                            setDialogState(() {
-                              isResetting = false;
-                              errorMsg = e.toString();
-                            });
-                          }
-                        }
-                      },
-                child: isResetting
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Reset to 123456'),
-              ),
-            ],
-          );
-        },
-      ),
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => TestTakingScreen(test: test)),
     );
 
-    if (didReset == true && mounted) {
-      await _supabase.logout();
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (route) => false,
-      );
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Password reset to 123456! Please log in with 123456 to create a new password.',
-          ),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 5),
-        ),
-      );
+    _testIdController.clear();
+    if (mounted) {
+      _loadDashboardData(showLoading: false);
     }
   }
 
-  // ───────────────────────── UI ─────────────────────────
+  Future<void> _openJoinTestDialog({
+    required String studentClass,
+    required String studentDivision,
+  }) async {
+    Test? validatedTest;
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: AppGradientBackground(child: SafeArea(child: _buildBodyContent())),
+    final confirmed = await JoinTestDialog.show(
+      context: context,
+      controller: _testIdController,
+      onJoin: (code) async {
+        final result = await _validateJoinTestCode(
+          code: code,
+          studentClass: studentClass,
+          studentDivision: studentDivision,
+        );
+        validatedTest = result.test;
+        return result.error;
+      },
+    );
+
+    if (!confirmed || validatedTest == null || !mounted) return;
+    await _confirmAndStartTest(validatedTest!);
+  }
+
+  Future<void> _handleUpcomingTestTap(Test test) async {
+    if (!test.isScheduledInFuture) {
+      await _confirmAndStartTest(test);
+      return;
+    }
+    final when = test.scheduledAt != null
+        ? TestScheduleHelper.formatDateTime(test.scheduledAt!)
+        : 'Upcoming';
+    final countdown = test.scheduledAt != null
+        ? _formatCountdown(test.scheduledAt!)
+        : '';
+    if (!mounted) return;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: StudentArcticPalette.cardBackground,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: StudentArcticPalette.cardBorder),
+        ),
+        title: Text(
+          (test.title != null && test.title!.isNotEmpty)
+              ? '${test.subject}: ${test.title}'
+              : '${test.subject}: ${test.topic}',
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: StudentArcticPalette.primaryText,
+          ),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (countdown.isNotEmpty)
+              Text(
+                countdown,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: StudentArcticPalette.tealAccent,
+                ),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              'Scheduled: $when\nDuration: ${test.duration} mins${test.testCode != null ? '\nCode: ${test.testCode}' : ''}',
+              style: const TextStyle(
+                fontSize: 13,
+                color: StudentArcticPalette.secondaryText,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'OK',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleWebShellLogout() async {
+    try {
+      await _supabase.logout();
+    } catch (_) {}
+    if (!mounted) return;
+    AppNavigationScope.read(context)?.enterLogin();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
     );
   }
 
   String _greeting() {
     final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
-  }
-
-  Widget _buildBodyContent() {
-    final currentUser = _supabase.currentUser;
-    final user = _user;
-
-    String name = 'Student';
-    final profileName = user?.name?.trim();
-    if (profileName != null && profileName.isNotEmpty) {
-      name = profileName;
-    } else {
-      final metaName = currentUser?.userMetadata?['name']?.toString().trim();
-      if (metaName != null && metaName.isNotEmpty) {
-        name = metaName;
-      } else {
-        final email = (user?.email ?? currentUser?.email ?? '').trim();
-        if (email.contains('@')) {
-          name = email.split('@').first;
-        } else if (email.isNotEmpty) {
-          name = email;
-        }
-      }
-    }
-
-    final userClass = user?.studentClass?.trim();
-    final studentClass = (userClass != null && userClass.isNotEmpty)
-        ? userClass
-        : (currentUser?.userMetadata?['class']?.toString() ?? '11');
-
-    final userDiv = user?.division?.trim();
-    final studentDiv = (userDiv != null && userDiv.isNotEmpty)
-        ? userDiv
-        : (currentUser?.userMetadata?['division']?.toString() ?? 'A');
-
-    final userMed = user?.medium?.trim();
-    final studentMedium = (userMed != null && userMed.isNotEmpty)
-        ? userMed
-        : (currentUser?.userMetadata?['medium']?.toString() ?? 'English');
-
-    final userRoll = user?.rollNo?.trim();
-    final studentRoll = (userRoll != null && userRoll.isNotEmpty)
-        ? userRoll
-        : (currentUser?.userMetadata?['roll_no']?.toString() ?? 'Allocated');
-
-    final userInst = user?.institution?.trim();
-    final studentInst = (userInst != null && userInst.isNotEmpty)
-        ? userInst
-        : (currentUser?.userMetadata?['institution']?.toString() ??
-              'Sharda Mandir');
-
-    return RefreshIndicator(
-      onRefresh: () => _loadDashboardData(showLoading: false),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        children: [
-          _buildHeader(
-            name,
-            className: studentClass,
-            division: studentDiv,
-            medium: studentMedium,
-            rollNo: studentRoll,
-            institution: studentInst,
-          ),
-          const SizedBox(height: 16),
-
-          if (_errorMessage != null) ...[
-            _buildErrorBanner(),
-            const SizedBox(height: 16),
-          ],
-
-          _buildProgressHero(),
-          const SizedBox(height: 12),
-
-          _buildStatsRow(),
-          const SizedBox(height: 16),
-
-          _buildJoinWithTestIdCard(
-            context: context,
-            studentClass: studentClass,
-            studentDivision: studentDiv,
-          ),
-          const SizedBox(height: 14),
-
-          _buildStudyMaterialsCard(
-            context: context,
-            studentClass: studentClass,
-            studentDivision: studentDiv,
-            studentMedium: studentMedium,
-            studentGroup:
-                (user?.studentGroup != null && user!.studentGroup!.isNotEmpty)
-                ? user.studentGroup!
-                : (currentUser?.userMetadata?['student_group']?.toString() ??
-                      'all'),
-            studentId: currentUser?.id,
-            institution: studentInst,
-          ),
-          const SizedBox(height: 20),
-
-          _buildChatWithTeacherSection(),
-          const SizedBox(height: 22),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Recent Activity', style: AppTextStyles.sectionTitle),
-              TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const HistoryScreen()),
-                  );
-                },
-                child: const Text('View All'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-
-          if (_isHistoryLoading)
-            _buildLoadingCard()
-          else if (_recentAttempts.isEmpty)
-            _buildEmptyCard()
-          else
-            Column(
-              children: [
-                for (int i = 0; i < _recentAttempts.take(5).length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  _buildAttemptCard(_recentAttempts[i]),
-                ],
-              ],
-            ),
-        ],
-      ),
-    );
-  }
-
-  // ── Header ──
-  Widget _buildHeader(
-    String name, {
-    required String className,
-    required String division,
-    required String medium,
-    required String rollNo,
-    required String institution,
-  }) {
-    final cleanName = name.trim().isNotEmpty ? name.trim() : 'Student';
-    final initial = cleanName[0].toUpperCase();
-    final cleanClass = className.trim().isNotEmpty ? className.trim() : '11';
-    final cleanDiv = division.trim().isNotEmpty ? division.trim() : 'A';
-    final cleanMedium = medium.trim().isNotEmpty ? medium.trim() : 'English';
-    final cleanRoll = rollNo.trim().isNotEmpty ? rollNo.trim() : 'Allocated';
-    final cleanInst = institution.trim().isNotEmpty
-        ? institution.trim()
-        : 'Sharda Mandir';
-
-    void showProfile() {
-      showModalBottomSheet(
-        context: context,
-        backgroundColor: Colors.transparent,
-        builder: (_) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: GlassCard(
-            radius: 26,
-            blur: 24,
-            padding: const EdgeInsets.fromLTRB(22, 20, 22, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    _avatar(initial, 26),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        cleanName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                _profileRow(AppIcons.school, 'Institution', cleanInst),
-                _profileRow(
-                  AppIcons.classRoom,
-                  'Class',
-                  'Std $cleanClass-$cleanDiv',
-                ),
-                _profileRow(AppIcons.translate, 'Medium', cleanMedium),
-                _profileRow(AppIcons.badge, 'Roll No', cleanRoll),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      _confirmForgotPasswordReset();
-                    },
-                    icon: const Icon(AppIcons.vpnKey, size: 18),
-                    label: const Text(
-                      'Forgot Password?',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      side: const BorderSide(color: AppColors.primary),
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        // Top glass bar
-        GlassCard(
-          radius: 26,
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          child: Row(
-            children: [
-              _avatar(initial, 22),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'MCQ Pro',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    SizedBox(height: 1),
-                    Text(
-                      'Student Console',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _topNotificationButton(),
-              const SizedBox(width: 8),
-              _topChatButton(),
-              const SizedBox(width: 8),
-              _topIconButton(AppIcons.person, showProfile),
-              const SizedBox(width: 8),
-              _topIconButton(AppIcons.logout, _logout),
-            ],
-          ),
-        ),
-        if (_upcomingTests.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _buildUpcomingNotificationBanner(_upcomingTests.first),
-        ],
-        const SizedBox(height: 16),
-
-        // Hero card
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.primary.withValues(alpha: 0.85),
-                AppColors.primary,
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.30),
-                blurRadius: 24,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(28),
-            child: Stack(
-              children: [
-                Positioned(
-                  top: -40,
-                  right: -34,
-                  child: Container(
-                    width: 150,
-                    height: 150,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.10),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.18),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: -44,
-                  right: 40,
-                  child: Container(
-                    width: 110,
-                    height: 110,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withValues(alpha: 0.08),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.14),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 22,
-                  right: 28,
-                  child: Icon(
-                    AppIcons.autoAwesome,
-                    size: 42,
-                    color: Colors.white.withValues(alpha: 0.55),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: Row(
-                          children: [
-                            CircleAvatar(
-                              radius: 28,
-                              backgroundColor: Colors.white,
-                              child: Text(
-                                initial,
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${_greeting()} 👋',
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.85,
-                                      ),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    cleanName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 23,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  _heroChip(AppIcons.school, cleanInst),
-                                  _heroChip(
-                                    AppIcons.classRoom,
-                                    'Std $cleanClass-$cleanDiv',
-                                  ),
-                                  _heroChip(AppIcons.translate, cleanMedium),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                              child: Column(
-                                children: [
-                                  const Text(
-                                    'ROLL NO',
-                                    style: TextStyle(
-                                      fontSize: 8.5,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.8,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  Text(
-                                    cleanRoll,
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w900,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _heroChip(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: Colors.white),
-          const SizedBox(width: 5),
-          Text(
-            text,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _avatar(String initial, double radius) {
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primary.withValues(alpha: 0.8), AppColors.primary],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.30),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: radius * 0.9,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-
-  Widget _topIconButton(IconData icon, VoidCallback onTap) {
-    return GlassCard(
-      radius: 16,
-      blur: 12,
-      padding: EdgeInsets.zero,
-      onTap: onTap,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Icon(icon, color: AppColors.primary, size: 21),
-      ),
-    );
-  }
-
-  Widget _topNotificationButton() {
-    return GlassCard(
-      radius: 16,
-      blur: 12,
-      padding: EdgeInsets.zero,
-      onTap: _showUpcomingTestsSheet,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            const Icon(AppIcons.campaign, color: AppColors.primary, size: 20),
-            if (_upcomingTests.isNotEmpty)
-              Positioned(
-                top: 5,
-                right: 5,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: AppColors.secondary,
-                    shape: BoxShape.circle,
-                  ),
-                  constraints: const BoxConstraints(
-                    minWidth: 17,
-                    minHeight: 17,
-                  ),
-                  child: Center(
-                    child: Text(
-                      _upcomingTests.length > 9
-                          ? '9+'
-                          : '${_upcomingTests.length}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    if (h < 12) return 'Good Morning';
+    if (h < 17) return 'Good Afternoon';
+    return 'Good Evening';
   }
 
   String _formatCountdown(DateTime target) {
@@ -1193,90 +683,10 @@ class _StudentDashboardState extends State<StudentDashboard> {
     return 'Starts in $mins min${mins == 1 ? '' : 's'}';
   }
 
-  Widget _buildUpcomingNotificationBanner(Test nextTest) {
-    final title = (nextTest.title != null && nextTest.title!.isNotEmpty)
-        ? '${nextTest.subject}: ${nextTest.title}'
-        : '${nextTest.subject}: ${nextTest.topic}';
-    final timeStr = nextTest.scheduledAt != null
-        ? TestScheduleHelper.formatDateTime(nextTest.scheduledAt!)
-        : '';
-    final countdown = nextTest.scheduledAt != null
-        ? _formatCountdown(nextTest.scheduledAt!)
-        : '';
-
-    return GlassCard(
-      radius: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      onTap: _showUpcomingTestsSheet,
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: AppColors.secondary.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              AppIcons.schedule,
-              color: AppColors.secondary,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _upcomingTests.length > 1
-                      ? 'Upcoming Scheduled Test (+${_upcomingTests.length - 1} more)'
-                      : 'Upcoming Scheduled Test',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.secondary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                if (timeStr.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    '$countdown • $timeStr',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          const Icon(
-            AppIcons.forwardChevron,
-            size: 16,
-            color: AppColors.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showUpcomingTestsSheet() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: StudentArcticPalette.cardBackground,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -1292,7 +702,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.border,
+                  color: StudentArcticPalette.cardBorder,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -1300,15 +710,19 @@ class _StudentDashboardState extends State<StudentDashboard> {
             const SizedBox(height: 16),
             Row(
               children: [
-                const Icon(AppIcons.campaign, color: AppColors.primary, size: 22),
+                const Icon(
+                  AppIcons.campaign,
+                  color: StudentArcticPalette.primaryBlue,
+                  size: 22,
+                ),
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
                     'Scheduled & Upcoming Tests',
                     style: TextStyle(
                       fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      color: StudentArcticPalette.primaryText,
                     ),
                   ),
                 ),
@@ -1317,7 +731,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     Navigator.pop(ctx);
                     _refreshUpcomingTests(notifyNew: false);
                   },
-                  icon: const Icon(AppIcons.refresh, size: 20),
+                  icon: const Icon(
+                    AppIcons.refresh,
+                    size: 20,
+                    color: StudentArcticPalette.primaryBlue,
+                  ),
                   tooltip: 'Refresh',
                 ),
               ],
@@ -1330,7 +748,7 @@ class _StudentDashboardState extends State<StudentDashboard> {
                   child: Text(
                     'No upcoming scheduled tests right now.',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: StudentArcticPalette.secondaryText,
                       fontSize: 14,
                     ),
                   ),
@@ -1360,9 +778,11 @@ class _StudentDashboardState extends State<StudentDashboard> {
                     return Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.border),
+                        color: StudentArcticPalette.softBlue,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: StudentArcticPalette.cardBorder,
+                        ),
                       ),
                       child: Row(
                         children: [
@@ -1370,12 +790,12 @@ class _StudentDashboardState extends State<StudentDashboard> {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: AppColors.secondary.withValues(alpha: 0.12),
+                              color: StudentArcticPalette.lightCyan,
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: const Icon(
                               AppIcons.schedule,
-                              color: AppColors.secondary,
+                              color: StudentArcticPalette.tealAccent,
                               size: 20,
                             ),
                           ),
@@ -1389,24 +809,26 @@ class _StudentDashboardState extends State<StudentDashboard> {
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 14,
-                                    color: AppColors.textPrimary,
+                                    color: StudentArcticPalette.primaryText,
+                                    fontFamilyFallback:
+                                        StudentArcticPalette.fontFallback,
                                   ),
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  '$countdown • $when',
+                                  '$countdown \u2022 $when',
                                   style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.secondary,
+                                    color: StudentArcticPalette.tealAccent,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${t.duration} mins${t.testCode != null ? " • Code: ${t.testCode}" : ""}',
+                                  '${t.duration} mins${t.testCode != null ? " \u2022 Code: ${t.testCode}" : ""}',
                                   style: const TextStyle(
                                     fontSize: 11.5,
-                                    color: AppColors.textSecondary,
+                                    color: StudentArcticPalette.secondaryText,
                                   ),
                                 ),
                               ],
@@ -1424,969 +846,106 @@ class _StudentDashboardState extends State<StudentDashboard> {
     );
   }
 
-  Widget _topChatButton() {
-    return GlassCard(
-      radius: 16,
-      blur: 12,
-      padding: EdgeInsets.zero,
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const StudentChatListScreen()),
-        ).then((_) => _loadDashboardData(showLoading: false));
-      },
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            const Icon(AppIcons.chat, color: AppColors.primary, size: 20),
-            if (_unreadChatCount > 0)
-              Positioned(
-                top: 5,
-                right: 5,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 2,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: AppColors.secondary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    _unreadChatCount > 9 ? '9+' : '$_unreadChatCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 8,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildChatWithTeacherSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    AppIcons.chat,
-                    size: 16,
-                    color: AppColors.primary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  'Chat with Teacher',
-                  style: AppTextStyles.sectionTitle,
-                ),
-                if (_unreadChatCount > 0) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '$_unreadChatCount new',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const StudentChatListScreen(),
-                  ),
-                ).then((_) => _loadDashboardData(showLoading: false));
-              },
-              child: const Text('View All'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (_isChatLoading)
-          _buildLoadingCard()
-        else if (_assignedTeachers.isEmpty)
-          GlassCard(
-            radius: 18,
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    AppIcons.infoOutline,
-                    color: AppColors.warning,
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'No teachers are currently assigned to your account.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )
-        else ...[
-          // Horizontal list of assigned teachers
-          SizedBox(
-            height: 106,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: _assignedTeachers.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (context, index) {
-                final teacher = _assignedTeachers[index];
-                return _buildTeacherBubble(teacher);
-              },
-            ),
-          ),
-          if (_chatConversations.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Column(
-              children: [
-                for (int i = 0; i < _chatConversations.take(3).length; i++) ...[
-                  if (i > 0) const SizedBox(height: 8),
-                  _buildDashboardConversationTile(_chatConversations[i]),
-                ],
-              ],
-            ),
-          ],
-        ],
-      ],
-    );
-  }
-
-  Widget _buildTeacherBubble(AssignedTeacher teacher) {
-    final currentUserId = _supabase.currentUser?.id ?? '';
-    return GlassCard(
-      radius: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatScreen(
-              teacherId: teacher.teacherId,
-              studentId: currentUserId,
-              otherUserName: teacher.name,
-              otherUserRole: 'teacher',
-              otherUserSubtitle: teacher.subjectsText,
-              otherUserEmail: teacher.email,
-            ),
-          ),
-        ).then((_) => _loadDashboardData(showLoading: false));
-      },
-      child: SizedBox(
-        width: 108,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 19,
-              backgroundColor: AppColors.primarySoft,
-              child: Text(
-                teacher.initials,
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              teacher.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 1),
-            Text(
-              teacher.subjectsText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: AppColors.primaryDark,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDashboardConversationTile(ChatConversation conv) {
-    final hasUnread = conv.hasUnread;
-    return GlassCard(
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ChatScreen(
-              conversationId: conv.id,
-              teacherId: conv.teacherId,
-              studentId: conv.studentId,
-              otherUserName: conv.otherUserName,
-              otherUserRole: 'teacher',
-              otherUserSubtitle: conv.displaySubtitle,
-              otherUserEmail: conv.otherUserEmail,
-            ),
-          ),
-        ).then((_) => _loadDashboardData(showLoading: false));
-      },
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: AppColors.primarySoft,
-            child: Text(
-              conv.initials,
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        conv.otherUserName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: hasUnread
-                              ? FontWeight.w900
-                              : FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (conv.lastMessageAt != null)
-                      Text(
-                        conv.formattedLastMessageTime,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: hasUnread
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: hasUnread
-                              ? AppColors.primary
-                              : AppColors.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        conv.lastMessageText ?? 'Tap to view conversation',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: hasUnread
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                          fontWeight: hasUnread
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                    if (hasUnread)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '${conv.unreadCount}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _profileRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(icon, size: 18, color: AppColors.primary),
-          ),
-          const SizedBox(width: 12),
-          Text(label, style: AppTextStyles.supporting),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Stats ──
   StudentProgressSummary get _progress =>
       StudentProgressSummary.fromAttempts(_recentAttempts);
 
-  /// The one card that answers "how am I doing?".
-  ///
-  /// The design for this screen called for a percentage ring. There is no
-  /// honest percentage available: nothing on an attempt or a Test says how
-  /// many questions the paper had, so a ring would be drawn against an
-  /// invented denominator. This shows the average instead, with a bar
-  /// measuring it against the student's own best — two real numbers on the
-  /// same scale — so the comparison means something.
-  Widget _buildProgressHero() {
-    final stats = _progress;
-    final hasPapers = stats.hasPapers;
-    final headline = stats.headline;
-    final supporting = stats.supporting;
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      decoration: BoxDecoration(
-        color: AppColors.secondary,
-        borderRadius: AppRadius.lgAll,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (hasPapers) ...[
-                Text(
-                  '${stats.avg}',
-                  style: const TextStyle(
-                    fontSize: 44,
-                    fontWeight: FontWeight.w800,
-                    height: 0.95,
-                    color: Colors.white,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (hasPapers)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 2, bottom: 4),
-                        child: Text(
-                          'Average score',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.4,
-                            color: Color(0xFFBFEADD),
-                          ),
-                        ),
-                      ),
-                    Text(
-                      headline,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        height: 1.25,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (hasPapers && stats.best > 0) ...[
-            const SizedBox(height: AppSpace.lg),
-            // Average as a share of the student's own best.
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: stats.avgShareOfBest),
-              duration: const Duration(milliseconds: 750),
-              curve: Curves.easeOutCubic,
-              builder: (context, value, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: LinearProgressIndicator(
-                  value: value,
-                  minHeight: 10,
-                  backgroundColor: Colors.white.withValues(alpha: 0.22),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    AppColors.accent,
-                  ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: AppSpace.md),
-          Text(
-            supporting,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              height: 1.45,
-              color: Color(0xFFBFEADD),
-            ),
-          ),
-        ],
-      ),
-    );
+  /// Only derives percentage when valid positive denominator metadata exists
+  /// across every attempt in [_recentAttempts].
+  int? _computeValidAveragePercent(List<Map<String, dynamic>> attempts) {
+    if (attempts.isEmpty) return null;
+    final pcts = <double>[];
+    for (final att in attempts) {
+      final score = double.tryParse(att['score']?.toString() ?? '');
+      final rawTests = att['tests'];
+      Map<String, dynamic>? testMap;
+      if (rawTests is Map<String, dynamic>) {
+        testMap = rawTests;
+      } else if (rawTests is List &&
+          rawTests.isNotEmpty &&
+          rawTests.first is Map<String, dynamic>) {
+        testMap = rawTests.first as Map<String, dynamic>;
+      }
+      final rawTotal =
+          att['total_questions'] ??
+          att['max_score'] ??
+          att['total_marks'] ??
+          testMap?['total_questions'] ??
+          testMap?['max_score'];
+      final total = double.tryParse(rawTotal?.toString() ?? '');
+      if (score == null || total == null || total <= 0) {
+        return null;
+      }
+      pcts.add((score / total * 100.0).clamp(0.0, 100.0));
+    }
+    if (pcts.isEmpty) return null;
+    final mean = pcts.reduce((a, b) => a + b) / pcts.length;
+    return mean.round();
   }
 
-  Widget _buildStatsRow() {
-    final stats = _progress;
-    final total = stats.papers;
-    final best = stats.best;
-    final avg = stats.avg;
-
-    return Row(
-      children: [
-        Expanded(child: _statTile('$total', 'Papers')),
-        const SizedBox(width: 10),
-        Expanded(child: _statTile('$avg', 'Average')),
-        const SizedBox(width: 10),
-        Expanded(child: _statTile('$best', 'Best')),
-      ],
-    );
-  }
-
-  /// A number and its label, nothing else.
-  ///
-  /// These tiles used to lead with an icon above a smaller number. The icon
-  /// was decoration — three different glyphs that each said "a statistic" —
-  /// so dropping it lets the number carry the tile, which is what the reader
-  /// came for.
-  Widget _statTile(String value, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 10),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.lgAll,
-      ),
-      child: Column(
-        children: [
-          Text(
-            _isHistoryLoading ? '–' : value,
-            style: const TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              height: 1,
-              color: AppColors.textPrimary,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStudyMaterialsCard({
-    required BuildContext context,
+  void _openStudyMaterials({
     required String studentClass,
     required String studentDivision,
     required String studentMedium,
-    required String studentGroup,
-    String? studentId,
-    String? institution,
+    required String rawStudentGroup,
+    required String? studentId,
+    required String institution,
   }) {
-    return GlassCard(
-      padding: const EdgeInsets.all(16),
-      child: InkWell(
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => StudentMaterialsScreen(
-                standard: studentClass,
-                medium: studentMedium,
-                division: studentDivision,
-                studentGroup: studentGroup,
-                studentId: studentId,
-                institution: institution,
-              ),
-            ),
-          );
-        },
-        borderRadius: BorderRadius.circular(16),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.secondary.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: AppColors.secondary.withValues(alpha: 0.35),
-                ),
-              ),
-              child: const Icon(
-                AppIcons.videoLibrary,
-                color: AppColors.secondary,
-                size: 26,
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Study Materials ',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.red.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              AppIcons.playCircleFill,
-                              color: Colors.red,
-                              size: 10,
-                            ),
-                            SizedBox(width: 2),
-                            Text(
-                              'Videos',
-                              style: TextStyle(
-                                color: Colors.red,
-                                fontSize: 9,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 3),
-                  // const Text(
-                  //   'Drive notes, PDFs & YouTube lectures shared by teachers',
-                  //   style: TextStyle(
-                  //     fontSize: 12,
-                  //     color: AppColors.textSecondary,
-                  //   ),
-                  // ),
-                ],
-              ),
-            ),
-            const Icon(
-              AppIcons.forwardChevron,
-              size: 16,
-              color: AppColors.textSecondary,
-            ),
-          ],
+    final cleanName = (_user?.name ?? '').trim();
+    final studentName = cleanName.isNotEmpty ? cleanName : 'Student';
+    final studentInitial = studentName[0].toUpperCase();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StudentMaterialsScreen(
+          standard: studentClass,
+          medium: studentMedium,
+          division: studentDivision,
+          studentGroup: rawStudentGroup,
+          studentId: studentId,
+          institution: institution,
+          academicYear: _user?.academicYear,
+          studentName: studentName,
+          studentInitial: studentInitial,
+          unreadCount: _unreadChatCount,
+          onOpenTests: () => _openJoinTestDialog(
+            studentClass: studentClass,
+            studentDivision: studentDivision,
+          ),
+          onOpenNotifications: _showUpcomingTestsSheet,
         ),
       ),
     );
   }
 
-  // ── Join card ──
-  Widget _buildJoinWithTestIdCard({
-    required BuildContext context,
-    required String studentClass,
-    required String studentDivision,
+  void _openChatList({
+    VoidCallback? onOpenTests,
+    VoidCallback? onOpenMaterials,
   }) {
-    return GlassCard(
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  AppIcons.vpnKey,
-                  color: AppColors.primary,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Join a Test', style: AppTextStyles.cardTitle),
-                    SizedBox(height: 2),
-                    Text(
-                      'Enter the code shared by your teacher',
-                      style: AppTextStyles.caption,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _testIdController,
-                  textCapitalization: TextCapitalization.none,
-                  autocorrect: false,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'e.g. ab12cd',
-                    hintStyle: const TextStyle(
-                      fontWeight: FontWeight.normal,
-                      letterSpacing: 0,
-                      color: AppColors.textMuted,
-                    ),
-                    filled: true,
-                    fillColor: Colors.white.withValues(alpha: 0.55),
-                    prefixIcon: const Icon(
-                      AppIcons.pin,
-                      size: 20,
-                      color: AppColors.textMuted,
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.8),
-                      ),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: const BorderSide(
-                        color: AppColors.primary,
-                        width: 1.6,
-                      ),
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onSubmitted: (_) {
-                    if (!_isJoiningById) {
-                      _joinTestById(
-                        context: context,
-                        studentClass: studentClass,
-                        studentDivision: studentDivision,
-                      );
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 88,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size(88, 48),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  onPressed: _isJoiningById
-                      ? null
-                      : () => _joinTestById(
-                          context: context,
-                          studentClass: studentClass,
-                          studentDivision: studentDivision,
-                        ),
-                  child: _isJoiningById
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          'Join',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ],
+    final profile = _user ?? widget.user;
+    final cleanName = (profile?.name ?? '').trim();
+    final studentName = cleanName.isNotEmpty ? cleanName : 'Student';
+    final studentInitial = studentName[0].toUpperCase();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StudentChatListScreen(
+          studentName: studentName,
+          studentInitial: studentInitial,
+          studentProfile: profile,
+          onOpenTests: onOpenTests,
+          onOpenMaterials: onOpenMaterials,
+          onOpenNotifications: _showUpcomingTestsSheet,
+        ),
       ),
-    );
+    ).then((_) => _loadDashboardData(showLoading: false));
   }
 
-  // ── States ──
-  Widget _buildErrorBanner() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          const Icon(AppIcons.infoOutline, color: AppColors.error, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _errorMessage ?? '',
-              style: const TextStyle(
-                color: AppColors.error,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(
-              AppIcons.refresh,
-              size: 18,
-              color: AppColors.error,
-            ),
-            onPressed: () => _loadDashboardData(showLoading: true),
-            tooltip: 'Retry',
-            constraints: const BoxConstraints(),
-            padding: EdgeInsets.zero,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoadingCard() {
-    // Shaped like the attempt rows that are about to arrive, so the list does
-    // not jump when they load.
-    return const AppListSkeleton(rows: 3, rowHeight: 72);
-  }
-
-  Widget _buildEmptyCard() {
-    return const GlassCard(
-      padding: EdgeInsets.zero,
-      child: AppEmptyState(
-        compact: true,
-        icon: AppIcons.assignmentOutline,
-        title: 'No tests attempted yet',
-        message: 'Enter a test code from your teacher above to start.',
-      ),
-    );
-  }
-
-  Widget _buildAttemptCard(Map<String, dynamic> attempt) {
-    Map<String, dynamic>? testData;
-    final rawTests = attempt['tests'];
-    if (rawTests is Map<String, dynamic>) {
-      testData = rawTests;
-    } else if (rawTests is List &&
-        rawTests.isNotEmpty &&
-        rawTests.first is Map<String, dynamic>) {
-      testData = rawTests.first as Map<String, dynamic>;
-    }
-
-    final subject = (testData?['subject'] ?? 'Unknown').toString();
-    final topic = (testData?['topic'] ?? 'Untitled').toString();
-    final score = attempt['score']?.toString() ?? '0';
-
-    final attemptId = attempt['id']?.toString() ?? '';
-    final testId = testData?['id']?.toString() ?? '';
-    final parsedScore = int.tryParse(score) ?? 0;
-
-    final standing = _progress.standingFor(parsedScore);
-    final scoreTone = standing.tone;
-    final scoreNote = standing.note;
-
-    return GlassCard(
-      radius: 18,
-      padding: const EdgeInsets.all(14),
-      onTap: (attemptId.isEmpty || testId.isEmpty)
-          ? null
-          : () => _openResultPreview(
-              context,
-              attemptId: attemptId,
-              testId: testId,
-              score: parsedScore,
-              test: testData != null ? Test.fromMap(testData) : null,
-            ),
-      child: Row(
-        children: [
-          // The score leads the row. It used to sit on the right as a "12 pts"
-          // pill while a clipboard icon took this position and said nothing
-          // the row did not already say.
-          //
-          // The tint compares the score to the student's own average, which is
-          // a real comparison on one scale. There is no percentage here, and
-          // no fixed pass mark, because nothing on the record says how many
-          // questions the paper had.
-          Container(
-            width: 46,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: scoreTone.withValues(alpha: 0.14),
-              borderRadius: AppRadius.mdAll,
-            ),
-            child: Text(
-              '$parsedScore',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
-                color: scoreTone,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$subject: $topic',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(scoreNote, style: AppTextStyles.captionMid),
-              ],
-            ),
-          ),
-          const Icon(AppIcons.chevronRight, color: AppColors.textMuted),
-        ],
-      ),
+  void _openHistoryScreen() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const HistoryScreen()),
     );
   }
 
@@ -2396,11 +955,16 @@ class _StudentDashboardState extends State<StudentDashboard> {
     required String testId,
     required int score,
     Test? test,
+    bool embedInShell = false,
   }) async {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(
+          color: StudentArcticPalette.primaryBlue,
+        ),
+      ),
     );
 
     try {
@@ -2409,6 +973,22 @@ class _StudentDashboardState extends State<StudentDashboard> {
 
       if (!context.mounted) return;
       Navigator.pop(context);
+      if (embedInShell) {
+        _navigateWebLocation(
+          StudentWebLocation.performance(
+            resultTarget: StudentResultTarget(
+              score: score,
+              total: questions.length,
+              questions: questions,
+              selectedAnswers: selectedAnswers,
+              test: test,
+              studentName: _user?.name,
+              rollNumber: _user?.rollNo,
+            ),
+          ),
+        );
+        return;
+      }
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -2427,9 +1007,1081 @@ class _StudentDashboardState extends State<StudentDashboard> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to load test details: $e'),
-          backgroundColor: AppColors.error,
+          backgroundColor: StudentArcticPalette.errorRed,
         ),
       );
     }
   }
+
+  void _handleAttemptTap(
+    Map<String, dynamic> attempt, {
+    bool embedInShell = false,
+  }) {
+    final rawTests = attempt['tests'];
+    Map<String, dynamic>? testData;
+    if (rawTests is Map<String, dynamic>) {
+      testData = rawTests;
+    } else if (rawTests is List &&
+        rawTests.isNotEmpty &&
+        rawTests.first is Map<String, dynamic>) {
+      testData = rawTests.first as Map<String, dynamic>;
+    }
+    final attemptId = attempt['id']?.toString() ?? '';
+    final testId = testData?['id']?.toString() ?? '';
+    final parsedScore = int.tryParse(attempt['score']?.toString() ?? '') ?? 0;
+
+    if (attemptId.isEmpty || testId.isEmpty) {
+      if (embedInShell) {
+        _navigateWebLocation(const StudentWebLocation.performance());
+      } else {
+        _openHistoryScreen();
+      }
+      return;
+    }
+
+    _openResultPreview(
+      context,
+      attemptId: attemptId,
+      testId: testId,
+      score: parsedScore,
+      test: testData != null ? Test.fromMap(testData) : null,
+      embedInShell: embedInShell,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentUser = _safeCurrentAuth;
+    final user = _user;
+
+    String name = 'Student';
+    final profileName = user?.name?.trim();
+    if (profileName != null && profileName.isNotEmpty) {
+      name = profileName;
+    } else {
+      final metaName = currentUser?.userMetadata?['name']?.toString().trim();
+      if (metaName != null && metaName.isNotEmpty) {
+        name = metaName;
+      } else {
+        final email = (user?.email ?? currentUser?.email ?? '').trim();
+        if (email.contains('@')) {
+          name = email.split('@').first;
+        } else if (email.isNotEmpty) {
+          name = email;
+        }
+      }
+    }
+
+    final firstName = name.trim().split(RegExp(r'\s+')).first;
+    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'S';
+
+    final userClass = user?.studentClass?.trim();
+    final studentClass = (userClass != null && userClass.isNotEmpty)
+        ? userClass
+        : (currentUser?.userMetadata?['class']?.toString() ?? '11');
+
+    final userDiv = user?.division?.trim();
+    final studentDiv = (userDiv != null && userDiv.isNotEmpty)
+        ? userDiv
+        : (currentUser?.userMetadata?['division']?.toString() ?? 'A');
+
+    final userMed = user?.medium?.trim();
+    final studentMedium = (userMed != null && userMed.isNotEmpty)
+        ? userMed
+        : (currentUser?.userMetadata?['medium']?.toString() ?? 'English');
+
+    final userRoll = user?.rollNo?.trim();
+    final studentRoll = (userRoll != null && userRoll.isNotEmpty)
+        ? userRoll
+        : (currentUser?.userMetadata?['roll_no']?.toString() ?? 'Allocated');
+
+    final userInst = user?.institution?.trim();
+    final studentInst = (userInst != null && userInst.isNotEmpty)
+        ? userInst
+        : (currentUser?.userMetadata?['institution']?.toString() ??
+              'Not Assigned');
+
+    final rawGroup = (user?.studentGroup != null &&
+            user!.studentGroup!.trim().isNotEmpty)
+        ? user.studentGroup!.trim()
+        : (currentUser?.userMetadata?['student_group']?.toString().trim() ??
+              '');
+    final materialsGroupParam = rawGroup.isNotEmpty ? rawGroup : 'all';
+    final displayGroup = rawGroup.isNotEmpty ? rawGroup : 'General';
+    final studentId = user?.id.isNotEmpty == true ? user!.id : currentUser?.id;
+
+    void openProfileScreen() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => StudentProfileScreen(
+            studentProfile: user,
+            name: name,
+            initial: initial,
+            email: (user?.email ?? currentUser?.email ?? '').trim(),
+            institution: studentInst,
+            standardClass: studentClass,
+            division: studentDiv,
+            medium: studentMedium,
+            rollNo: studentRoll,
+            streamGroup: displayGroup,
+            academicYear: user?.academicYear,
+            isActive: user?.isActive ?? true,
+            upcomingCount: _upcomingTests.length,
+            unreadCount: _unreadChatCount,
+            onOpenTests: () => _openJoinTestDialog(
+              studentClass: studentClass,
+              studentDivision: studentDiv,
+            ),
+            onOpenMaterials: () => _openStudyMaterials(
+              studentClass: studentClass,
+              studentDivision: studentDiv,
+              studentMedium: studentMedium,
+              rawStudentGroup: materialsGroupParam,
+              studentId: studentId,
+              institution: studentInst,
+            ),
+            onOpenMessages: () => _openChatList(
+              onOpenTests: () => _openJoinTestDialog(
+                studentClass: studentClass,
+                studentDivision: studentDiv,
+              ),
+              onOpenMaterials: () => _openStudyMaterials(
+                studentClass: studentClass,
+                studentDivision: studentDiv,
+                studentMedium: studentMedium,
+                rawStudentGroup: materialsGroupParam,
+                studentId: studentId,
+                institution: studentInst,
+              ),
+            ),
+            onOpenNotifications: _showUpcomingTestsSheet,
+          ),
+        ),
+      );
+    }
+
+    void handleNavAction(StudentNavSection section) {
+      switch (section) {
+        case StudentNavSection.home:
+          if (_scrollController.hasClients) {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOut,
+            );
+          }
+          break;
+        case StudentNavSection.tests:
+          _openJoinTestDialog(
+            studentClass: studentClass,
+            studentDivision: studentDiv,
+          );
+          break;
+        case StudentNavSection.materials:
+          _openStudyMaterials(
+            studentClass: studentClass,
+            studentDivision: studentDiv,
+            studentMedium: studentMedium,
+            rawStudentGroup: materialsGroupParam,
+            studentId: studentId,
+            institution: studentInst,
+          );
+          break;
+        case StudentNavSection.messages:
+          _openChatList(
+            onOpenTests: () => _openJoinTestDialog(
+              studentClass: studentClass,
+              studentDivision: studentDiv,
+            ),
+            onOpenMaterials: () => _openStudyMaterials(
+              studentClass: studentClass,
+              studentDivision: studentDiv,
+              studentMedium: studentMedium,
+              rawStudentGroup: materialsGroupParam,
+              studentId: studentId,
+              institution: studentInst,
+            ),
+          );
+          break;
+        case StudentNavSection.profile:
+          openProfileScreen();
+          break;
+      }
+    }
+
+    void handleShellDestination(StudentWebDestination destination) {
+      switch (destination) {
+        case StudentWebDestination.dashboard:
+          if (_location.destination == StudentWebDestination.dashboard &&
+              !_location.showNotifications &&
+              _scrollController.hasClients) {
+            _scrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 240),
+              curve: Curves.easeOut,
+            );
+          }
+          _navigateWebLocation(const StudentWebLocation.dashboard());
+          break;
+        case StudentWebDestination.tests:
+          _navigateWebLocation(const StudentWebLocation.tests());
+          break;
+        case StudentWebDestination.materials:
+          _navigateWebLocation(const StudentWebLocation.materials());
+          break;
+        case StudentWebDestination.messages:
+          _navigateWebLocation(const StudentWebLocation.messages());
+          break;
+        case StudentWebDestination.performance:
+          _navigateWebLocation(const StudentWebLocation.performance());
+          break;
+        case StudentWebDestination.profile:
+          _navigateWebLocation(const StudentWebLocation.profile());
+          break;
+      }
+    }
+
+    Widget buildShellWorkspace({
+      required double paneWidth,
+      required bool isDesktop,
+    }) {
+      if (_location.showNotifications) {
+        return StudentNotificationsView(
+          upcomingTests: _upcomingTests,
+          unreadMessagesCount: _unreadChatCount,
+          onBackToDashboard: () =>
+              _navigateWebLocation(const StudentWebLocation.dashboard()),
+          onOpenMessages: () =>
+              _navigateWebLocation(const StudentWebLocation.messages()),
+          onTapUpcomingTest: _handleUpcomingTestTap,
+          formatCountdown: _formatCountdown,
+        );
+      }
+
+      switch (_location.destination) {
+        case StudentWebDestination.dashboard:
+          return FadeTransition(
+            opacity: _entranceFade,
+            child: SlideTransition(
+              position: _entranceSlide,
+              child: _buildMainScrollArea(
+                width: paneWidth,
+                isMobile: false,
+                isDesktop: isDesktop,
+                firstName: firstName,
+                studentClass: studentClass,
+                studentDiv: studentDiv,
+                studentMedium: studentMedium,
+                studentRoll: studentRoll,
+                studentInst: studentInst,
+                displayGroup: displayGroup,
+                materialsGroupParam: materialsGroupParam,
+                studentId: studentId,
+              ),
+            ),
+          );
+        case StudentWebDestination.tests:
+          return StudentTestsView(
+            studentClass: studentClass,
+            studentDivision: studentDiv,
+            upcomingTests: _upcomingTests,
+            onJoinCode: (code) async {
+              final result = await _validateJoinTestCode(
+                code: code,
+                studentClass: studentClass,
+                studentDivision: studentDiv,
+              );
+              if (result.error != null) return result.error;
+              if (result.test != null && mounted) {
+                await _confirmAndStartTest(result.test!);
+              }
+              return null;
+            },
+            onTapUpcomingTest: _handleUpcomingTestTap,
+            onRefreshUpcoming: () => _refreshUpcomingTests(notifyNew: false),
+            formatCountdown: _formatCountdown,
+          );
+        case StudentWebDestination.materials:
+          return StudentMaterialsScreen(
+            embeddedInShell: true,
+            standard: studentClass,
+            medium: studentMedium,
+            division: studentDiv,
+            studentGroup: materialsGroupParam,
+            studentId: studentId,
+            institution: studentInst,
+            academicYear: user?.academicYear,
+            studentName: name,
+            studentInitial: initial,
+            unreadCount: _unreadChatCount,
+          );
+        case StudentWebDestination.messages:
+          final target = _location.chatTarget;
+          if (target != null) {
+            return ChatScreen(
+              key: ValueKey(
+                'shell_chat_${target.teacherId}_${target.conversationId ?? ""}',
+              ),
+              embeddedInShell: true,
+              onBackInShell: () {
+                _navigateWebLocation(const StudentWebLocation.messages());
+                _loadDashboardData(showLoading: false);
+              },
+              conversationId: target.conversationId,
+              teacherId: target.teacherId,
+              studentId: target.studentId.isNotEmpty
+                  ? target.studentId
+                  : (studentId ?? ''),
+              otherUserName: target.teacherName,
+              otherUserRole: 'teacher',
+              otherUserSubtitle: target.subtitle,
+              otherUserEmail: target.teacherEmail,
+              studentName: name,
+              studentInitial: initial,
+              studentProfile: user,
+              enableRealtime: widget.loadDashboardOverride == null,
+            );
+          }
+          return StudentChatListScreen(
+            embeddedInShell: true,
+            studentName: name,
+            studentInitial: initial,
+            studentProfile: user,
+            enableRealtime: widget.loadDashboardOverride == null,
+            initialStudentId: studentId,
+            onOpenTeacherChat: (target) => _navigateWebLocation(
+              StudentWebLocation.messages(chatTarget: target),
+            ),
+          );
+        case StudentWebDestination.performance:
+          final res = _location.resultTarget;
+          if (res != null) {
+            return ResultScreen(
+              key: ValueKey(
+                'shell_result_${res.test?.id ?? "none"}_${res.score}',
+              ),
+              embeddedInShell: true,
+              onBackInShell: () =>
+                  _navigateWebLocation(const StudentWebLocation.performance()),
+              score: res.score,
+              total: res.total,
+              questions: res.questions,
+              selectedAnswers: res.selectedAnswers,
+              test: res.test,
+              studentName: res.studentName ?? name,
+              rollNumber: res.rollNumber ?? studentRoll,
+              isTeacher: false,
+            );
+          }
+          return HistoryScreen(
+            embeddedInShell: true,
+            progressSummary: _progress,
+            onOpenResult: (target) => _navigateWebLocation(
+              StudentWebLocation.performance(resultTarget: target),
+            ),
+          );
+        case StudentWebDestination.profile:
+          return StudentProfileScreen(
+            embeddedInShell: true,
+            studentProfile: user,
+            name: name,
+            initial: initial,
+            email: (user?.email ?? currentUser?.email ?? '').trim(),
+            institution: studentInst,
+            standardClass: studentClass,
+            division: studentDiv,
+            medium: studentMedium,
+            rollNo: studentRoll,
+            streamGroup: displayGroup,
+            academicYear: user?.academicYear,
+            isActive: user?.isActive ?? true,
+            upcomingCount: _upcomingTests.length,
+            unreadCount: _unreadChatCount,
+          );
+      }
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final isMobile = width < _mobileMaxWidth;
+        final isDesktop = width >= _desktopMinWidth;
+
+        if (!isMobile) {
+          return StudentWebShell(
+            studentName: name,
+            studentInitial: initial,
+            standardClass: studentClass,
+            division: studentDiv,
+            activeDestination: _location.destination,
+            upcomingCount: _upcomingTests.length,
+            unreadCount: _unreadChatCount,
+            onSelectDestination: handleShellDestination,
+            onOpenNotifications: () =>
+                _navigateWebLocation(const StudentWebLocation.notifications()),
+            onLogout: _handleWebShellLogout,
+            maxContentWidth: _maxContentWidth,
+            child: LayoutBuilder(
+              builder: (context, paneConstraints) => buildShellWorkspace(
+                paneWidth: paneConstraints.maxWidth,
+                isDesktop: isDesktop,
+              ),
+            ),
+          );
+        }
+
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: Scaffold(
+            backgroundColor: StudentArcticPalette.pageBackground,
+            extendBody: true,
+            bottomNavigationBar: StudentBottomNavigation(
+              selected: StudentNavSection.home,
+              unreadCount: _unreadChatCount,
+              onSelect: handleNavAction,
+            ),
+            body: DecoratedBox(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    StudentArcticPalette.primaryNavy,
+                    StudentArcticPalette.primaryBlue,
+                    Color(0xFF0E4A65),
+                  ],
+                ),
+              ),
+              child: Stack(
+                children: [
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 118,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _MobileAppBarWavePainter(),
+                      ),
+                    ),
+                  ),
+                  Column(
+                    children: [
+                      StudentDashboardHeader(
+                        isMobile: true,
+                        isDesktop: false,
+                        maxWidth: _maxContentWidth,
+                        activeSection: StudentNavSection.home,
+                        studentInitial: initial,
+                        upcomingCount: _upcomingTests.length,
+                        unreadCount: _unreadChatCount,
+                        onSelectSection: handleNavAction,
+                        onOpenNotifications: _showUpcomingTestsSheet,
+                        onOpenProfile: openProfileScreen,
+                      ),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(22),
+                          ),
+                          child: StudentArcticBackground(
+                            child: FadeTransition(
+                              opacity: _entranceFade,
+                              child: SlideTransition(
+                                position: _entranceSlide,
+                                child: _buildMainScrollArea(
+                                  width: width,
+                                  isMobile: true,
+                                  isDesktop: false,
+                                  firstName: firstName,
+                                  studentClass: studentClass,
+                                  studentDiv: studentDiv,
+                                  studentMedium: studentMedium,
+                                  studentRoll: studentRoll,
+                                  studentInst: studentInst,
+                                  displayGroup: displayGroup,
+                                  materialsGroupParam: materialsGroupParam,
+                                  studentId: studentId,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMainScrollArea({
+    required double width,
+    required bool isMobile,
+    required bool isDesktop,
+    required String firstName,
+    required String studentClass,
+    required String studentDiv,
+    required String studentMedium,
+    required String studentRoll,
+    required String studentInst,
+    required String displayGroup,
+    required String materialsGroupParam,
+    required String? studentId,
+  }) {
+    final stats = _progress;
+    final avgPct = _computeValidAveragePercent(_recentAttempts);
+    final avgDisplay = avgPct != null ? '$avgPct%' : '${stats.avg}';
+
+    final gap = isMobile ? 12.0 : 16.0;
+    final hPad = isMobile ? 16.0 : 0.0;
+    final effectivePaneWidth = isMobile ? (width - hPad * 2) : width;
+
+    void handleConversationTap(ChatConversation conv) {
+      if (!isMobile) {
+        final matchingTeacher = _assignedTeachers.where(
+          (t) => t.teacherId == conv.teacherId,
+        );
+        final subtitle = matchingTeacher.isNotEmpty
+            ? matchingTeacher.first.subjectsText
+            : conv.displaySubtitle;
+        _navigateWebLocation(
+          StudentWebLocation.messages(
+            chatTarget: StudentChatTarget(
+              conversationId: conv.id,
+              teacherId: conv.teacherId,
+              studentId: conv.studentId.isNotEmpty
+                  ? conv.studentId
+                  : (studentId ?? ''),
+              teacherName: conv.otherUserName,
+              subtitle: subtitle,
+              teacherEmail: conv.otherUserEmail,
+            ),
+          ),
+        );
+        return;
+      }
+      _openConversation(conv);
+    }
+
+    void handleTeacherTap(AssignedTeacher t) {
+      if (!isMobile) {
+        String? convId;
+        for (final c in _chatConversations) {
+          if (c.teacherId == t.teacherId && c.id.isNotEmpty) {
+            convId = c.id;
+            break;
+          }
+        }
+        _navigateWebLocation(
+          StudentWebLocation.messages(
+            chatTarget: StudentChatTarget(
+              conversationId: convId,
+              teacherId: t.teacherId,
+              studentId: studentId ?? '',
+              teacherName: t.name,
+              subtitle: t.subjectsText,
+              teacherEmail: t.email,
+            ),
+          ),
+        );
+        return;
+      }
+      _openTeacherChat(
+        teacher: t,
+        studentId: studentId ?? '',
+      );
+    }
+
+    final recentActivity = StudentRecentActivity(
+      attempts: _recentAttempts,
+      summary: stats,
+      isLoading: _isHistoryLoading,
+      maxItems: isMobile ? 3 : 4,
+      onViewAll: isMobile
+          ? _openHistoryScreen
+          : () => _navigateWebLocation(
+              const StudentWebLocation.performance(),
+            ),
+      onTapAttempt: (attempt) =>
+          _handleAttemptTap(attempt, embedInShell: !isMobile),
+    );
+
+    final chatPreview = StudentTeacherChatPreview(
+      conversations: _chatConversations,
+      assignedTeachers: _assignedTeachers,
+      isLoading: _isChatLoading,
+      unreadCount: _unreadChatCount,
+      onViewAll: isMobile
+          ? _openChatList
+          : () => _navigateWebLocation(
+              const StudentWebLocation.messages(),
+            ),
+      onTapConversation: handleConversationTap,
+      onTapTeacher: handleTeacherTap,
+    );
+
+    return RefreshIndicator(
+      onRefresh: () => _loadDashboardData(showLoading: false),
+      color: StudentArcticPalette.primaryBlue,
+      child: Scrollbar(
+        controller: _scrollController,
+        child: SingleChildScrollView(
+          controller: _scrollController,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          padding: EdgeInsets.fromLTRB(
+            hPad,
+            isMobile ? 14 : 0,
+            hPad,
+            isMobile ? 104 : 28,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_errorMessage != null) ...[
+                _buildErrorBanner(),
+                SizedBox(height: gap),
+              ],
+
+              if (_upcomingTests.isNotEmpty) ...[
+                StudentUpcomingTestBanner(
+                  nextTest: _upcomingTests.first,
+                  totalUpcoming: _upcomingTests.length,
+                  countdownText: _upcomingTests.first.scheduledAt != null
+                      ? _formatCountdown(_upcomingTests.first.scheduledAt!)
+                      : '',
+                  formattedTime: _upcomingTests.first.scheduledAt != null
+                      ? TestScheduleHelper.formatDateTime(
+                          _upcomingTests.first.scheduledAt!,
+                        )
+                      : '',
+                  onTap: isMobile
+                      ? _showUpcomingTestsSheet
+                      : () => _navigateWebLocation(
+                          const StudentWebLocation.tests(),
+                        ),
+                ),
+                SizedBox(height: gap),
+              ],
+
+              // Welcome Banner
+              StudentWelcomeBanner(
+                greeting: _greeting(),
+                firstName: firstName,
+                isMobile: isMobile,
+              ),
+              SizedBox(height: gap),
+
+              // Academic Info Cards
+              if (isMobile)
+                _buildMobileAcademicRow(
+                  effectiveWidth: effectivePaneWidth,
+                  rollNo: studentRoll,
+                  studentClass: studentClass,
+                  division: studentDiv,
+                )
+              else
+                _buildWideAcademicGrid(
+                  effectiveWidth: effectivePaneWidth,
+                  rollNo: studentRoll,
+                  institution: studentInst,
+                  medium: studentMedium,
+                  streamGroup: displayGroup,
+                ),
+              SizedBox(height: gap),
+
+              // Performance & Quick Stats
+              if (isMobile)
+                StudentPerformanceCard(
+                  summary: stats,
+                  averagePercentage: avgPct,
+                  isLoading: _isHistoryLoading,
+                  includeQuickStats: true,
+                )
+              else if (effectivePaneWidth >= 680)
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 11,
+                        child: StudentPerformanceCard(
+                          summary: stats,
+                          averagePercentage: avgPct,
+                          isLoading: _isHistoryLoading,
+                          includeQuickStats: false,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        flex: 9,
+                        child: StudentQuickStats(
+                          papersCount: stats.papers,
+                          averageValue: avgDisplay,
+                          bestScore: stats.best,
+                          isLoading: _isHistoryLoading,
+                          embedded: false,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                StudentPerformanceCard(
+                  summary: stats,
+                  averagePercentage: avgPct,
+                  isLoading: _isHistoryLoading,
+                  includeQuickStats: false,
+                ),
+                SizedBox(height: gap),
+                StudentQuickStats(
+                  papersCount: stats.papers,
+                  averageValue: avgDisplay,
+                  bestScore: stats.best,
+                  isLoading: _isHistoryLoading,
+                  embedded: false,
+                ),
+              ],
+              SizedBox(height: gap),
+
+              // Quick Actions (`Join a Test`, `Study Materials`)
+              _buildQuickActionsRow(
+                effectiveWidth: effectivePaneWidth,
+                isMobile: isMobile,
+                studentClass: studentClass,
+                studentDiv: studentDiv,
+                studentMedium: studentMedium,
+                materialsGroupParam: materialsGroupParam,
+                studentId: studentId,
+                studentInst: studentInst,
+              ),
+              SizedBox(height: gap),
+
+              // Recent Activity & Chat with Teacher
+              if (isDesktop || (!isMobile && effectivePaneWidth >= 700))
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: recentActivity),
+                    const SizedBox(width: 14),
+                    Expanded(child: chatPreview),
+                  ],
+                )
+              else ...[
+                recentActivity,
+                SizedBox(height: gap),
+                chatPreview,
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileAcademicRow({
+    required double effectiveWidth,
+    required String rollNo,
+    required String studentClass,
+    required String division,
+  }) {
+    final cards = [
+      StudentAcademicInfoCard(
+        icon: AppIcons.badgeOutline,
+        label: 'Roll No.',
+        value: rollNo,
+        compact: true,
+      ),
+      StudentAcademicInfoCard(
+        icon: AppIcons.institutionOutline,
+        label: 'Std',
+        value: studentClass,
+        compact: true,
+      ),
+      StudentAcademicInfoCard(
+        icon: AppIcons.groupsOutline,
+        label: 'Div',
+        value: division,
+        compact: true,
+      ),
+    ];
+
+    if (effectiveWidth < 270) {
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final card in cards)
+            SizedBox(width: (effectiveWidth - 8) / 2, child: card),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: cards[0]),
+        const SizedBox(width: 8),
+        Expanded(child: cards[1]),
+        const SizedBox(width: 8),
+        Expanded(child: cards[2]),
+      ],
+    );
+  }
+
+  Widget _buildWideAcademicGrid({
+    required double effectiveWidth,
+    required String rollNo,
+    required String institution,
+    required String medium,
+    required String streamGroup,
+  }) {
+    final cards = [
+      StudentAcademicInfoCard(
+        icon: AppIcons.badgeOutline,
+        label: 'Roll No.',
+        value: rollNo,
+      ),
+      StudentAcademicInfoCard(
+        icon: AppIcons.institutionOutline,
+        label: 'Institution',
+        value: institution,
+      ),
+      StudentAcademicInfoCard(
+        icon: AppIcons.translate,
+        label: 'Medium',
+        value: medium,
+      ),
+      StudentAcademicInfoCard(
+        icon: AppIcons.scienceOutline,
+        label: 'Stream / Group',
+        value: streamGroup,
+      ),
+    ];
+
+    if (effectiveWidth >= 680) {
+      return Row(
+        children: [
+          for (int i = 0; i < cards.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(child: cards[i]),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: cards[0]),
+            const SizedBox(width: 12),
+            Expanded(child: cards[1]),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: cards[2]),
+            const SizedBox(width: 12),
+            Expanded(child: cards[3]),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuickActionsRow({
+    required double effectiveWidth,
+    required bool isMobile,
+    required String studentClass,
+    required String studentDiv,
+    required String studentMedium,
+    required String materialsGroupParam,
+    required String? studentId,
+    required String studentInst,
+  }) {
+    final joinCard = StudentQuickActionCard(
+      icon: AppIcons.vpnKey,
+      title: 'Join a Test',
+      subtitle: 'Enter the code shared by your teacher',
+      compact: isMobile,
+      onTap: isMobile
+          ? () => _openJoinTestDialog(
+              studentClass: studentClass,
+              studentDivision: studentDiv,
+            )
+          : () => _navigateWebLocation(const StudentWebLocation.tests()),
+    );
+
+    final materialsCard = StudentQuickActionCard(
+      icon: AppIcons.videoLibrary,
+      title: 'Study Materials',
+      subtitle: 'Videos, notes and reference content',
+      compact: isMobile,
+      onTap: isMobile
+          ? () => _openStudyMaterials(
+              studentClass: studentClass,
+              studentDivision: studentDiv,
+              studentMedium: studentMedium,
+              rawStudentGroup: materialsGroupParam,
+              studentId: studentId,
+              institution: studentInst,
+            )
+          : () => _navigateWebLocation(const StudentWebLocation.materials()),
+    );
+
+    if (effectiveWidth < 310) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          joinCard,
+          const SizedBox(height: 10),
+          materialsCard,
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: joinCard),
+        SizedBox(width: isMobile ? 10 : 14),
+        Expanded(child: materialsCard),
+      ],
+    );
+  }
+
+  void _openConversation(ChatConversation conv) {
+    final profile = _user ?? widget.user;
+    final cleanName = (profile?.name ?? '').trim();
+    final studentName = cleanName.isNotEmpty ? cleanName : 'Student';
+    final studentInitial = studentName[0].toUpperCase();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          conversationId: conv.id,
+          teacherId: conv.teacherId,
+          studentId: conv.studentId,
+          otherUserName: conv.otherUserName,
+          otherUserRole: 'teacher',
+          otherUserSubtitle: conv.displaySubtitle,
+          otherUserEmail: conv.otherUserEmail,
+          studentName: studentName,
+          studentInitial: studentInitial,
+          studentProfile: profile,
+        ),
+      ),
+    ).then((_) => _loadDashboardData(showLoading: false));
+  }
+
+  void _openTeacherChat({
+    required AssignedTeacher teacher,
+    required String studentId,
+  }) {
+    final profile = _user ?? widget.user;
+    final cleanName = (profile?.name ?? '').trim();
+    final studentName = cleanName.isNotEmpty ? cleanName : 'Student';
+    final studentInitial = studentName[0].toUpperCase();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          teacherId: teacher.teacherId,
+          studentId: studentId,
+          otherUserName: teacher.name,
+          otherUserRole: 'teacher',
+          otherUserSubtitle: teacher.subjectsText,
+          otherUserEmail: teacher.email,
+          studentName: studentName,
+          studentInitial: studentInitial,
+          studentProfile: profile,
+        ),
+      ),
+    ).then((_) => _loadDashboardData(showLoading: false));
+  }
+
+  Widget _buildErrorBanner() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: StudentArcticPalette.errorBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: StudentArcticPalette.errorRed.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            AppIcons.infoOutline,
+            color: StudentArcticPalette.errorRed,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _errorMessage ?? '',
+              style: const TextStyle(
+                color: StudentArcticPalette.errorRed,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(
+              AppIcons.refresh,
+              size: 18,
+              color: StudentArcticPalette.errorRed,
+            ),
+            onPressed: () => _loadDashboardData(showLoading: true),
+            tooltip: 'Retry',
+            constraints: const BoxConstraints(),
+            padding: EdgeInsets.zero,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileAppBarWavePainter extends CustomPainter {
+  const _MobileAppBarWavePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final sweep = Paint()
+      ..color = Colors.white.withValues(alpha: 0.06)
+      ..style = PaintingStyle.fill;
+    final p1 = Path()
+      ..moveTo(w * 0.42, 0)
+      ..cubicTo(w * 0.62, h * 0.48, w * 0.82, h * 0.14, w, h * 0.56)
+      ..lineTo(w, 0)
+      ..close();
+    canvas.drawPath(p1, sweep);
+
+    final glow = Paint()
+      ..color = StudentArcticPalette.cyanAccent.withValues(alpha: 0.08)
+      ..style = PaintingStyle.fill;
+    final p2 = Path()
+      ..moveTo(0, h)
+      ..quadraticBezierTo(w * 0.24, h * 0.54, w * 0.52, h)
+      ..close();
+    canvas.drawPath(p2, glow);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

@@ -12,12 +12,14 @@ class AdminAnalyticsTab extends StatefulWidget {
   final Map<String, dynamic> stats;
   final Future<void> Function() onRefresh;
   final ValueChanged<int>? onSelectTab;
+  final VoidCallback? onOpenMaterials;
 
   const AdminAnalyticsTab({
     super.key,
     required this.stats,
     required this.onRefresh,
     this.onSelectTab,
+    this.onOpenMaterials,
   });
 
   @override
@@ -47,11 +49,16 @@ class _AdminAnalyticsTabState extends State<AdminAnalyticsTab>
     }
   }
 
-  void _openMaterials() {
-    Navigator.push(
+  Future<void> _openMaterials() async {
+    if (widget.onOpenMaterials case final callback?) {
+      callback();
+      return;
+    }
+    final selectedTab = await Navigator.push<int>(
       context,
       MaterialPageRoute(builder: (_) => const AdminMaterialsScreen()),
     );
+    if (mounted && selectedTab != null) widget.onSelectTab?.call(selectedTab);
   }
 
   @override

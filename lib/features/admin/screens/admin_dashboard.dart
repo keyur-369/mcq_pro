@@ -19,6 +19,7 @@ import 'package:mcq_test_app/features/admin/widgets/admin_arctic_header.dart';
 import 'package:mcq_test_app/features/admin/widgets/admin_desktop_header.dart';
 import 'package:mcq_test_app/features/admin/widgets/admin_desktop_sidebar.dart';
 import 'package:mcq_test_app/features/admin/widgets/admin_segmented_tab_bar.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_sign_out_dialog.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
@@ -206,11 +207,16 @@ class _AdminDashboardState extends State<AdminDashboard>
     }
   }
 
-  void _openMaterials() {
-    Navigator.push(
+  Future<void> _openMaterials() async {
+    final selectedTab = await Navigator.push<int>(
       context,
-      MaterialPageRoute(builder: (_) => const AdminMaterialsScreen()),
+      MaterialPageRoute(
+        builder: (_) => AdminMaterialsScreen(
+          initialSidebarCollapsed: _userCollapsedSidebar,
+        ),
+      ),
     );
+    if (mounted && selectedTab != null) _selectTab(selectedTab);
   }
 
   void _openGeminiKeys() {
@@ -238,60 +244,9 @@ class _AdminDashboardState extends State<AdminDashboard>
 
   void _signOut() async {
     final nav = Navigator.of(context);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AdminArcticThemeScope(
-        child: AlertDialog(
-          backgroundColor: AdminArcticPalette.cardSurface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: const BorderSide(color: AdminArcticPalette.cardBorder),
-          ),
-          title: const Text(
-            'Sign Out',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: AdminArcticPalette.textPrimary,
-            ),
-          ),
-          content: const Text(
-            'Are you sure you want to log out of the admin panel?',
-            style: TextStyle(
-              fontSize: 14,
-              color: AdminArcticPalette.textSecondary,
-              height: 1.4,
-            ),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          actions: [
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AdminArcticPalette.error,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('Log Out'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
+    final confirm = await AdminSignOutDialog.show(context);
 
-    if (confirm == true) {
+    if (confirm) {
       await _supabase.logout();
       if (mounted) {
         nav.pushAndRemoveUntil(
@@ -311,6 +266,7 @@ class _AdminDashboardState extends State<AdminDashboard>
         stats: _stats,
         onRefresh: _loadDashboardData,
         onSelectTab: _selectTab,
+        onOpenMaterials: _openMaterials,
       ),
       AdminTeachersTab(
         key: const PageStorageKey<String>('admin_teachers_tab'),

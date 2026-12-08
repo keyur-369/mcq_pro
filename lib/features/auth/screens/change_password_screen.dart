@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/animated_page.dart';
 import 'package:mcq_test_app/core/widgets/app_card.dart';
@@ -90,18 +91,32 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
 
         // 2. Redirect to the appropriate dashboard
         final updatedUser = widget.user.copyWith(mustChangePassword: false);
+        final coordinator = AppNavigationScope.read(context);
         Widget destination;
+        String routeName;
         if (updatedUser.isAdmin) {
+          coordinator?.enterAdmin(updatedUser);
           destination = const AdminDashboard();
+          routeName = '/admin';
         } else if (updatedUser.isTeacher) {
+          coordinator?.enterTeacher(updatedUser);
           destination = TeacherDashboard(user: updatedUser);
+          routeName = '/teacher';
         } else {
-          destination = StudentDashboard(user: updatedUser);
+          final initialLoc = coordinator?.enterStudent(updatedUser);
+          destination = StudentDashboard(
+            user: updatedUser,
+            initialLocation: initialLoc,
+          );
+          routeName = initialLoc?.path ?? '/student/dashboard';
         }
 
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => destination),
+          MaterialPageRoute(
+            settings: RouteSettings(name: routeName),
+            builder: (_) => destination,
+          ),
         );
       }
     } catch (e) {

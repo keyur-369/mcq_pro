@@ -1,10 +1,21 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/widgets/chat_test_card.dart';
+import 'package:mcq_test_app/features/student/navigation/student_web_navigation.dart';
+import 'package:mcq_test_app/features/student/screens/student_profile_screen.dart';
+import 'package:mcq_test_app/features/student/widgets/student_chat_components.dart';
+import 'package:mcq_test_app/features/student/widgets/student_chat_conversation_pane.dart';
+import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
+import 'package:mcq_test_app/features/student/widgets/student_web_shell.dart';
 import 'package:mcq_test_app/models/app_user.dart';
+import 'package:mcq_test_app/models/assigned_teacher.dart';
+import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:mcq_test_app/models/chat_message.dart';
 import 'package:mcq_test_app/models/chat_test_card.dart';
 import 'package:mcq_test_app/models/test.dart';
@@ -21,6 +32,43 @@ class ChatScreen extends StatefulWidget {
   final String otherUserRole; // 'teacher' or 'student'
   final String? otherUserSubtitle;
   final String? otherUserEmail;
+  final String? studentName;
+  final String? studentInitial;
+  final AppUser? studentProfile;
+  final bool enableRealtime;
+  final VoidCallback? onOpenTests;
+  final VoidCallback? onOpenMaterials;
+  final VoidCallback? onOpenNotifications;
+  final VoidCallback? onOpenProfile;
+  final bool embeddedInShell;
+  final VoidCallback? onBackInShell;
+
+  @visibleForTesting
+  final String? currentUserIdOverride;
+
+  @visibleForTesting
+  final Future<String> Function(String teacherId, String studentId)?
+  getOrCreateConversationOverride;
+
+  @visibleForTesting
+  final Future<List<ChatMessage>> Function(String conversationId)?
+  loadMessagesOverride;
+
+  @visibleForTesting
+  final Future<ChatMessage> Function(String conversationId, String text)?
+  sendMessageOverride;
+
+  @visibleForTesting
+  final Future<bool> Function(String testId)? hasAttemptedOverride;
+
+  @visibleForTesting
+  final Future<void> Function(ChatTestCardData data)? onStartTestOverride;
+
+  @visibleForTesting
+  final Future<List<AssignedTeacher>> Function()? loadTeachersOverride;
+
+  @visibleForTesting
+  final Future<List<ChatConversation>> Function()? loadConversationsOverride;
 
   const ChatScreen({
     super.key,
@@ -31,6 +79,24 @@ class ChatScreen extends StatefulWidget {
     required this.otherUserRole,
     this.otherUserSubtitle,
     this.otherUserEmail,
+    this.studentName,
+    this.studentInitial,
+    this.studentProfile,
+    this.enableRealtime = true,
+    this.onOpenTests,
+    this.onOpenMaterials,
+    this.onOpenNotifications,
+    this.onOpenProfile,
+    this.embeddedInShell = false,
+    this.onBackInShell,
+    this.currentUserIdOverride,
+    this.getOrCreateConversationOverride,
+    this.loadMessagesOverride,
+    this.sendMessageOverride,
+    this.hasAttemptedOverride,
+    this.onStartTestOverride,
+    this.loadTeachersOverride,
+    this.loadConversationsOverride,
   });
 
   @override
@@ -40,6 +106,8 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   final SupabaseService _supabase = SupabaseService();
   final TextEditingController _textController = TextEditingController();
+  final TextEditingController _sidebarSearchController =
+      TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
   String? _conversationId;
@@ -52,22 +120,77 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _currentUserId;
   AppUser? _studentProfile;
 
+  // Student integrated desktop sidebar state (only used when !isTeacher)
+  late String _activeTeacherId;
+  String? _activeConversationId;
+  late String _activeTeacherName;
+  late String _activeTeacherSubtitle;
+  List<AssignedTeacher> _sidebarTeachers = [];
+  List<ChatConversation> _sidebarConversations = [];
+  bool _sidebarClearSelection = false;
+  RealtimeChannel? _sidebarRealtime;
+
   bool get _isTeacher =>
-      (_currentUserId != null && _currentUserId == widget.teacherId) ||
-      widget.otherUserRole == 'student';
+      widget.otherUserRole != 'teacher' &&
+      ((_currentUserId != null && _currentUserId == widget.teacherId) ||
+          widget.otherUserRole == 'student');
+
+  bool get _hasStudentTestOverrides =>
+      widget.currentUserIdOverride != null ||
+      widget.loadMessagesOverride != null ||
+      widget.getOrCreateConversationOverride != null ||
+      widget.sendMessageOverride != null ||
+      widget.loadTeachersOverride != null ||
+      widget.loadConversationsOverride != null;
 
   @override
   void initState() {
     super.initState();
-    _currentUserId = _supabase.currentUser?.id;
-    _conversationId = widget.conversationId;
-    _initChat();
+    if (widget.currentUserIdOverride != null) {
+      _currentUserId = widget.currentUserIdOverride;
+    } else {
+      try {
+        _currentUserId = _supabase.currentUser?.id;
+      } catch (_) {
+        _currentUserId = widget.studentId.isNotEmpty ? widget.studentId : null;
+      }
+    }
+
+    _activeTeacherId = widget.teacherId;
+    _activeConversationId = widget.conversationId;
+    _activeTeacherName = widget.otherUserName;
+    _activeTeacherSubtitle = widget.otherUserSubtitle ?? 'Assigned Faculty';
+
+    if (_isTeacher) {
+      _conversationId = widget.conversationId;
+      _initChat();
+    } else {
+      _loadSidebarData();
+      _setupSidebarRealtime();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isTeacher &&
+        (oldWidget.teacherId != widget.teacherId ||
+            oldWidget.conversationId != widget.conversationId ||
+            oldWidget.otherUserName != widget.otherUserName)) {
+      _sidebarClearSelection = false;
+      _activeTeacherId = widget.teacherId;
+      _activeConversationId = widget.conversationId;
+      _activeTeacherName = widget.otherUserName;
+      _activeTeacherSubtitle = widget.otherUserSubtitle ?? 'Assigned Faculty';
+    }
   }
 
   @override
   void dispose() {
     _realtimeChannel?.unsubscribe();
+    _sidebarRealtime?.unsubscribe();
     _textController.dispose();
+    _sidebarSearchController.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -327,8 +450,381 @@ class _ChatScreenState extends State<ChatScreen> {
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 
+  void _setupSidebarRealtime() {
+    if (!widget.enableRealtime || _hasStudentTestOverrides) return;
+    try {
+      _sidebarRealtime?.unsubscribe();
+      _sidebarRealtime = _supabase.subscribeToUserConversations(
+        onUpdate: () {
+          if (mounted) _loadSidebarData();
+        },
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _loadSidebarData() async {
+    try {
+      final teachersFuture = widget.loadTeachersOverride != null
+          ? widget.loadTeachersOverride!()
+          : (_hasStudentTestOverrides
+                ? Future.value(<AssignedTeacher>[])
+                : _supabase.getAssignedTeachersForCurrentStudent());
+      final convFuture = widget.loadConversationsOverride != null
+          ? widget.loadConversationsOverride!()
+          : (_hasStudentTestOverrides
+                ? Future.value(<ChatConversation>[])
+                : _supabase.getUserConversations());
+
+      final results = await Future.wait([teachersFuture, convFuture]);
+      if (!mounted) return;
+      final teachers = results[0] as List<AssignedTeacher>;
+      final convs = results[1] as List<ChatConversation>;
+
+      setState(() {
+        _sidebarTeachers = teachers;
+        _sidebarConversations = convs;
+      });
+    } catch (_) {}
+  }
+
+  String _resolvedStudentName() {
+    final providedName = widget.studentName?.trim() ?? '';
+    if (providedName.isNotEmpty) return providedName;
+    final profName = widget.studentProfile?.name?.trim() ?? '';
+    if (profName.isNotEmpty) return profName;
+    if (!_hasStudentTestOverrides) {
+      try {
+        final meta =
+            _supabase.currentUser?.userMetadata?['name']?.toString().trim() ??
+            '';
+        if (meta.isNotEmpty) return meta;
+        final email = _supabase.currentUser?.email?.trim() ?? '';
+        if (email.contains('@')) return email.split('@').first;
+      } catch (_) {}
+    }
+    return 'Student';
+  }
+
+  String _resolvedStudentInitial() {
+    final provided = widget.studentInitial?.trim() ?? '';
+    if (provided.isNotEmpty) return provided[0].toUpperCase();
+    final providedName = widget.studentName?.trim() ?? '';
+    if (providedName.isNotEmpty) return providedName[0].toUpperCase();
+    final profName = widget.studentProfile?.name?.trim() ?? '';
+    if (profName.isNotEmpty) return profName[0].toUpperCase();
+    if (!_hasStudentTestOverrides) {
+      try {
+        final meta =
+            _supabase.currentUser?.userMetadata?['name']?.toString().trim() ??
+            '';
+        if (meta.isNotEmpty) return meta[0].toUpperCase();
+      } catch (_) {}
+    }
+    return 'S';
+  }
+
+  List<ChatConversation> get _filteredSidebarConversations {
+    final q = _sidebarSearchController.text.trim().toLowerCase();
+    if (q.isEmpty) return _sidebarConversations;
+    return _sidebarConversations.where((c) {
+      return c.otherUserName.toLowerCase().contains(q) ||
+          c.displaySubtitle.toLowerCase().contains(q) ||
+          c.cleanLastMessageText.toLowerCase().contains(q);
+    }).toList();
+  }
+
+  void _selectSidebarTeacher(AssignedTeacher teacher) {
+    String? convId;
+    for (final c in _sidebarConversations) {
+      if (c.teacherId == teacher.teacherId && c.id.isNotEmpty) {
+        convId = c.id;
+        break;
+      }
+    }
+    setState(() {
+      _sidebarClearSelection = false;
+      _activeTeacherId = teacher.teacherId;
+      _activeConversationId = convId;
+      _activeTeacherName = teacher.name;
+      _activeTeacherSubtitle = teacher.subjectsText;
+    });
+  }
+
+  void _selectSidebarConversation(ChatConversation conv) {
+    final matchingTeacher = _sidebarTeachers.where(
+      (t) => t.teacherId == conv.teacherId,
+    );
+    setState(() {
+      _sidebarClearSelection = false;
+      _activeTeacherId = conv.teacherId;
+      _activeConversationId = conv.id;
+      _activeTeacherName = conv.otherUserName;
+      _activeTeacherSubtitle = matchingTeacher.isNotEmpty
+          ? matchingTeacher.first.subjectsText
+          : conv.displaySubtitle;
+    });
+  }
+
+  void _handleStudentNavSection(StudentNavSection section) {
+    switch (section) {
+      case StudentNavSection.home:
+        Navigator.maybePop(context);
+        break;
+      case StudentNavSection.tests:
+        Navigator.maybePop(context);
+        widget.onOpenTests?.call();
+        break;
+      case StudentNavSection.materials:
+        Navigator.maybePop(context);
+        widget.onOpenMaterials?.call();
+        break;
+      case StudentNavSection.messages:
+        Navigator.maybePop(context);
+        break;
+      case StudentNavSection.profile:
+        widget.onOpenProfile?.call();
+        break;
+    }
+  }
+
+  void _handleShellDestination(StudentWebDestination destination) {
+    final nav = AppNavigationScope.read(context);
+    if (nav != null && nav.stage == AppStage.student) {
+      if (Navigator.canPop(context)) {
+        Navigator.of(context).popUntil((route) => route.isFirst);
+      }
+      nav.navigateDestination(destination);
+      return;
+    }
+    switch (destination) {
+      case StudentWebDestination.dashboard:
+      case StudentWebDestination.performance:
+        _handleStudentNavSection(StudentNavSection.home);
+        break;
+      case StudentWebDestination.tests:
+        _handleStudentNavSection(StudentNavSection.tests);
+        break;
+      case StudentWebDestination.materials:
+        _handleStudentNavSection(StudentNavSection.materials);
+        break;
+      case StudentWebDestination.messages:
+        if (widget.onBackInShell != null) {
+          widget.onBackInShell!.call();
+        } else {
+          _handleStudentNavSection(StudentNavSection.messages);
+        }
+        break;
+      case StudentWebDestination.profile:
+        if (widget.onOpenProfile != null) {
+          widget.onOpenProfile!.call();
+        } else {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => StudentProfileScreen(
+                studentProfile: widget.studentProfile,
+                name: _resolvedStudentName(),
+                initial: _resolvedStudentInitial(),
+                onOpenTests: widget.onOpenTests,
+                onOpenMaterials: widget.onOpenMaterials,
+                onOpenNotifications: widget.onOpenNotifications,
+              ),
+            ),
+          );
+        }
+        break;
+    }
+  }
+
+  Future<void> _handleStandaloneWebLogout() async {
+    await _supabase.logout();
+    if (!mounted) return;
+    AppNavigationScope.read(context)?.enterLogin();
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      (route) => false,
+    );
+  }
+
+  Widget _buildIntegratedConversationArea({
+    required double width,
+    required bool isEmbedded,
+  }) {
+    final showSecondarySidebar = isEmbedded ? width >= 680.0 : width >= 840.0;
+    final sidebarWidth = showSecondarySidebar
+        ? (isEmbedded
+              ? math.min(280.0, math.max(220.0, width * 0.28))
+              : math.min(340.0, math.max(280.0, width * 0.25)))
+        : 0.0;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: isEmbedded ? 20 : 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showSecondarySidebar) ...[
+            ConversationSidebar(
+              width: sidebarWidth,
+              teachers: _sidebarTeachers,
+              conversations: _filteredSidebarConversations,
+              allConversationsEmpty: _sidebarConversations.isEmpty,
+              searchController: _sidebarSearchController,
+              onSearchChanged: (_) => setState(() {}),
+              onClearSearch: () => setState(
+                () => _sidebarSearchController.clear(),
+              ),
+              selectedTeacherId: _sidebarClearSelection ? null : _activeTeacherId,
+              selectedConversationId: _sidebarClearSelection
+                  ? null
+                  : _activeConversationId,
+              onBackToOverview:
+                  widget.onBackInShell ?? () => Navigator.maybePop(context),
+              onRefresh: _loadSidebarData,
+              onSelectTeacher: _selectSidebarTeacher,
+              onSelectConversation: _selectSidebarConversation,
+            ),
+            const SizedBox(width: 16),
+          ],
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: StudentArcticPalette.cardBackground,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: StudentArcticPalette.cardBorder,
+                ),
+                boxShadow: StudentArcticPalette.cardShadow,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(17.5),
+                child: _sidebarClearSelection && showSecondarySidebar
+                    ? const ChatEmptyState.selectTeacher()
+                    : StudentChatConversationPane(
+                        key: ValueKey(
+                          '${_activeTeacherId}_${_activeConversationId ?? ""}',
+                        ),
+                        conversationId: _activeConversationId,
+                        teacherId: _activeTeacherId,
+                        studentId: widget.studentId,
+                        teacherName: _activeTeacherName,
+                        subtitle: _activeTeacherSubtitle,
+                        isMobile: false,
+                        showBackButton: true,
+                        onBack: widget.onBackInShell ??
+                            (showSecondarySidebar
+                                ? () =>
+                                      setState(() => _sidebarClearSelection = true)
+                                : () => Navigator.maybePop(context)),
+                        initialStudentProfile: widget.studentProfile,
+                        onMessagesUpdated: _loadSidebarData,
+                        enableRealtime: widget.enableRealtime,
+                        currentUserIdOverride: widget.currentUserIdOverride,
+                        getOrCreateConversationOverride:
+                            widget.getOrCreateConversationOverride,
+                        loadMessagesOverride: widget.loadMessagesOverride,
+                        sendMessageOverride: widget.sendMessageOverride,
+                        hasAttemptedOverride: widget.hasAttemptedOverride,
+                        onStartTestOverride: widget.onStartTestOverride,
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStudentChatView() {
+    final unreadTotal = _sidebarConversations.fold(
+      0,
+      (sum, c) => sum + c.unreadCount,
+    );
+    final isEmbedded =
+        widget.embeddedInShell || StudentWebShellScope.maybeOf(context) != null;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportWidth = MediaQuery.sizeOf(context).width;
+        final width = constraints.maxWidth;
+        final isMobile = isEmbedded ? viewportWidth < 600 : width < 600;
+
+        if (isMobile) {
+          return Scaffold(
+            backgroundColor: StudentArcticPalette.pageBackground,
+            resizeToAvoidBottomInset: true,
+            body: StudentArcticBackground(
+              child: StudentChatConversationPane(
+                conversationId: _activeConversationId,
+                teacherId: _activeTeacherId,
+                studentId: widget.studentId,
+                teacherName: _activeTeacherName,
+                subtitle: _activeTeacherSubtitle,
+                isMobile: true,
+                showBackButton: true,
+                onBack: () => Navigator.maybePop(context),
+                initialStudentProfile: widget.studentProfile,
+                enableRealtime: widget.enableRealtime,
+                currentUserIdOverride: widget.currentUserIdOverride,
+                getOrCreateConversationOverride:
+                    widget.getOrCreateConversationOverride,
+                loadMessagesOverride: widget.loadMessagesOverride,
+                sendMessageOverride: widget.sendMessageOverride,
+                hasAttemptedOverride: widget.hasAttemptedOverride,
+                onStartTestOverride: widget.onStartTestOverride,
+              ),
+            ),
+          );
+        }
+
+        if (isEmbedded) {
+          return _buildIntegratedConversationArea(
+            width: width,
+            isEmbedded: true,
+          );
+        }
+
+        return StudentWebShell(
+          studentName: _resolvedStudentName(),
+          studentInitial: _resolvedStudentInitial(),
+          standardClass: widget.studentProfile?.studentClass ?? '11',
+          division: widget.studentProfile?.division ?? 'A',
+          activeDestination: StudentWebDestination.messages,
+          upcomingCount: 0,
+          unreadCount: unreadTotal,
+          onSelectDestination: _handleShellDestination,
+          onOpenNotifications: () {
+            if (widget.onOpenNotifications != null) {
+              widget.onOpenNotifications!.call();
+              return;
+            }
+            final nav = AppNavigationScope.read(context);
+            if (nav != null && nav.stage == AppStage.student) {
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              nav.navigateStudent(const StudentWebLocation.notifications());
+            } else {
+              Navigator.maybePop(context);
+            }
+          },
+          onLogout: _handleStandaloneWebLogout,
+          child: LayoutBuilder(
+            builder: (context, shellConstraints) =>
+                _buildIntegratedConversationArea(
+                  width: shellConstraints.maxWidth,
+                  isEmbedded: true,
+                ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!_isTeacher) {
+      return _buildStudentChatView();
+    }
+
     final isTeacherPartner = widget.otherUserRole == 'teacher';
 
     return Scaffold(
@@ -1091,7 +1587,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       shrinkWrap: true,
                       itemCount: _tests.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
                       itemBuilder: (ctx, index) {
                         final test = _tests[index];
                         final divStr =

@@ -1,107 +1,215 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
+import 'package:mcq_test_app/features/admin/screens/admin_gemini_keys_screen.dart';
+import 'package:mcq_test_app/features/admin/screens/admin_institutions_screen.dart';
+import 'package:mcq_test_app/features/admin/screens/admin_password_vault_screen.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_palette.dart';
 import 'package:mcq_test_app/features/admin/theme/admin_arctic_theme.dart';
 import 'package:mcq_test_app/features/admin/widgets/admin_arctic_background.dart';
 import 'package:mcq_test_app/features/admin/widgets/admin_arctic_card.dart';
+import 'package:mcq_test_app/features/admin/widgets/admin_desktop_sidebar.dart';
+import 'package:mcq_test_app/features/admin/widgets/responsive_admin_data_table.dart';
+import 'package:mcq_test_app/features/admin/widgets/study_material_card.dart';
+import 'package:mcq_test_app/features/admin/widgets/study_material_filter_toolbar.dart';
+import 'package:mcq_test_app/features/admin/widgets/study_material_filters.dart';
 import 'package:mcq_test_app/models/study_material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class AdminMaterialsScreen extends StatefulWidget {
-  const AdminMaterialsScreen({super.key});
+  const AdminMaterialsScreen({
+    super.key,
+    this.initialSidebarCollapsed,
+    this.returnToVault = false,
+  });
+
+  final bool? initialSidebarCollapsed;
+  final bool returnToVault;
 
   @override
   State<AdminMaterialsScreen> createState() => _AdminMaterialsScreenState();
 }
 
 class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
+  static const _pageSizes = [10, 25, 50, 100];
+
   final _supabase = SupabaseService();
-  final TextEditingController _searchController = TextEditingController();
+  final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
+  final _resultsHeading = GlobalKey();
 
   List<StudyMaterial> _materials = [];
+  var _options = materialScopeOptions(const []);
+  MaterialFilters _filters = const MaterialFilters();
+  MaterialSort _sort = MaterialSort.newest;
+  int _page = 0;
+  int _pageSize = 10;
   bool _isLoading = true;
+  bool _loadFailed = false;
+  bool? _sidebarCollapsed;
+  Future<void>? _pendingLoad;
 
-  String _selectedSubject = 'all';
-  String _selectedType = 'all'; // 'all', 'youtube', 'drive'
-  String _selectedStandard = 'all'; // 'all', '11', '12'
-  final String _selectedInstitution = 'all'; // 'all', 'Sharda Mandir', 'Tuition ACC'
+  String get _query => _searchController.text.trim().toLowerCase();
 
   @override
   void initState() {
     super.initState();
+    _sidebarCollapsed = widget.initialSidebarCollapsed;
     _loadMaterials();
   }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadMaterials() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadMaterials() {
+    return _pendingLoad ??= _fetchMaterials().whenComplete(
+      () => _pendingLoad = null,
+    );
+  }
+
+  Future<void> _fetchMaterials() async {
+    setState(() {
+      _isLoading = true;
+      _loadFailed = false;
+    });
     try {
-      final list = await _supabase.getAllStudyMaterials();
-      if (mounted) {
-        setState(() {
-          _materials = list;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to load study materials: $e'),
-            backgroundColor: AdminArcticPalette.error,
-          ),
+      final materials = await _supabase.getAllStudyMaterials();
+      if (!mounted) return;
+      setState(() {
+        _materials = materials;
+        _options = materialScopeOptions(materials);
+        _page = math.min(
+          _page,
+          math.max(0, (_count(_filters) - 1) ~/ _pageSize),
         );
-      }
+        _isLoading = false;
+      });
+    } catch (error) {
+      debugPrint('Unable to load Admin study materials: $error');
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+      });
     }
   }
 
-  List<StudyMaterial> get _filteredMaterials {
-    final query = _searchController.text.trim().toLowerCase();
-    return _materials.where((m) {
-      if (_selectedSubject != 'all' &&
-          m.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
-        return false;
-      }
-      if (_selectedType == 'youtube' && !m.isYouTube) {
-        return false;
-      }
-      if (_selectedType == 'drive' && !m.isDrive) {
-        return false;
-      }
-      if (_selectedStandard != 'all' && m.standard != _selectedStandard) {
-        return false;
-      }
-      if (_selectedInstitution != 'all') {
-        final isAcc = _selectedInstitution.toLowerCase().contains('acc');
-        final mAcc = m.institution.toLowerCase().contains('acc');
-        if (isAcc != mAcc) return false;
-      }
+  int _count(MaterialFilters filters) {
+    final query = _query;
+    return _materials
+        .where((material) => filters.matches(material, query))
+        .length;
+  }
 
-      if (query.isNotEmpty) {
-        final title = m.title.toLowerCase();
-        final desc = (m.description ?? '').toLowerCase();
-        final teacher = m.teacherName.toLowerCase();
-        final sub = m.subject.toLowerCase();
-        if (!title.contains(query) &&
-            !desc.contains(query) &&
-            !teacher.contains(query) &&
-            !sub.contains(query)) {
-          return false;
-        }
-      }
-      return true;
-    }).toList();
+  void _setFilters(MaterialFilters filters) => setState(() {
+    _filters = filters;
+    _page = 0;
+  });
+
+  void _clearFilters() {
+    _searchController.clear();
+    _setFilters(const MaterialFilters());
+  }
+
+  Future<void> _showFilters() async {
+    final filters = await showStudyMaterialFilterSheet(
+      context,
+      filters: _filters,
+      options: _options,
+      countMatches: _count,
+    );
+    if (mounted && filters != null) _setFilters(filters);
+  }
+
+  Future<void> _copyLink(StudyMaterial material) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: material.url.trim()));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Link copied')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Could not copy the link')));
+    }
+  }
+
+  void _showDetails(StudyMaterial material) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AdminArcticThemeScope(
+        child: AlertDialog(
+          title: Text(material.title),
+          scrollable: true,
+          content: SizedBox(
+            width: 480,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                StudyMaterialMetadata(material: material),
+                const SizedBox(height: 12),
+                Text(
+                  material.teacherName,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                if (material.description?.trim() case final String notes
+                    when notes.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SelectableText(notes),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+            FilledButton.icon(
+              onPressed: () => _openLink(material),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: const Text('Open Link'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openVault() async {
+    if (widget.returnToVault) {
+      Navigator.pop(context);
+      return;
+    }
+    final tab = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AdminPasswordVaultScreen(returnToMaterials: true),
+      ),
+    );
+    if (mounted && tab != null) Navigator.pop(context, tab);
+  }
+
+  void _goToPage(int page) {
+    setState(() => _page = page);
+    final heading = _resultsHeading.currentContext;
+    if (heading != null) {
+      Scrollable.ensureVisible(
+        heading,
+        duration: const Duration(milliseconds: 180),
+      );
+    }
   }
 
   Future<void> _openLink(StudyMaterial material) async {
@@ -177,7 +285,7 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed == true && mounted) {
       try {
         await _supabase.deleteStudyMaterial(material.id);
         if (mounted) {
@@ -187,8 +295,8 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
               backgroundColor: AdminArcticPalette.success,
             ),
           );
+          await _loadMaterials();
         }
-        _loadMaterials();
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -262,9 +370,7 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
                 final updated = material.copyWith(
                   title: newTitle,
                   url: newUrl,
-                  description: descController.text.trim().isEmpty
-                      ? null
-                      : descController.text.trim(),
+                  description: descController.text.trim(),
                   updatedAt: DateTime.now(),
                 );
 
@@ -300,491 +406,396 @@ class _AdminMaterialsScreenState extends State<AdminMaterialsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredMaterials;
-    final subjects = ['all', 'Physics', 'Chemistry', 'Biology', 'Mathematics'];
+    final query = _query;
+    final filtered =
+        _materials
+            .where((material) => _filters.matches(material, query))
+            .toList()
+          ..sort(_sort.compare);
 
     return AdminArcticThemeScope(
-      child: Scaffold(
-        backgroundColor: AdminArcticPalette.pageBackgroundTop,
-        appBar: AppBar(
-          title: const Text('Manage Study Materials'),
-          actions: [
-            IconButton(
-              icon: const Icon(AppIcons.refresh),
-              tooltip: 'Refresh',
-              onPressed: _loadMaterials,
-            ),
-          ],
-        ),
-        body: AdminArcticBackground(
-          child: AnimatedPage(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final isWide = width >= 840;
-                final hPad = width < AdminBreakpoints.mobileMax ? 16.0 : 24.0;
-
-                return Column(
-                  children: [
-                    // Filters Bar
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(hPad, 16, hPad, 8),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final mobile = AdminBreakpoints.isMobile(width);
+          final desktop = AdminBreakpoints.isDesktop(width);
+          final collapsed = _sidebarCollapsed ?? !desktop;
+          final refresh = IconButton(
+            icon: const Icon(AppIcons.refresh),
+            tooltip: 'Refresh',
+            onPressed: _isLoading ? null : _loadMaterials,
+          );
+          return Scaffold(
+            backgroundColor: AdminArcticPalette.pageBackgroundTop,
+            appBar: mobile
+                ? AppBar(
+                    automaticallyImplyLeading: false,
+                    leading: BackButton(
+                      onPressed: () => Navigator.maybePop(context),
+                    ),
+                    titleSpacing: 0,
+                    backgroundColor: AdminArcticPalette.deepArctic,
+                    foregroundColor: Colors.white,
+                    systemOverlayStyle: SystemUiOverlayStyle.light,
+                    toolbarHeight: 64,
+                    title: const Text(
+                      'Manage Study Materials',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    actions: [refresh],
+                  )
+                : null,
+            body: Row(
+              children: [
+                if (!mobile)
+                  AdminDesktopSidebar(
+                    selectedTabIndex: -1,
+                    selectedSecondaryIndex: 1,
+                    collapsed: collapsed,
+                    onSelectTab: (tab) => Navigator.pop(context, tab),
+                    onOpenPasswordVault: _openVault,
+                    onOpenMaterials: () {},
+                    onOpenGeminiKeys: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminGeminiKeysScreen(),
+                      ),
+                    ),
+                    onOpenInstitutions: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AdminInstitutionsScreen(),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: AdminArcticBackground(
+                    showHeaderWaves: !mobile,
+                    child: SafeArea(
+                      top: !mobile,
                       child: Column(
                         children: [
-                          TextField(
-                            controller: _searchController,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Search title, teacher, or notes...',
-                              prefixIcon: const Icon(AppIcons.search),
-                              suffixIcon: _searchController.text.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(
-                                        AppIcons.clear,
-                                        size: 20,
-                                      ),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() {});
-                                      },
-                                    )
-                                  : null,
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
+                          if (!mobile)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                desktop ? 24 : 16,
+                                14,
+                                desktop ? 24 : 16,
+                                8,
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          // Type & Standard filter row
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
                               child: Row(
                                 children: [
-                                  ChoiceChip(
-                                    label: const Text('All Types'),
-                                    selected: _selectedType == 'all',
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(() => _selectedType = 'all');
-                                      }
-                                    },
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    avatar: const Icon(
-                                      AppIcons.playCircleFill,
-                                      color: Colors.red,
-                                      size: 18,
+                                  IconButton(
+                                    onPressed: () => setState(
+                                      () => _sidebarCollapsed = !collapsed,
                                     ),
-                                    label: const Text('YouTube'),
-                                    selected: _selectedType == 'youtube',
-                                    selectedColor:
-                                        Colors.red.withValues(alpha: 0.18),
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(
-                                          () => _selectedType = 'youtube',
-                                        );
-                                      }
-                                    },
-                                  ),
-                                  const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    avatar: const Icon(
-                                      AppIcons.cloudDone,
-                                      color: AdminArcticPalette.arcticBlue,
-                                      size: 18,
+                                    tooltip: collapsed
+                                        ? 'Expand sidebar'
+                                        : 'Collapse sidebar',
+                                    icon: Icon(
+                                      collapsed
+                                          ? Icons.menu_open_rounded
+                                          : Icons.menu_rounded,
                                     ),
-                                    label: const Text('Google Drive'),
-                                    selected: _selectedType == 'drive',
-                                    selectedColor: AdminArcticPalette.arcticBlue
-                                        .withValues(alpha: 0.18),
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(() => _selectedType = 'drive');
-                                      }
-                                    },
-                                  ),
-                                  const SizedBox(width: 14),
-                                  ChoiceChip(
-                                    label: const Text('All Standards'),
-                                    selected: _selectedStandard == 'all',
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(
-                                          () => _selectedStandard = 'all',
-                                        );
-                                      }
-                                    },
                                   ),
                                   const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    label: const Text('Std 11'),
-                                    selected: _selectedStandard == '11',
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(
-                                          () => _selectedStandard = '11',
-                                        );
-                                      }
-                                    },
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Manage Study Materials',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .headlineSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w800,
+                                                color: AdminArcticPalette
+                                                    .deepArctic,
+                                              ),
+                                        ),
+                                        const Text(
+                                          'Manage and organize teacher-shared academic resources.',
+                                          style: TextStyle(
+                                            color: AdminArcticPalette
+                                                .textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                   const SizedBox(width: 8),
-                                  ChoiceChip(
-                                    label: const Text('Std 12'),
-                                    selected: _selectedStandard == '12',
-                                    onSelected: (val) {
-                                      if (val) {
-                                        setState(
-                                          () => _selectedStandard = '12',
-                                        );
-                                      }
-                                    },
-                                  ),
+                                  refresh,
                                 ],
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          // Subject filters
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: subjects.map((sub) {
-                                  final isSelected =
-                                      _selectedSubject.toLowerCase() ==
-                                      sub.toLowerCase();
-                                  return Padding(
-                                    padding: const EdgeInsets.only(right: 8),
-                                    child: FilterChip(
-                                      label: Text(
-                                        sub == 'all' ? 'All Subjects' : sub,
-                                      ),
-                                      selected: isSelected,
-                                      onSelected: (val) {
-                                        setState(() {
-                                          _selectedSubject = val ? sub : 'all';
-                                        });
-                                      },
-                                    ),
-                                  );
-                                }).toList(),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, inner) => _buildLibrary(
+                                filtered,
+                                width: inner.maxWidth,
+                                padding: desktop ? 24 : 16,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-
-                    // Materials List / Responsive Grid
-                    Expanded(
-                      child: _isLoading
-                          ? const Center(
-                              child: SpinKitFadingCircle(
-                                color: AdminArcticPalette.oceanBlue,
-                                size: 44,
-                              ),
-                            )
-                          : filtered.isEmpty
-                          ? _buildEmptyState()
-                          : RefreshIndicator(
-                              onRefresh: _loadMaterials,
-                              color: AdminArcticPalette.oceanBlue,
-                              child: isWide
-                                  ? Scrollbar(
-                                      child: SingleChildScrollView(
-                                        physics:
-                                            const AlwaysScrollableScrollPhysics(),
-                                        padding: EdgeInsets.all(hPad),
-                                        child: Builder(
-                                          builder: (context) {
-                                            final tileWidth =
-                                                (width - hPad * 2 - 12) / 2;
-                                            return Wrap(
-                                              spacing: 12,
-                                              runSpacing: 12,
-                                              children: filtered
-                                                  .map(
-                                                    (m) => SizedBox(
-                                                      width: tileWidth,
-                                                      child: _buildMaterialCard(
-                                                        m,
-                                                      ),
-                                                    ),
-                                                  )
-                                                  .toList(),
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                    )
-                                  : ListView.separated(
-                                      padding: EdgeInsets.all(hPad),
-                                      itemCount: filtered.length,
-                                      separatorBuilder: (_, _) =>
-                                          const SizedBox(height: 12),
-                                      itemBuilder: (ctx, index) {
-                                        return _buildMaterialCard(
-                                          filtered[index],
-                                        );
-                                      },
-                                    ),
-                            ),
-                    ),
-                  ],
-                );
-              },
+                  ),
+                ),
+              ],
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildMaterialCard(StudyMaterial material) {
-    Color typeColor = AdminArcticPalette.oceanBlue;
-    IconData typeIcon = AppIcons.link;
-    String typeLabel = 'Resource Link';
+  Widget _buildLibrary(
+    List<StudyMaterial> filtered, {
+    required double width,
+    required double padding,
+  }) {
+    final contentWidth = width - padding * 2;
+    final columns = contentWidth >= 1200 ? 3 : (contentWidth >= 690 ? 2 : 1);
+    final pageCount = math.max(
+      1,
+      (filtered.length + _pageSize - 1) ~/ _pageSize,
+    );
+    final start = _page * _pageSize;
+    final end = math.min(start + _pageSize, filtered.length);
+    final itemCount = _isLoading
+        ? columns * 3
+        : (_loadFailed ? 0 : end - start);
 
-    if (material.isYouTube) {
-      typeColor = Colors.red;
-      typeIcon = AppIcons.playCircleFill;
-      typeLabel = 'YouTube Video';
-    } else if (material.isDrive) {
-      typeColor = AdminArcticPalette.arcticBlue;
-      typeIcon = AppIcons.cloudDone;
-      typeLabel = 'Google Drive File';
-    }
-
-    return AdminArcticCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: typeColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(typeIcon, color: typeColor, size: 26),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(material.title, style: AppTextStyles.cardTitleBold),
-                    const SizedBox(height: 4),
+    return RefreshIndicator(
+      onRefresh: _loadMaterials,
+      child: CustomScrollView(
+        controller: _scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(padding, 14, padding, 12),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!_loadFailed) ...[
+                    StudyMaterialStatisticsGrid(
+                      materials: _materials,
+                      loading: _isLoading,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                  StudyMaterialFilterToolbar(
+                    searchController: _searchController,
+                    onSearchChanged: () => setState(() => _page = 0),
+                    filters: _filters,
+                    options: _options,
+                    onFiltersChanged: _setFilters,
+                    onAdvancedFilters: _showFilters,
+                  ),
+                  if (!_isLoading && !_loadFailed) ...[
+                    const SizedBox(height: 12),
                     Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
+                      key: _resultsHeading,
+                      spacing: 12,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        _tag(material.subject, AdminArcticPalette.oceanBlue),
-                        _tag(
-                          material.scopeDisplay,
-                          AdminArcticPalette.oceanBlue,
-                        ),
-                        _tag(
-                          material.institution,
-                          AdminArcticPalette.arcticBlue,
-                        ),
-                        Text(
-                          typeLabel,
-                          style: TextStyle(
-                            color: typeColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
+                        Text.rich(
+                          TextSpan(
+                            text: 'All Study Materials',
+                            children: [
+                              TextSpan(
+                                text: '  (${filtered.length})',
+                                style: const TextStyle(
+                                  color: AdminArcticPalette.oceanBlue,
+                                ),
+                              ),
+                            ],
+                          ),
+                          style: const TextStyle(
+                            color: AdminArcticPalette.deepArctic,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
+                        _buildSort(),
                       ],
                     ),
                   ],
-                ),
-              ),
-              PopupMenuButton<String>(
-                icon: const Icon(AppIcons.moreVert),
-                onSelected: (val) {
-                  if (val == 'open') _openLink(material);
-                  if (val == 'edit') _showEditDialog(material);
-                  if (val == 'delete') _deleteMaterial(material);
-                },
-                itemBuilder: (ctx) => [
-                  const PopupMenuItem(
-                    value: 'open',
-                    child: Row(
-                      children: [
-                        Icon(AppIcons.openInNew, size: 18),
-                        SizedBox(width: 8),
-                        Text('Open / Test Link'),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'edit',
-                    child: Row(
-                      children: [
-                        Icon(AppIcons.edit, size: 18),
-                        SizedBox(width: 8),
-                        Text('Edit Material'),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(
-                          AppIcons.deleteOutline,
-                          size: 18,
-                          color: AdminArcticPalette.error,
-                        ),
-                        SizedBox(width: 8),
-                        Text(
-                          'Delete Material',
-                          style: TextStyle(color: AdminArcticPalette.error),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
-            ],
+            ),
           ),
-          if (material.description != null &&
-              material.description!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(
-              material.description!,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AdminArcticPalette.textSecondary,
-                height: 1.35,
+          if (_loadFailed || (!_isLoading && filtered.isEmpty))
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: padding),
+              sliver: SliverToBoxAdapter(child: _buildStatus()),
+            ),
+          if (itemCount > 0)
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: padding),
+              sliver: SliverList.builder(
+                itemCount: (itemCount + columns - 1) ~/ columns,
+                itemBuilder: (context, row) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (var column = 0; column < columns; column++) ...[
+                        if (column > 0) const SizedBox(width: 12),
+                        Expanded(
+                          child: row * columns + column >= itemCount
+                              ? const SizedBox.shrink()
+                              : _isLoading
+                              ? const StudyMaterialSkeleton()
+                              : _buildCard(
+                                  filtered[start + row * columns + column],
+                                ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
-          ],
-          const SizedBox(height: 12),
-          const Divider(height: 1),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      AppIcons.person,
-                      size: 14,
-                      color: AdminArcticPalette.textSecondary,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        'Teacher: ${material.teacherName}',
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AdminArcticPalette.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+          if (!_isLoading && !_loadFailed && filtered.isNotEmpty)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(padding, 0, padding, 20),
+              sliver: SliverToBoxAdapter(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: AdminPaginationFooter(
+                    start: start + 1,
+                    end: end,
+                    total: filtered.length,
+                    itemLabel: 'materials',
+                    currentPage: _page,
+                    pageCount: pageCount,
+                    rowsPerPage: _pageSize,
+                    rowsPerPageOptions: _pageSizes,
+                    compact: contentWidth < 540,
+                    onRowsPerPageChanged: (size) {
+                      setState(() => _pageSize = size);
+                      _goToPage(0);
+                    },
+                    onPageChanged: _goToPage,
+                  ),
                 ),
               ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: () => _openLink(material),
-                icon: Icon(
-                  material.isYouTube ? AppIcons.playArrow : AppIcons.openInNew,
-                  size: 16,
-                ),
-                label: Text(material.isYouTube ? 'Watch Video' : 'Open Link'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: typeColor,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  elevation: 0,
-                ),
-              ),
-            ],
-          ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _tag(String text, Color color) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+  Widget _buildSort() {
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(6),
+        color: Colors.white,
+        border: Border.all(color: AdminArcticPalette.cardBorder),
+        borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        text,
-        style: TextStyle(
-          color: color,
-          fontSize: 11,
-          fontWeight: FontWeight.w600,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<MaterialSort>(
+            value: _sort,
+            icon: const Icon(Icons.expand_more_rounded, size: 20),
+            items: [
+              for (final sort in MaterialSort.values)
+                DropdownMenuItem(value: sort, child: Text(sort.label)),
+            ],
+            onChanged: (sort) {
+              if (sort == null) return;
+              setState(() {
+                _sort = sort;
+                _page = 0;
+              });
+            },
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
+  Widget _buildStatus() {
+    final hasFilters = _filters.count > 0 || _query.isNotEmpty;
+    return AdminArcticCard(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              height: 76,
+              width: 76,
               decoration: const BoxDecoration(
                 color: AdminArcticPalette.frostWhite,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                AppIcons.menuBook,
-                size: 54,
+              child: Icon(
+                _loadFailed
+                    ? Icons.cloud_off_outlined
+                    : Icons.auto_stories_outlined,
                 color: AdminArcticPalette.oceanBlue,
+                size: 36,
               ),
             ),
-            const SizedBox(height: 20),
-            const Text(
-              'No Study Materials Found',
-              style: AppTextStyles.screenTitle,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            _loadFailed
+                ? 'Could not load study materials'
+                : 'No Study Materials Found',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: AdminArcticPalette.deepArctic,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'No study materials have been uploaded yet or no records match your current search filters.',
-              textAlign: TextAlign.center,
-              style: AppTextStyles.supporting,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _loadFailed
+                ? 'Check your connection and try again.'
+                : hasFilters
+                ? 'Try a different search or clear your filters.'
+                : 'Teacher-shared resources will appear here.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: AdminArcticPalette.textSecondary),
+          ),
+          if (_loadFailed || hasFilters) ...[
+            const SizedBox(height: 12),
+            Center(
+              child: OutlinedButton(
+                onPressed: _loadFailed ? _loadMaterials : _clearFilters,
+                child: Text(_loadFailed ? 'Retry' : 'Clear Filters'),
+              ),
             ),
           ],
-        ),
+        ],
       ),
+    );
+  }
+
+  Widget _buildCard(StudyMaterial material) {
+    return StudyMaterialCard(
+      key: ValueKey(material.id),
+      material: material,
+      onOpen: () => _openLink(material),
+      onDetails: () => _showDetails(material),
+      onEdit: () => _showEditDialog(material),
+      onCopy: () => _copyLink(material),
+      onDelete: () => _deleteMaterial(material),
     );
   }
 }

@@ -16,7 +16,8 @@ class AdminOverviewCard extends StatelessWidget {
     required this.icon,
     required this.badgeBackgroundColor,
     required this.badgeIconColor,
-    required this.illustrationType,
+    this.illustrationType,
+    this.iconWidget,
     this.onTap,
   });
 
@@ -25,7 +26,8 @@ class AdminOverviewCard extends StatelessWidget {
   final IconData icon;
   final Color badgeBackgroundColor;
   final Color badgeIconColor;
-  final AdminOverviewIllustrationType illustrationType;
+  final AdminOverviewIllustrationType? illustrationType;
+  final Widget? iconWidget;
   final VoidCallback? onTap;
 
   @override
@@ -46,11 +48,13 @@ class AdminOverviewCard extends StatelessWidget {
               child: SizedBox(
                 width: 54,
                 height: 54,
-                child: CustomPaint(
-                  painter: _OverviewIllustrationPainter(
-                    type: illustrationType,
-                  ),
-                ),
+                child: illustrationType == null
+                    ? Icon(icon, size: 44, color: AdminArcticPalette.iceBlue)
+                    : CustomPaint(
+                        painter: _OverviewIllustrationPainter(
+                          type: illustrationType!,
+                        ),
+                      ),
               ),
             ),
           ),
@@ -68,7 +72,7 @@ class AdminOverviewCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(10),
             ),
             alignment: Alignment.center,
-            child: Icon(icon, color: badgeIconColor, size: 18),
+            child: iconWidget ?? Icon(icon, color: badgeIconColor, size: 18),
           ),
           const SizedBox(height: 10),
           Column(
@@ -154,10 +158,7 @@ class _OverviewIllustrationPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final s = math.min(size.width, size.height);
     canvas.save();
-    canvas.translate(
-      (size.width - s) / 2,
-      (size.height - s) / 2,
-    );
+    canvas.translate((size.width - s) / 2, (size.height - s) / 2);
 
     switch (type) {
       case AdminOverviewIllustrationType.students:

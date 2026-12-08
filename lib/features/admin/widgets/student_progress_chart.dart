@@ -27,8 +27,13 @@ class ProgressPoint {
 
 class StudentProgressChart extends StatefulWidget {
   final List<ProgressPoint> dataPoints;
+  final bool embedded;
 
-  const StudentProgressChart({super.key, required this.dataPoints});
+  const StudentProgressChart({
+    super.key,
+    required this.dataPoints,
+    this.embedded = false,
+  });
 
   @override
   State<StudentProgressChart> createState() => _StudentProgressChartState();
@@ -107,17 +112,10 @@ class _StudentProgressChartState extends State<StudentProgressChart>
         ? points.map((e) => e.percentage).reduce(math.min)
         : 0.0;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AdminArcticPalette.cardBorder),
-        boxShadow: AdminArcticPalette.cardShadow,
-      ),
-      padding: const EdgeInsets.all(18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    final chartBody = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!widget.embedded) ...[
           // Header Row
           Row(
             children: [
@@ -150,52 +148,18 @@ class _StudentProgressChartState extends State<StudentProgressChart>
                 ),
               ),
               // Trend indicator badge
-              if (points.length >= 2) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (points.last.percentage >= points.first.percentage)
-                        ? AdminArcticPalette.success.withValues(alpha: 0.12)
-                        : AdminArcticPalette.warning.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        (points.last.percentage >= points.first.percentage)
-                            ? AppIcons.arrowUp
-                            : AppIcons.arrowDown,
-                        size: 13,
-                        color:
-                            (points.last.percentage >= points.first.percentage)
-                            ? AdminArcticPalette.success
-                            : AdminArcticPalette.warning,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${(points.last.percentage - points.first.percentage).abs().toStringAsFixed(0)}%',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color:
-                              (points.last.percentage >=
-                                  points.first.percentage)
-                              ? AdminArcticPalette.success
-                              : AdminArcticPalette.warning,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+              if (points.length >= 2)
+                _buildTrendBadge(points),
             ],
           ),
-
           const SizedBox(height: 14),
+        ] else if (points.length >= 2) ...[
+          Align(
+            alignment: Alignment.centerRight,
+            child: _buildTrendBadge(points),
+          ),
+          const SizedBox(height: 10),
+        ],
 
           // Subject filter chips if multiple subjects
           if (_availableSubjects.length > 2) ...[
@@ -352,6 +316,51 @@ class _StudentProgressChartState extends State<StudentProgressChart>
             ],
           ],
         ],
+      );
+
+    if (widget.embedded) return chartBody;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AdminArcticPalette.cardBorder),
+        boxShadow: AdminArcticPalette.cardShadow,
+      ),
+      padding: const EdgeInsets.all(18),
+      child: chartBody,
+    );
+  }
+
+  Widget _buildTrendBadge(List<ProgressPoint> points) {
+    final improving = points.last.percentage >= points.first.percentage;
+    final badgeColor = improving
+        ? AdminArcticPalette.success
+        : AdminArcticPalette.warning;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: badgeColor.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            improving ? AppIcons.arrowUp : AppIcons.arrowDown,
+            size: 13,
+            color: badgeColor,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            '${(points.last.percentage - points.first.percentage).abs().toStringAsFixed(0)}%',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: badgeColor,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -483,33 +492,46 @@ class _StudentProgressChartState extends State<StudentProgressChart>
   }
 
   Widget _buildEmptyState() {
-    return Container(
+    final emptyContent = Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AdminArcticPalette.cardBorder),
-        boxShadow: AdminArcticPalette.cardShadow,
+        color: widget.embedded
+            ? AdminArcticPalette.innerPanelSurface
+            : Colors.white,
+        borderRadius: BorderRadius.circular(widget.embedded ? 14 : 20),
+        border: Border.all(
+          color: widget.embedded
+              ? AdminArcticPalette.innerPanelBorder
+              : AdminArcticPalette.cardBorder,
+        ),
+        boxShadow: widget.embedded ? null : AdminArcticPalette.cardShadow,
       ),
-      padding: const EdgeInsets.all(22),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(16),
-            decoration: const BoxDecoration(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
               color: AdminArcticPalette.frostWhite,
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AdminArcticPalette.segmentedBorder),
             ),
             child: const Icon(
               AppIcons.showChart,
               color: AdminArcticPalette.oceanBlue,
-              size: 34,
+              size: 24,
             ),
           ),
-          const SizedBox(height: 14),
-          const Text('No Progress Data Yet', style: AppTextStyles.cardTitle),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
           const Text(
-            'This student has not yet taken any tests. Once tests are attempted, a progress curve, accuracy analytics, and performance insights will appear here automatically.',
+            'No Progress Data Yet',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.cardTitle,
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Performance insights will appear once this student attempts a test.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12.5,
@@ -520,6 +542,7 @@ class _StudentProgressChartState extends State<StudentProgressChart>
         ],
       ),
     );
+    return emptyContent;
   }
 }
 

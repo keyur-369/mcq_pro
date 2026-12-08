@@ -1,33 +1,26 @@
 import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:flutter/services.dart';
+import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/pdf_export_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
-import 'package:mcq_test_app/core/widgets/app_section_title.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/core/widgets/formula_text.dart';
+import 'package:mcq_test_app/features/admin/screens/admin_dashboard.dart';
+import 'package:mcq_test_app/features/student/navigation/student_web_navigation.dart';
+import 'package:mcq_test_app/features/student/screens/student_dashboard.dart';
+import 'package:mcq_test_app/features/student/widgets/result_report_components.dart';
+import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
+import 'package:mcq_test_app/features/student/widgets/student_web_shell.dart';
+import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/models/test.dart';
-import 'package:mcq_test_app/features/student/screens/student_dashboard.dart';
-import 'package:mcq_test_app/features/teacher/screens/teacher_dashboard.dart';
-import 'package:mcq_test_app/features/admin/screens/admin_dashboard.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
-import 'package:mcq_test_app/core/widgets/app_lottie.dart';
 
 class ResultScreen extends StatefulWidget {
-  final int score;
-  final int total;
-  final List<Question> questions;
-  final Map<String, String> selectedAnswers;
-  final Test? test;
-  final String? studentName;
-  final String? rollNumber;
-  final bool? isTeacher;
-
   const ResultScreen({
     super.key,
     required this.score,
@@ -38,15 +31,44 @@ class ResultScreen extends StatefulWidget {
     this.studentName,
     this.rollNumber,
     this.isTeacher,
+    this.embeddedInShell = false,
+    this.onBackInShell,
+    this.showSubmissionSuccess = false,
+    this.studentInitialOverride,
+    this.onBackToDashboardOverride,
   });
+
+  final int score;
+  final int total;
+  final List<Question> questions;
+  final Map<String, String> selectedAnswers;
+  final Test? test;
+  final String? studentName;
+  final String? rollNumber;
+  final bool? isTeacher;
+  final bool embeddedInShell;
+  final VoidCallback? onBackInShell;
+
+  /// True only immediately following successful submission on [TestTakingScreen].
+  final bool showSubmissionSuccess;
+
+  @visibleForTesting
+  final String? studentInitialOverride;
+
+  @visibleForTesting
+  final VoidCallback? onBackToDashboardOverride;
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
 }
 
 class _ResultScreenState extends State<ResultScreen> {
+  static const double _mobileMaxWidth = 600.0;
+  static const double _maxContentWidth = 1100.0;
+
   bool _isDownloadingPdf = false;
   bool _isTeacher = false;
+  bool _isNavigatingBack = false;
   AppUser? _currentUserProfile;
 
   @override
@@ -80,7 +102,55 @@ class _ResultScreenState extends State<ResultScreen> {
     } catch (_) {}
   }
 
-  void _downloadSolutionsPdf() async {
+  String _resolvedStudentInitial() {
+    final override = widget.studentInitialOverride?.trim() ?? '';
+    if (override.isNotEmpty) return override[0].toUpperCase();
+    final passedName = widget.studentName?.trim() ?? '';
+    if (passedName.isNotEmpty) return passedName[0].toUpperCase();
+    final profName = _currentUserProfile?.name?.trim() ?? '';
+    if (profName.isNotEmpty) return profName[0].toUpperCase();
+    try {
+      final authName =
+          SupabaseService().currentUser?.userMetadata?['name']
+              ?.toString()
+              .trim() ??
+          '';
+      if (authName.isNotEmpty) return authName[0].toUpperCase();
+    } catch (_) {}
+    return 'S';
+  }
+
+  int _computeIncorrectCount() {
+    if (widget.questions.isEmpty ||
+        (widget.selectedAnswers.isEmpty && widget.score > 0)) {
+      return math.max(0, widget.total - widget.score);
+    }
+    int incorrect = 0;
+    for (final q in widget.questions) {
+      final ans = (widget.selectedAnswers[q.id] ?? '').trim();
+      if (ans.isNotEmpty && ans != q.correctAnswer) {
+        incorrect++;
+      }
+    }
+    return incorrect;
+  }
+
+  int _computeUnansweredCount() {
+    if (widget.questions.isEmpty ||
+        (widget.selectedAnswers.isEmpty && widget.score > 0)) {
+      return 0;
+    }
+    int unanswered = 0;
+    for (final q in widget.questions) {
+      final ans = (widget.selectedAnswers[q.id] ?? '').trim();
+      if (ans.isEmpty) {
+        unanswered++;
+      }
+    }
+    return unanswered;
+  }
+
+  Future<void> _downloadSolutionsPdf() async {
     setState(() => _isDownloadingPdf = true);
     try {
       final supabase = SupabaseService();
@@ -122,11 +192,12 @@ class _ResultScreenState extends State<ResultScreen> {
       );
 
       if (mounted) {
+        final tokens = ResultThemeTokens.resolve(context);
         if (filePath != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('🎉 Solution report saved: $filePath'),
-              backgroundColor: AppColors.success,
+              content: Text('Solution report saved: $filePath'),
+              backgroundColor: tokens.correctGreen,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -138,10 +209,11 @@ class _ResultScreenState extends State<ResultScreen> {
       }
     } catch (e) {
       if (mounted) {
+        final tokens = ResultThemeTokens.resolve(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('PDF generation failed: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: tokens.incorrectRed,
           ),
         );
       }
@@ -151,23 +223,31 @@ class _ResultScreenState extends State<ResultScreen> {
   }
 
   Future<void> _handleBackToDashboard() async {
+    if (_isNavigatingBack) return;
+    setState(() => _isNavigatingBack = true);
+
+    if (widget.onBackToDashboardOverride != null) {
+      widget.onBackToDashboardOverride!.call();
+      return;
+    }
+
     bool isTeacher = widget.isTeacher ?? _isTeacher;
     bool isAdmin = false;
     AppUser? profile = _currentUserProfile;
 
     if (!isTeacher) {
-      final user = SupabaseService().currentUser;
-      if (user != null) {
-        final metaRole = user.userMetadata?['role']
-            ?.toString()
-            .toLowerCase()
-            .trim();
-        if (metaRole == 'teacher') {
-          isTeacher = true;
-        } else if (metaRole == 'admin') {
-          isAdmin = true;
-        } else {
-          try {
+      try {
+        final user = SupabaseService().currentUser;
+        if (user != null) {
+          final metaRole = user.userMetadata?['role']
+              ?.toString()
+              .toLowerCase()
+              .trim();
+          if (metaRole == 'teacher') {
+            isTeacher = true;
+          } else if (metaRole == 'admin') {
+            isAdmin = true;
+          } else {
             profile ??= await SupabaseService().getUserProfile(user.id);
             if (profile != null) {
               if (profile.isTeacher) {
@@ -176,400 +256,366 @@ class _ResultScreenState extends State<ResultScreen> {
                 isAdmin = true;
               }
             }
-          } catch (_) {}
+          }
         }
-      }
+      } catch (_) {}
     }
 
     if (!mounted) return;
 
+    if (widget.onBackInShell != null) {
+      final nav = AppNavigationScope.read(context);
+      if (nav != null) {
+        nav.navigateStudent(const StudentWebLocation.dashboard());
+      } else {
+        widget.onBackInShell!.call();
+      }
+      return;
+    }
+
     if (isTeacher) {
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => TeacherDashboard(user: profile)),
+        MaterialPageRoute(
+          settings: const RouteSettings(name: '/teacher'),
+          builder: (_) => TeacherDashboard(user: profile),
+        ),
         (route) => false,
       );
     } else if (isAdmin) {
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => const AdminDashboard()),
+        MaterialPageRoute(
+          settings: const RouteSettings(name: '/admin'),
+          builder: (_) => const AdminDashboard(),
+        ),
         (route) => false,
       );
     } else {
+      final coordinator = AppNavigationScope.read(context);
+      final initialLoc = coordinator?.enterStudent(profile);
       Navigator.pushAndRemoveUntil(
         context,
-        MaterialPageRoute(builder: (_) => StudentDashboard(user: profile)),
+        MaterialPageRoute(
+          settings: RouteSettings(
+            name: initialLoc?.path ?? '/student/dashboard',
+          ),
+          builder: (_) => StudentDashboard(
+            user: profile,
+            initialLocation: initialLoc,
+          ),
+        ),
         (route) => false,
       );
     }
+  }
+
+  void _handleHeaderBack(bool isEmbedded) {
+    if (_isNavigatingBack) return;
+    if (widget.onBackInShell != null) {
+      widget.onBackInShell!.call();
+      return;
+    }
+    if (isEmbedded) {
+      AppNavigationScope.read(
+        context,
+      )?.navigateDestination(StudentWebDestination.performance);
+      return;
+    }
+    if (Navigator.canPop(context)) {
+      _isNavigatingBack = true;
+      Navigator.pop(context);
+      return;
+    }
+    _handleBackToDashboard();
   }
 
   @override
   Widget build(BuildContext context) {
     final percentage = widget.total == 0
         ? 0.0
-        : (widget.score / widget.total) * 100;
+        : (widget.score / widget.total) * 100.0;
+    final tokens = ResultThemeTokens.resolve(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isEmbedded =
+        widget.embeddedInShell || StudentWebShellScope.maybeOf(context) != null;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('Performance Report'),
-        automaticallyImplyLeading: false,
-        leading: Navigator.canPop(context)
-            ? IconButton(
-                icon: const Icon(AppIcons.backChevron),
-                onPressed: () => Navigator.pop(context),
-              )
-            : null,
-      ),
-      body: AppGradientBackground(
-        child: SafeArea(
-          child: AnimatedPage(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-              children: [
-                _buildScoreOverview(context, percentage),
-                const SizedBox(height: 20),
-                _buildAnalysisSummary(),
-                const SizedBox(height: 24),
+    Widget wrapBackground(Widget child) {
+      if (isDark) {
+        return ColoredBox(color: tokens.lightBlueBg, child: child);
+      }
+      return StudentArcticBackground(child: child);
+    }
 
-                if (_isTeacher) ...[
-                  // Download Test with Solutions Button (teachers/admins only)
-                  SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      onPressed: _isDownloadingPdf
-                          ? null
-                          : _downloadSolutionsPdf,
-                      icon: _isDownloadingPdf
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2.5,
-                              ),
-                            )
-                          : const Icon(AppIcons.pdf, size: 22),
-                      label: Text(
-                        _isDownloadingPdf
-                            ? 'Generating PDF...'
-                            : 'Download Test with Solutions',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 4,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewportWidth = MediaQuery.sizeOf(context).width;
+        final isMobile = isEmbedded
+            ? viewportWidth < _mobileMaxWidth
+            : constraints.maxWidth < _mobileMaxWidth;
 
-                // Back to Dashboard Button
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: OutlinedButton.icon(
-                    onPressed: _handleBackToDashboard,
-                    icon: const Icon(AppIcons.home, size: 20),
-                    label: const Text(
-                      'Back to Dashboard',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                    ),
+        final header = ResultReportHeader(
+          isMobile: isMobile,
+          embeddedInShell: isEmbedded,
+          studentInitial: _resolvedStudentInitial(),
+          maxWidth: _maxContentWidth,
+          onBack: () => _handleHeaderBack(isEmbedded),
+        );
+
+        final bodyContent = _buildReportBodyContent(
+          tokens: tokens,
+          percentage: percentage,
+          isMobile: isMobile,
+          isEmbedded: isEmbedded,
+        );
+
+        if (isEmbedded && !isMobile) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              const SizedBox(height: 16),
+              Expanded(
+                child: Scrollbar(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 28),
+                    child: bodyContent,
                   ),
                 ),
-                if (_isTeacher) ...[
-                  const SizedBox(height: 36),
+              ),
+            ],
+          );
+        }
 
-                  // Questions Review Header (teachers/admins only — hidden from students)
-                  Row(
-                    children: [
-                      const AppSectionTitle(title: 'Review Questions'),
-                      const Spacer(),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light,
+          child: Scaffold(
+            backgroundColor: tokens.lightBlueBg,
+            body: wrapBackground(
+              Column(
+                children: [
+                  header,
+                  Expanded(
+                    child: Scrollbar(
+                      child: SingleChildScrollView(
+                        padding: EdgeInsets.fromLTRB(
+                          isMobile ? 16 : 24,
+                          isMobile ? 16 : 18,
+                          isMobile ? 16 : 24,
+                          24,
                         ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          '${widget.questions.length} Qs',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.primary,
+                        child: SafeArea(
+                          top: false,
+                          bottom: isMobile,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: _maxContentWidth,
+                              ),
+                              child: bodyContent,
+                            ),
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-
-                  ListView.separated(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: widget.questions.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 16),
-                    itemBuilder: (context, index) {
-                      return _buildQuestionReview(
-                        context,
-                        widget.questions[index],
-                        index + 1,
-                      );
-                    },
+                    ),
                   ),
                 ],
-                const SizedBox(height: 32),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
-  Widget _buildScoreOverview(BuildContext context, double percentage) {
-    final remark = percentage >= 80
-        ? 'Exceptional Work!'
-        : (percentage >= 50 ? 'Good Effort!' : 'Keep Practicing!');
-    final remarkIcon = percentage >= 80
-        ? AppIcons.trophy
-        : (percentage >= 50 ? AppIcons.thumbUp : AppIcons.trendingUp);
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(28, 30, 28, 28),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: AppColors.primaryGradient,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(remarkIcon, color: Colors.white, size: 22),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        remark,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  (_isTeacher || widget.isTeacher == true)
-                      ? (widget.studentName != null &&
-                                widget.studentName!.trim().isNotEmpty
-                            ? '${widget.studentName} answered ${widget.score} out of ${widget.total} questions correctly.'
-                            : 'Student correctly answered ${widget.score} out of ${widget.total} questions.')
-                      : 'You correctly answered ${widget.score} out of ${widget.total} questions.',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 20),
-          SizedBox(
-            width: 136,
-            height: 136,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                // Behind the ring, and only when the result is worth marking.
-                // Sized past the ring so the rings can expand beyond it.
-                if (percentage >= 80)
-                  AppLottie(
-                    name: 'celebrate',
-                    fallbackIcon: AppIcons.trophy,
-                    size: 136,
-                    tone: Colors.white,
-                    semanticLabel: 'Well done',
-                  ),
-                SizedBox(
-                  width: 100,
-                  height: 100,
-                  child: CircularProgressIndicator(
-                    value: widget.total == 0 ? 0 : widget.score / widget.total,
-                    strokeWidth: 9,
-                    strokeCap: StrokeCap.round,
-                    backgroundColor: Colors.white.withValues(alpha: 0.2),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Colors.white,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${widget.score}/${widget.total}',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAnalysisSummary() {
-    return Row(
-      children: [
-        Expanded(
-          child: _statTile(
-            icon: AppIcons.checkCircle,
-            color: AppColors.success,
-            value: '${widget.score}',
-            label: 'Correct',
-          ),
-        ),
-        const SizedBox(width: 14),
-        Expanded(
-          child: _statTile(
-            icon: AppIcons.cancel,
-            color: AppColors.error,
-            value: '${widget.total - widget.score}',
-            label: 'Wrong',
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _statTile({
-    required IconData icon,
-    required Color color,
-    required String value,
-    required String label,
+  Widget _buildReportBodyContent({
+    required ResultThemeTokens tokens,
+    required double percentage,
+    required bool isMobile,
+    required bool isEmbedded,
   }) {
-    return AppCard(
-      color: color.withValues(alpha: 0.05),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: color,
+    final incorrectCount = _computeIncorrectCount();
+    final unansweredCount = _computeUnansweredCount();
+    final roundedAccuracy = percentage.round().clamp(0, 100);
+    final effectiveIsTeacher = widget.isTeacher ?? _isTeacher;
+    final sectionGap = isMobile ? 14.0 : 18.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.showSubmissionSuccess && !effectiveIsTeacher) ...[
+          ResultSubmissionBanner(isMobile: isMobile),
+          SizedBox(height: sectionGap),
+        ],
+        ResultScoreOverviewCard(
+          score: widget.score,
+          total: widget.total,
+          percentage: percentage,
+          isMobile: isMobile,
+          isTeacher: effectiveIsTeacher,
+          studentName: widget.studentName,
+          test: widget.test,
+        ),
+        SizedBox(height: sectionGap),
+        ResultStatsGrid(
+          totalQuestions: widget.total,
+          correctAnswers: widget.score,
+          incorrectAnswers: incorrectCount,
+          accuracyPercent: roundedAccuracy,
+          isMobile: isMobile,
+          unansweredCount: unansweredCount,
+        ),
+        SizedBox(height: sectionGap + 4),
+        if (effectiveIsTeacher) ...[
+          SizedBox(
+            width: isMobile ? double.infinity : null,
+            child: Center(
+              child: SizedBox(
+                width: isMobile ? double.infinity : 290,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: _isDownloadingPdf ? null : _downloadSolutionsPdf,
+                  icon: _isDownloadingPdf
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2.5,
+                          ),
+                        )
+                      : const Icon(AppIcons.pdf, size: 20),
+                  label: Text(
+                    _isDownloadingPdf
+                        ? 'Generating PDF...'
+                        : 'Download Test with Solutions',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: tokens.darkNavy,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                 ),
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        ResultBackToDashboardButton(
+          isMobile: isMobile,
+          isNavigating: _isNavigatingBack,
+          onPressed: _handleBackToDashboard,
+        ),
+        if (effectiveIsTeacher && widget.questions.isNotEmpty) ...[
+          const SizedBox(height: 28),
+          Row(
+            children: [
               Text(
-                label,
-                style: const TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                'Review Questions',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: tokens.primaryText,
+                  fontFamilyFallback: StudentArcticPalette.fontFallback,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: tokens.infoBlueBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: tokens.infoBlueBorder),
+                ),
+                child: Text(
+                  '${widget.questions.length} Qs',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: tokens.primaryTeal,
+                  ),
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 14),
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: widget.questions.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 14),
+            itemBuilder: (context, index) => _buildQuestionReview(
+              tokens: tokens,
+              question: widget.questions[index],
+              questionNumber: index + 1,
+            ),
+          ),
         ],
-      ),
+      ],
     );
   }
 
-  Widget _buildQuestionReview(
-    BuildContext context,
-    Question question,
-    int questionNumber,
-  ) {
+  Widget _buildQuestionReview({
+    required ResultThemeTokens tokens,
+    required Question question,
+    required int questionNumber,
+  }) {
     final userAnswer = widget.selectedAnswers[question.id];
     final isCorrect = userAnswer == question.correctAnswer;
     final isUnanswered = userAnswer == null || userAnswer.isEmpty;
 
-    Color statusColor = isCorrect
-        ? AppColors.success
-        : (isUnanswered ? AppColors.warning : AppColors.error);
-    String statusText = isCorrect
+    final Color statusColor = isCorrect
+        ? tokens.correctGreen
+        : (isUnanswered ? StudentArcticPalette.warningAmberText : tokens.incorrectRed);
+    final Color statusBg = isCorrect
+        ? tokens.correctBg
+        : (isUnanswered ? StudentArcticPalette.warningBackground : tokens.incorrectBg);
+    final String statusText = isCorrect
         ? 'Correct'
         : (isUnanswered ? 'Unanswered' : 'Incorrect');
-    IconData statusIcon = isCorrect
+    final IconData statusIcon = isCorrect
         ? AppIcons.checkCircle
         : (isUnanswered ? AppIcons.removeCircle : AppIcons.cancel);
 
-    return AppCard(
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: tokens.cardBackground,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: tokens.border),
+        boxShadow: tokens.cardShadow,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
                 width: 28,
                 height: 28,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.08),
+                  color: tokens.infoBlueBg,
                   shape: BoxShape.circle,
+                  border: Border.all(color: tokens.infoBlueBorder),
                 ),
                 child: Text(
                   '$questionNumber',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
                     fontSize: 12,
-                    color: AppColors.primary,
+                    color: tokens.primaryTeal,
                   ),
                 ),
               ),
@@ -579,7 +625,7 @@ class _ResultScreenState extends State<ResultScreen> {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.1),
+                  color: statusBg,
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
@@ -603,17 +649,19 @@ class _ResultScreenState extends State<ResultScreen> {
           const SizedBox(height: 14),
           FormulaText(
             question.questionText,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15.5,
               fontWeight: FontWeight.w600,
-              color: AppColors.textPrimary,
+              color: tokens.primaryText,
               height: 1.45,
+              fontFamilyFallback: StudentArcticPalette.fontFallback,
             ),
           ),
           if (question.imageUrl != null && question.imageUrl!.trim().isNotEmpty)
-            _buildQuestionImage(question.imageUrl!),
-          const SizedBox(height: 18),
+            _buildQuestionImage(question.imageUrl!, tokens: tokens),
+          const SizedBox(height: 16),
           _buildOptionRow(
+            tokens,
             'A',
             question.optionA,
             question.correctAnswer,
@@ -621,6 +669,7 @@ class _ResultScreenState extends State<ResultScreen> {
           ),
           const SizedBox(height: 8),
           _buildOptionRow(
+            tokens,
             'B',
             question.optionB,
             question.correctAnswer,
@@ -628,6 +677,7 @@ class _ResultScreenState extends State<ResultScreen> {
           ),
           const SizedBox(height: 8),
           _buildOptionRow(
+            tokens,
             'C',
             question.optionC,
             question.correctAnswer,
@@ -635,37 +685,36 @@ class _ResultScreenState extends State<ResultScreen> {
           ),
           const SizedBox(height: 8),
           _buildOptionRow(
+            tokens,
             'D',
             question.optionD,
             question.correctAnswer,
             userAnswer,
           ),
           if (question.explanation.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.primarySoft,
+                color: tokens.infoBlueBg,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.2),
-                ),
+                border: Border.all(color: tokens.infoBlueBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
                       Icon(
                         AppIcons.lightbulb,
-                        color: AppColors.primary,
+                        color: tokens.primaryTeal,
                         size: 18,
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text(
                         'Explanation & Solution',
                         style: TextStyle(
-                          color: AppColors.primary,
+                          color: tokens.primaryTeal,
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
                         ),
@@ -675,10 +724,11 @@ class _ResultScreenState extends State<ResultScreen> {
                   const SizedBox(height: 6),
                   FormulaText(
                     question.explanation,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: tokens.secondaryText,
                       height: 1.5,
                       fontSize: 13.5,
+                      fontFamilyFallback: StudentArcticPalette.fontFallback,
                     ),
                   ),
                 ],
@@ -691,6 +741,7 @@ class _ResultScreenState extends State<ResultScreen> {
   }
 
   Widget _buildOptionRow(
+    ResultThemeTokens tokens,
     String key,
     String text,
     String correct,
@@ -699,20 +750,20 @@ class _ResultScreenState extends State<ResultScreen> {
     final isCorrect = key == correct;
     final isSelected = key == user;
 
-    Color bgColor = AppColors.background;
-    Color borderColor = AppColors.border;
-    Color textColor = AppColors.textSecondary;
+    Color bgColor = tokens.softBlueSurface;
+    Color borderColor = tokens.border;
+    Color textColor = tokens.secondaryText;
     IconData? icon;
 
     if (isCorrect) {
-      bgColor = AppColors.success.withValues(alpha: 0.05);
-      borderColor = AppColors.success;
-      textColor = AppColors.success;
+      bgColor = tokens.correctBg;
+      borderColor = tokens.correctGreen;
+      textColor = tokens.correctGreen;
       icon = AppIcons.checkCircle;
     } else if (isSelected) {
-      bgColor = AppColors.error.withValues(alpha: 0.05);
-      borderColor = AppColors.error;
-      textColor = AppColors.error;
+      bgColor = tokens.incorrectBg;
+      borderColor = tokens.incorrectRed;
+      textColor = tokens.incorrectRed;
       icon = AppIcons.cancel;
     }
 
@@ -757,6 +808,7 @@ class _ResultScreenState extends State<ResultScreen> {
                 fontWeight: (isCorrect || isSelected)
                     ? FontWeight.w700
                     : FontWeight.w500,
+                fontFamilyFallback: StudentArcticPalette.fontFallback,
               ),
             ),
           ),
@@ -769,7 +821,10 @@ class _ResultScreenState extends State<ResultScreen> {
     );
   }
 
-  Widget _buildQuestionImage(String imageSource) {
+  Widget _buildQuestionImage(
+    String imageSource, {
+    required ResultThemeTokens tokens,
+  }) {
     Widget imgWidget;
     final trimmed = imageSource.trim();
     if (trimmed.startsWith('data:image')) {
@@ -778,7 +833,7 @@ class _ResultScreenState extends State<ResultScreen> {
       try {
         final bytes = base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
         imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (e) {
+      } catch (_) {
         return const SizedBox.shrink();
       }
     } else if (trimmed.startsWith('http://') ||
@@ -786,10 +841,16 @@ class _ResultScreenState extends State<ResultScreen> {
       imgWidget = CachedNetworkImage(
         imageUrl: trimmed,
         fit: BoxFit.contain,
-        placeholder: (_, __) =>
-            const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        errorWidget: (_, __, ___) =>
-            const Icon(AppIcons.brokenImage, color: AppColors.textMuted),
+        placeholder: (_, _) => Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: tokens.primaryTeal,
+          ),
+        ),
+        errorWidget: (_, _, _) => Icon(
+          AppIcons.brokenImage,
+          color: tokens.secondaryText,
+        ),
       );
     } else if (trimmed.length > 50 && !trimmed.contains(' ')) {
       try {
@@ -807,9 +868,9 @@ class _ResultScreenState extends State<ResultScreen> {
       constraints: const BoxConstraints(maxHeight: 200),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: tokens.cardBackground,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: tokens.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: Center(child: imgWidget),
