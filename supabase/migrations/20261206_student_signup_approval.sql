@@ -285,29 +285,33 @@ BEGIN
     ''
   );
 
-  -- Insert identity row
+  -- Insert identity row (handle both UUID and legacy TEXT auth.identities.id)
   BEGIN
     INSERT INTO auth.identities (
       id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at
     ) VALUES (
-      gen_random_uuid()::text,
+      gen_random_uuid(),
       v_user_id,
       jsonb_build_object('sub', v_user_id::text, 'email', v_req.email),
       'email',
-      v_req.email,
+      v_user_id::text,
       now(), now(), now()
     );
   EXCEPTION WHEN OTHERS THEN
-    INSERT INTO auth.identities (
-      id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at
-    ) VALUES (
-      v_user_id::text,
-      v_user_id,
-      jsonb_build_object('sub', v_user_id::text, 'email', v_req.email),
-      'email',
-      v_user_id::text,
-      now(), now(), now()
-    );
+    BEGIN
+      INSERT INTO auth.identities (
+        id, user_id, identity_data, provider, provider_id, last_sign_in_at, created_at, updated_at
+      ) VALUES (
+        gen_random_uuid()::text,
+        v_user_id,
+        jsonb_build_object('sub', v_user_id::text, 'email', v_req.email),
+        'email',
+        v_req.email,
+        now(), now(), now()
+      );
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
   END;
 
   -- Insert into public.users
@@ -340,7 +344,7 @@ BEGIN
     academic_year = EXCLUDED.academic_year,
     is_active = true;
 
-  -- Insert into public.student_enrollments
+  -- Insert or sync public.student_enrollments
   INSERT INTO public.student_enrollments (
     student_id, institution, academic_year, standard, division, medium, student_group, roll_no
   ) VALUES (
@@ -353,7 +357,13 @@ BEGIN
     v_req.student_group,
     v_roll_no
   )
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT (student_id, academic_year) DO UPDATE SET
+    institution = EXCLUDED.institution,
+    standard = EXCLUDED.standard,
+    division = EXCLUDED.division,
+    medium = EXCLUDED.medium,
+    student_group = EXCLUDED.student_group,
+    roll_no = EXCLUDED.roll_no;
 
   UPDATE public.student_signup_requests
   SET
