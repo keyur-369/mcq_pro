@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 
 class TestSendChoice {
   final bool isInstant;
@@ -27,8 +27,8 @@ class TestScheduleHelper {
         ? DateTime(initial.year, initial.month, initial.day)
         : today;
 
-    final pickedDate = await showDatePicker(
-      context: context,
+    final pickedDate = await showTeacherArcticDatePicker(
+      context,
       initialDate: initialDate,
       firstDate: today,
       lastDate: DateTime(now.year + 2, 12, 31),
@@ -40,8 +40,8 @@ class TestScheduleHelper {
         ? initial
         : now.add(const Duration(minutes: 10));
 
-    final pickedTime = await showTimePicker(
-      context: context,
+    final pickedTime = await showTeacherArcticTimePicker(
+      context,
       initialTime: TimeOfDay.fromDateTime(defaultTimeDt),
       helpText: 'Select Test Start Time',
     );
@@ -56,14 +56,10 @@ class TestScheduleHelper {
     );
 
     if (!combined.isAfter(DateTime.now())) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Past date or time cannot be selected. Please choose a future time.',
-          ),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
+      showTeacherToast(
+        context,
+        'Past date or time cannot be selected. Please choose a future time.',
+        isError: true,
       );
       return null;
     }
@@ -72,7 +68,7 @@ class TestScheduleHelper {
   }
 }
 
-/// Dialog shown when clicking "Send to Class Chat" with 2 choices:
+/// Dialog shown when publishing/sending a test with 2 choices:
 /// Instant or Schedule (with future-only date & time picker).
 class TestSendModeDialog extends StatefulWidget {
   final DateTime? initialSchedule;
@@ -115,209 +111,289 @@ class _TestSendModeDialogState extends State<TestSendModeDialog> {
     }
   }
 
+  void _confirmSchedule() {
+    if (_scheduledAt == null) return;
+    if (!_scheduledAt!.isAfter(DateTime.now())) {
+      showTeacherToast(
+        context,
+        'Selected time has passed. Please choose a future time.',
+        isError: true,
+      );
+      return;
+    }
+    Navigator.pop(
+      context,
+      TestSendChoice(isInstant: false, scheduledAt: _scheduledAt),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Dialog(
       backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Container(
-        padding: const EdgeInsets.all(22),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.18),
-              blurRadius: 24,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: TeacherArcticPalette.cardBackground,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: TeacherArcticPalette.cardBorder),
+            boxShadow: TeacherArcticPalette.dialogShadow,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    AppIcons.send,
-                    color: AppColors.primary,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Send Test to Students',
-                        style: AppTextStyles.sectionTitle,
-                      ),
-                      Text(
-                        'Choose when students can start this test',
-                        style: AppTextStyles.caption,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            if (_scheduledAt != null) ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.secondary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: AppColors.secondary.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Row(
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      AppIcons.eventAvailable,
-                      color: AppColors.secondary,
-                      size: 22,
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: TeacherArcticPalette.lightCyan,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: TeacherArcticPalette.cardBorder,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        AppIcons.send,
+                        color: TeacherArcticPalette.primaryTeal,
+                        size: 21,
+                      ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                    const SizedBox(width: 12),
+                    const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Scheduled Start Time',
+                          Text(
+                            'Send Test to Students',
                             style: TextStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
+                              fontSize: 17.5,
+                              fontWeight: FontWeight.w800,
+                              color: TeacherArcticPalette.primaryText,
+                              fontFamilyFallback:
+                                  TeacherArcticPalette.fontFallback,
                             ),
                           ),
+                          SizedBox(height: 2),
                           Text(
-                            TestScheduleHelper.formatDateTime(_scheduledAt!),
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
+                            'Choose when students can start this test',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: TeacherArcticPalette.secondaryText,
+                              fontFamilyFallback:
+                                  TeacherArcticPalette.fontFallback,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    TextButton(
-                      onPressed: _pickSchedule,
-                      child: const Text('Change'),
+                    IconButton(
+                      onPressed: () => Navigator.pop(context, null),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: TeacherArcticPalette.secondaryText,
+                      ),
+                      tooltip: 'Close',
+                      visualDensity: VisualDensity.compact,
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed: () {
-                  if (!_scheduledAt!.isAfter(DateTime.now())) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Selected time has passed. Please choose a future time.',
+                const SizedBox(height: 18),
+                if (_scheduledAt != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.softSurface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: TeacherArcticPalette.primaryTeal.withValues(
+                          alpha: 0.35,
                         ),
-                        backgroundColor: AppColors.error,
                       ),
-                    );
-                    return;
-                  }
-                  Navigator.pop(
-                    context,
-                    TestSendChoice(isInstant: false, scheduledAt: _scheduledAt),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.secondary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: TeacherArcticPalette.lightCyan,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            AppIcons.eventAvailable,
+                            color: TeacherArcticPalette.primaryTeal,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Scheduled Start Time',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: TeacherArcticPalette.secondaryText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                TestScheduleHelper.formatDateTime(
+                                  _scheduledAt!,
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: TeacherArcticPalette.primaryNavy,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _pickSchedule,
+                          style: TextButton.styleFrom(
+                            foregroundColor: TeacherArcticPalette.primaryTeal,
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                          child: const Text('Change'),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                icon: const Icon(AppIcons.scheduleSend, size: 18),
-                label: const Text(
-                  'Confirm Schedule & Send',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => Navigator.pop(
-                      context,
-                      const TestSendChoice(isInstant: true),
-                    ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: _confirmSchedule,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: TeacherArcticPalette.primaryBlue,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      elevation: 0,
+                      minimumSize: const Size(0, 46),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    icon: const Icon(AppIcons.flashOn, size: 18),
+                    icon: const Icon(AppIcons.scheduleSend, size: 18),
                     label: const Text(
-                      'Instant',
+                      'Confirm Schedule & Send',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _pickSchedule,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.secondary,
-                      side: const BorderSide(
-                        color: AppColors.secondary,
-                        width: 1.5,
+                  const SizedBox(height: 14),
+                  const Row(
+                    children: [
+                      Expanded(
+                        child: Divider(color: TeacherArcticPalette.cardBorder),
                       ),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          'OR',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: TeacherArcticPalette.secondaryText,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: Divider(color: TeacherArcticPalette.cardBorder),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => Navigator.pop(
+                          context,
+                          const TestSendChoice(isInstant: true),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeacherArcticPalette.primaryTeal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(AppIcons.flashOn, size: 18),
+                        label: const Text(
+                          'Instant',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
                       ),
                     ),
-                    icon: const Icon(AppIcons.schedule, size: 18),
-                    label: Text(
-                      _scheduledAt == null ? 'Schedule' : 'Reschedule',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _pickSchedule,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: TeacherArcticPalette.primaryNavy,
+                          backgroundColor: TeacherArcticPalette.softSurface,
+                          side: const BorderSide(
+                            color: TeacherArcticPalette.primaryTeal,
+                            width: 1.4,
+                          ),
+                          minimumSize: const Size(0, 46),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(AppIcons.schedule, size: 18),
+                        label: Text(
+                          _scheduledAt == null ? 'Schedule' : 'Reschedule',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                          ),
+                        ),
                       ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, null),
+                  style: TextButton.styleFrom(
+                    foregroundColor: TeacherArcticPalette.secondaryText,
+                  ),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13.5,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => Navigator.pop(context, null),
-              child: const Text(
-                'Cancel',
-                style: TextStyle(
-                  color: AppColors.textSecondary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

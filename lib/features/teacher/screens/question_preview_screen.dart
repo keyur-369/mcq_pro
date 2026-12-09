@@ -6,20 +6,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:mcq_test_app/core/services/ai_generator_service.dart';
+import 'package:mcq_test_app/core/services/pdf_export_service.dart';
 import 'package:mcq_test_app/core/services/reaction_diagram_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/services/pdf_export_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/core/widgets/formula_text.dart';
 import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/models/test.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class QuestionPreviewScreen extends StatefulWidget {
   final Test test;
@@ -62,11 +60,10 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
 
   void _saveTest(TestStatus status) async {
     if (_questions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cannot save or publish a test with 0 questions.'),
-          backgroundColor: AppColors.error,
-        ),
+      showTeacherToast(
+        context,
+        'Cannot save or publish a test with 0 questions.',
+        isError: true,
       );
       return;
     }
@@ -152,27 +149,9 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         if (status == TestStatus.published && !wasAlreadyPublished) {
           _showPublishSuccessDialog(savedTest);
         } else if (status == TestStatus.published && wasAlreadyPublished) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('✅ Test changes saved!'),
-              backgroundColor: AppColors.success,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          );
+          showTeacherToast(context, 'Test changes saved!', isSuccess: true);
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('📝 Saved as draft'),
-              backgroundColor: AppColors.secondary,
-              behavior: SnackBarBehavior.floating,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-          );
+          showTeacherToast(context, 'Saved as draft');
           if (widget.test.id.isNotEmpty) {
             Navigator.pop(context, true);
           } else {
@@ -182,12 +161,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to save: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        showTeacherToast(context, 'Failed to save: $e', isError: true);
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -219,134 +193,146 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     );
   }
 
+  Future<void> _handleBack() async {
+    if (!_hasUnsavedChanges) {
+      Navigator.pop(context);
+      return;
+    }
+    final discard = await TeacherConfirmDialog.show(
+      context,
+      icon: AppIcons.warning,
+      title: 'Discard Unsaved Changes?',
+      message: 'You have unsaved edits to this test. Leave without saving?',
+      confirmLabel: 'Discard',
+      destructive: true,
+    );
+    if (discard && mounted) {
+      Navigator.pop(context);
+    }
+  }
+
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: const Text('Review Questions'),
-        leading: IconButton(
-          icon: const Icon(AppIcons.backChevron, size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        actions: [
-          if (_questions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    'Q ${_safeSelectedIndex + 1} / ${_questions.length}',
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
+    final subtitle = _questions.isEmpty
+        ? 'Add questions to get started'
+        : '${_questions.length} MCQs • ${_test.duration} mins • ${_test.subject}';
+
+    return PopScope(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Stack(
+        children: [
+          TeacherPageScaffold(
+            title: 'Review Questions',
+            subtitle: subtitle,
+            headerIcon: AppIcons.quiz,
+            maxContentWidth: 1320,
+            onBack: _handleBack,
+            actions: [
+              if (_hasUnsavedChanges)
+                const Padding(
+                  padding: EdgeInsets.only(right: 8),
+                  child: Center(
+                    child: TeacherStatusBadge(
+                      label: 'Unsaved',
+                      foreground: TeacherArcticPalette.warningAmber,
+                      background: TeacherArcticPalette.warningBg,
+                      borderColor: TeacherArcticPalette.warningBorder,
                     ),
                   ),
                 ),
-              ),
+              if (_questions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: Center(
+                    child: TeacherStatusBadge(
+                      label: 'Q ${_safeSelectedIndex + 1} / ${_questions.length}',
+                      foreground: TeacherArcticPalette.primaryNavy,
+                      background: TeacherArcticPalette.lightCyan,
+                    ),
+                  ),
+                ),
+            ],
+            bottomNavigationBar: _buildBottomBar(),
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 860;
+
+                if (_questions.isEmpty) {
+                  return ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      _buildSummaryHeader(compact: !isWide),
+                      const SizedBox(height: 14),
+                      _buildMetaActionBar(),
+                      const SizedBox(height: 20),
+                      _buildEmptyQuestionsState(),
+                    ],
+                  );
+                }
+
+                final activeIndex = _safeSelectedIndex;
+
+                if (isWide) {
+                  return Column(
+                    children: [
+                      _buildSummaryHeader(compact: false),
+                      const SizedBox(height: 14),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                flex: 7,
+                                child: _buildActiveQuestionPane(
+                                  _questions[activeIndex],
+                                  activeIndex,
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              SizedBox(
+                                width: constraints.maxWidth >= 1150
+                                    ? 360
+                                    : 300,
+                                child: _buildQuestionListSidebar(activeIndex),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                  child: Column(
+                    children: [
+                      _buildSummaryHeader(compact: true),
+                      const SizedBox(height: 10),
+                      _buildMobileQuestionStrip(activeIndex),
+                      const SizedBox(height: 10),
+                      Expanded(
+                        child: _buildActiveQuestionPane(
+                          _questions[activeIndex],
+                          activeIndex,
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
+          ),
+          if (_isLoading) _buildLoadingOverlay(),
         ],
       ),
-      body: AppGradientBackground(
-        child: Stack(
-          children: [
-            SafeArea(
-              child: AnimatedPage(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 860;
-                    final hPad = isWide ? 24.0 : 14.0;
-
-                    if (_questions.isEmpty) {
-                      return ListView(
-                        padding: EdgeInsets.fromLTRB(hPad, 12, hPad, 24),
-                        children: [
-                          _buildSummaryHeader(compact: !isWide),
-                          const SizedBox(height: 14),
-                          _buildMetaActionBar(),
-                          const SizedBox(height: 24),
-                          _buildEmptyQuestionsState(),
-                        ],
-                      );
-                    }
-
-                    final activeIndex = _safeSelectedIndex;
-
-                    if (isWide) {
-                      return Padding(
-                        padding: EdgeInsets.fromLTRB(hPad, 10, hPad, 12),
-                        child: Column(
-                          children: [
-                            _buildSummaryHeader(compact: true),
-                            const SizedBox(height: 12),
-                            Expanded(
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // LEFT PANE: Active Question + Options + Correct Answer Selector
-                                  Expanded(
-                                    flex: 7,
-                                    child: _buildActiveQuestionPane(
-                                      _questions[activeIndex],
-                                      activeIndex,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  // RIGHT PANE: All MCQ Questions List
-                                  SizedBox(
-                                    width: constraints.maxWidth >= 1150
-                                        ? 360
-                                        : 300,
-                                    child: _buildQuestionListSidebar(
-                                      activeIndex,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-
-                    // MOBILE / NARROW RESPONSIVE LAYOUT
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(hPad, 8, hPad, 8),
-                      child: Column(
-                        children: [
-                          _buildSummaryHeader(compact: true),
-                          const SizedBox(height: 10),
-                          _buildMobileQuestionStrip(activeIndex),
-                          const SizedBox(height: 10),
-                          Expanded(
-                            child: _buildActiveQuestionPane(
-                              _questions[activeIndex],
-                              activeIndex,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            if (_isLoading) _buildLoadingOverlay(),
-          ],
-        ),
-      ),
-      bottomNavigationBar: _buildBottomBar(),
     );
   }
 
@@ -364,36 +350,30 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             _metaChip(
               AppIcons.quiz,
               '${_questions.length} Questions',
-              AppColors.primary,
+              TeacherArcticPalette.primaryTeal,
             ),
             _metaChip(
               AppIcons.timer,
               '${_test.duration} min',
-              AppColors.success,
+              TeacherArcticPalette.successGreen,
             ),
           ],
         ),
-        TextButton.icon(
+        OutlinedButton.icon(
           onPressed: () => _showQuestionEditorSheet(),
-          icon: const Icon(
-            AppIcons.addCircleOutline,
-            size: 16,
-            color: AppColors.primary,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: TeacherArcticPalette.primaryTeal,
+            backgroundColor: TeacherArcticPalette.cardBackground,
+            side: const BorderSide(color: TeacherArcticPalette.cardBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
+            ),
           ),
+          icon: const Icon(AppIcons.addCircleOutline, size: 16),
           label: const Text(
             'Add Question',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
-          ),
-          style: TextButton.styleFrom(
-            backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
           ),
         ),
       ],
@@ -402,17 +382,17 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
 
   Widget _metaChip(IconData icon, String label, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 14, color: color),
-          const SizedBox(width: 5),
+          const SizedBox(width: 6),
           Text(
             label,
             style: TextStyle(
@@ -427,39 +407,12 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   }
 
   Widget _buildEmptyQuestionsState() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          const Icon(AppIcons.quiz, size: 40, color: AppColors.textMuted),
-          const SizedBox(height: 12),
-          const Text(
-            'No questions in this test',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Add at least one question before saving or publishing.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 16),
-          ElevatedButton.icon(
-            onPressed: () => _showQuestionEditorSheet(),
-            icon: const Icon(AppIcons.add, size: 18),
-            label: const Text('Add New Question'),
-          ),
-        ],
-      ),
+    return TeacherEmptyStatePanel(
+      icon: AppIcons.quiz,
+      title: 'No questions in this test',
+      message: 'Add at least one MCQ before saving or publishing.',
+      actionLabel: 'Add New Question',
+      onAction: () => _showQuestionEditorSheet(),
     );
   }
 
@@ -469,23 +422,26 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     return Container(
       padding: EdgeInsets.all(compact ? 14 : 18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [AppColors.primary, AppColors.primary.withValues(alpha: 0.8)],
+        gradient: const LinearGradient(
+          colors: [
+            TeacherArcticPalette.primaryNavy,
+            TeacherArcticPalette.primaryBlue,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.2),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Left: subject + topic
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,125 +453,135 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         (_test.title != null && _test.title!.isNotEmpty)
                             ? _test.title!
                             : _test.subject,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 18,
-                          letterSpacing: -0.3,
+                          fontWeight: FontWeight.w800,
+                          fontSize: compact ? 16.5 : 18,
+                          letterSpacing: -0.2,
+                          fontFamilyFallback:
+                              TeacherArcticPalette.fontFallback,
                         ),
                       ),
                     ),
-                    IconButton(
-                      onPressed: _showEditTestDialog,
-                      tooltip: 'Edit Test Details',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Icon(
-                          AppIcons.edit,
-                          color: Colors.white,
-                          size: 16,
+                    const SizedBox(width: 8),
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(9),
+                      child: InkWell(
+                        onTap: _showEditTestDialog,
+                        borderRadius: BorderRadius.circular(9),
+                        mouseCursor: SystemMouseCursors.click,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                AppIcons.edit,
+                                color: Colors.white,
+                                size: 14,
+                              ),
+                              if (!compact) ...[
+                                const SizedBox(width: 5),
+                                const Text(
+                                  'Edit Details',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
                 if (_test.topic.isNotEmpty) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
                   Text(
                     (_test.title != null && _test.title!.isNotEmpty)
-                        ? '${_test.subject}: ${_test.topic}'
+                        ? '${_test.subject} • ${_test.topic}'
                         : _test.topic,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.75),
-                      fontSize: 13,
+                    style: const TextStyle(
+                      color: TeacherArcticPalette.lightCyan,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
                 const SizedBox(height: 10),
-                // Test code chip
-                GestureDetector(
-                  onTap: () {
-                    if (_test.testCode != null) {
-                      Clipboard.setData(
-                        ClipboardData(text: _test.testCode!),
-                      );
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('Test code copied!'),
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          duration: const Duration(seconds: 1),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    InkWell(
+                      onTap: () {
+                        if (_test.testCode != null) {
+                          Clipboard.setData(
+                            ClipboardData(text: _test.testCode!),
+                          );
+                          showTeacherToast(context, 'Test code copied!');
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(9),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
                         ),
-                      );
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.4),
-                        width: 1,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(9),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.34),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              AppIcons.vpnKey,
+                              color: TeacherArcticPalette.lightCyan,
+                              size: 13.5,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _test.testCode ?? 'N/A',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                                letterSpacing: 1.6,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Icon(
+                              AppIcons.copy,
+                              color: TeacherArcticPalette.lightCyan,
+                              size: 13,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          AppIcons.vpnKey,
-                          color: Colors.white,
-                          size: 14,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          _test.testCode ?? 'N/A',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            letterSpacing: 2,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Icon(
-                          AppIcons.copy,
-                          color: Colors.white70,
-                          size: 13,
-                        ),
-                      ],
+                    _whiteBadge(
+                      'Std ${_test.studentClass}${(_test.division ?? '').isNotEmpty ? "-${_test.division}" : ""}',
                     ),
-                  ),
+                    _whiteBadge(_test.level.toUpperCase()),
+                    _whiteBadge(_test.medium.toUpperCase()),
+                  ],
                 ),
               ],
             ),
-          ),
-
-          const SizedBox(width: 8),
-          // Right: class + level badges
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _whiteBadge('Std ${_test.studentClass}'),
-              const SizedBox(height: 6),
-              _whiteBadge(_test.level.toUpperCase()),
-              const SizedBox(height: 6),
-              _whiteBadge(_test.medium.toUpperCase()),
-            ],
           ),
         ],
       ),
@@ -624,10 +590,11 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
 
   Widget _whiteBadge(String label) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.2),
+        color: Colors.white.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: Text(
         label,
@@ -635,7 +602,6 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
           color: Colors.white,
           fontSize: 11,
           fontWeight: FontWeight.w700,
-          letterSpacing: 0.5,
         ),
       ),
     );
@@ -644,34 +610,27 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   // ── Left Pane: Active Question & Options Editor ───────────────────────────
 
   Widget _buildActiveQuestionPane(Question question, int index) {
-    final correctLetter = question.correctAnswer; // 'A','B','C','D'
+    final correctLetter = question.correctAnswer;
     final hasImage =
         question.imageUrl != null && question.imageUrl!.trim().isNotEmpty;
 
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
       ),
       child: Column(
         children: [
-          // Top toolbar: Q number, Prev/Next, Edit, Delete
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.05),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
+            decoration: const BoxDecoration(
+              color: TeacherArcticPalette.softSurface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              border: Border(
+                bottom: BorderSide(color: TeacherArcticPalette.cardBorder),
               ),
-              border: const Border(bottom: BorderSide(color: AppColors.border)),
             ),
             child: Row(
               children: [
@@ -681,8 +640,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(12),
+                    color: TeacherArcticPalette.primaryTeal,
+                    borderRadius: BorderRadius.circular(9),
                   ),
                   child: Text(
                     'Question ${index + 1}',
@@ -694,26 +653,11 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                   ),
                 ),
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.success.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: AppColors.success.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Text(
-                    'Answer: $correctLetter',
-                    style: const TextStyle(
-                      color: AppColors.success,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
+                TeacherStatusBadge(
+                  label: 'Answer: $correctLetter',
+                  foreground: TeacherArcticPalette.successGreen,
+                  background: TeacherArcticPalette.successBg,
+                  borderColor: TeacherArcticPalette.successBorder,
                 ),
                 const Spacer(),
                 IconButton(
@@ -740,7 +684,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                   icon: const Icon(
                     AppIcons.edit,
                     size: 18,
-                    color: AppColors.primary,
+                    color: TeacherArcticPalette.primaryTeal,
                   ),
                 ),
                 IconButton(
@@ -750,17 +694,15 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                   icon: const Icon(
                     AppIcons.deleteOutline,
                     size: 19,
-                    color: AppColors.error,
+                    color: TeacherArcticPalette.errorRed,
                   ),
                 ),
               ],
             ),
           ),
-
-          // Scrollable question, diagram, correct answer selector, options
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -769,18 +711,15 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                     style: const TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
+                      color: TeacherArcticPalette.primaryText,
                       height: 1.5,
                     ),
                   ),
-
                   if (hasImage) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     _buildQuestionImage(question.imageUrl!),
                   ],
-
-                  // Diagram action chips
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 6,
@@ -791,92 +730,70 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                             question.questionText,
                             question.explanation,
                           ))
-                        TextButton.icon(
+                        OutlinedButton.icon(
                           onPressed: () => _autoGenerateDiagram(index),
-                          icon: const Icon(
-                            AppIcons.autoAwesome,
-                            size: 15,
-                            color: Color(0xFF4F46E5),
-                          ),
+                          icon: const Icon(AppIcons.autoAwesome, size: 15),
                           label: Text(
                             hasImage
                                 ? 'Regenerate Diagram'
                                 : 'Auto-Generate Diagram',
                             style: const TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF4F46E5),
                             ),
                           ),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: TeacherArcticPalette.primaryBlue,
+                            backgroundColor: TeacherArcticPalette.lightCyan,
+                            side: const BorderSide(
+                              color: TeacherArcticPalette.cardBorder,
                             ),
                             visualDensity: VisualDensity.compact,
-                            backgroundColor: const Color(0xFFEEF2FF),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                              side: const BorderSide(
-                                color: Color(0xFFC7D2FE),
-                                width: 0.8,
-                              ),
-                            ),
                           ),
                         ),
-                      TextButton.icon(
+                      OutlinedButton.icon(
                         onPressed: () => _pickImageForQuestion(index),
                         icon: Icon(
                           hasImage
                               ? AppIcons.photoLibrary
                               : AppIcons.uploadFile,
                           size: 15,
-                          color: AppColors.textSecondary,
                         ),
                         label: Text(
                           hasImage ? 'Change Image' : 'Upload Image',
-                          style: AppTextStyles.captionStrong,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: TeacherArcticPalette.primaryText,
+                          backgroundColor: TeacherArcticPalette.softSurface,
+                          side: const BorderSide(
+                            color: TeacherArcticPalette.cardBorder,
                           ),
                           visualDensity: VisualDensity.compact,
-                          backgroundColor: Colors.grey.withValues(alpha: 0.08),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
                         ),
                       ),
                       if (widget.pdfPageImages != null &&
                           widget.pdfPageImages!.isNotEmpty)
-                        TextButton.icon(
+                        OutlinedButton.icon(
                           onPressed: () => _cropFromPdfPage(index),
-                          icon: const Icon(
-                            AppIcons.image,
-                            size: 15,
-                            color: AppColors.primary,
-                          ),
+                          icon: const Icon(AppIcons.image, size: 15),
                           label: const Text(
                             'Crop from PDF',
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
                             ),
                           ),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: TeacherArcticPalette.primaryTeal,
+                            backgroundColor: TeacherArcticPalette.lightCyan,
+                            side: const BorderSide(
+                              color: TeacherArcticPalette.cardBorder,
                             ),
                             visualDensity: VisualDensity.compact,
-                            backgroundColor:
-                                AppColors.primary.withValues(alpha: 0.08),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
                           ),
                         ),
                       if (hasImage)
@@ -884,7 +801,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                           icon: const Icon(
                             AppIcons.deleteOutline,
                             size: 18,
-                            color: AppColors.error,
+                            color: TeacherArcticPalette.errorRed,
                           ),
                           onPressed: () {
                             setState(() {
@@ -899,10 +816,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         ),
                     ],
                   ),
-
                   const SizedBox(height: 16),
-
-                  // Prominent Correct Answer Selector Banner
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
@@ -910,10 +824,10 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       vertical: 10,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.success.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(14),
+                      color: TeacherArcticPalette.successBg,
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: AppColors.success.withValues(alpha: 0.35),
+                        color: TeacherArcticPalette.successBorder,
                       ),
                     ),
                     child: Wrap(
@@ -922,13 +836,13 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       crossAxisAlignment: WrapCrossAlignment.center,
                       alignment: WrapAlignment.spaceBetween,
                       children: [
-                        Row(
+                        const Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: const [
+                          children: [
                             Icon(
                               AppIcons.checkCircle,
-                              size: 18,
-                              color: AppColors.success,
+                              size: 17,
+                              color: TeacherArcticPalette.successGreen,
                             ),
                             SizedBox(width: 8),
                             Text(
@@ -936,7 +850,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                               style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w800,
-                                color: AppColors.textPrimary,
+                                color: TeacherArcticPalette.primaryText,
                               ),
                             ),
                           ],
@@ -953,16 +867,16 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                   fontWeight: FontWeight.w800,
                                   color: isSelected
                                       ? Colors.white
-                                      : AppColors.textPrimary,
+                                      : TeacherArcticPalette.primaryText,
                                 ),
                               ),
                               selected: isSelected,
-                              selectedColor: AppColors.success,
+                              selectedColor: TeacherArcticPalette.successGreen,
                               backgroundColor: Colors.white,
                               side: BorderSide(
                                 color: isSelected
-                                    ? AppColors.success
-                                    : AppColors.border,
+                                    ? TeacherArcticPalette.successGreen
+                                    : TeacherArcticPalette.cardBorder,
                               ),
                               visualDensity: VisualDensity.compact,
                               onSelected: (_) =>
@@ -973,10 +887,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
-                  // Full Option Cards (also tappable to set correct answer)
                   _buildOption(
                     'A',
                     question.optionA,
@@ -1001,17 +912,16 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                     correctLetter == 'D',
                     onTap: () => _setCorrectAnswer(index, 'D'),
                   ),
-
                   if (question.explanation.isNotEmpty) ...[
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Colors.amber.withValues(alpha: 0.08),
+                        color: TeacherArcticPalette.softSurface,
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: Colors.amber.withValues(alpha: 0.35),
+                          color: TeacherArcticPalette.cardBorder,
                         ),
                       ),
                       child: Row(
@@ -1019,16 +929,16 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         children: [
                           const Icon(
                             AppIcons.lightbulb,
-                            color: Colors.amber,
-                            size: 16,
+                            color: TeacherArcticPalette.primaryTeal,
+                            size: 17,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 9),
                           Expanded(
                             child: FormulaText(
                               question.explanation,
                               style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                                color: TeacherArcticPalette.secondaryText,
                                 height: 1.5,
                               ),
                             ),
@@ -1051,31 +961,29 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   Widget _buildQuestionListSidebar(int activeIndex) {
     return Container(
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
       ),
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.05),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
+            decoration: const BoxDecoration(
+              color: TeacherArcticPalette.softSurface,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              border: Border(
+                bottom: BorderSide(color: TeacherArcticPalette.cardBorder),
               ),
-              border: const Border(bottom: BorderSide(color: AppColors.border)),
             ),
             child: Row(
               children: [
-                const Icon(AppIcons.quiz, size: 17, color: AppColors.primary),
+                const Icon(
+                  AppIcons.quiz,
+                  size: 17,
+                  color: TeacherArcticPalette.primaryTeal,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -1083,7 +991,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
-                      color: AppColors.textPrimary,
+                      color: TeacherArcticPalette.primaryText,
                     ),
                   ),
                 ),
@@ -1092,25 +1000,25 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                   icon: const Icon(
                     AppIcons.addCircleOutline,
                     size: 15,
-                    color: AppColors.primary,
+                    color: TeacherArcticPalette.primaryTeal,
                   ),
                   label: const Text(
                     'Add',
                     style: TextStyle(
-                      color: AppColors.primary,
+                      color: TeacherArcticPalette.primaryTeal,
                       fontWeight: FontWeight.w800,
                       fontSize: 12.5,
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                    backgroundColor: TeacherArcticPalette.lightCyan,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,
                       vertical: 4,
                     ),
                     visualDensity: VisualDensity.compact,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(10),
                     ),
                   ),
                 ),
@@ -1121,7 +1029,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             child: ListView.separated(
               padding: const EdgeInsets.all(10),
               itemCount: _questions.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              separatorBuilder: (context, index) => const SizedBox(height: 8),
               itemBuilder: (context, i) {
                 final q = _questions[i];
                 final isSelected = i == activeIndex;
@@ -1130,20 +1038,20 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
 
                 return InkWell(
                   onTap: () => setState(() => _selectedIndex = i),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
+                    duration: const Duration(milliseconds: 160),
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? AppColors.primary.withValues(alpha: 0.08)
-                          : AppColors.background,
-                      borderRadius: BorderRadius.circular(14),
+                          ? TeacherArcticPalette.selectedBg
+                          : TeacherArcticPalette.softSurface,
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isSelected
-                            ? AppColors.primary
-                            : AppColors.border,
-                        width: isSelected ? 1.6 : 1,
+                            ? TeacherArcticPalette.primaryTeal
+                            : TeacherArcticPalette.cardBorder,
+                        width: isSelected ? 1.5 : 1,
                       ),
                     ),
                     child: Row(
@@ -1155,8 +1063,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppColors.primary
-                                : AppColors.primary.withValues(alpha: 0.12),
+                                ? TeacherArcticPalette.primaryTeal
+                                : TeacherArcticPalette.lightCyan,
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
@@ -1164,7 +1072,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                             style: TextStyle(
                               color: isSelected
                                   ? Colors.white
-                                  : AppColors.primary,
+                                  : TeacherArcticPalette.primaryNavy,
                               fontWeight: FontWeight.w800,
                               fontSize: 12,
                             ),
@@ -1186,7 +1094,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                   fontWeight: isSelected
                                       ? FontWeight.w700
                                       : FontWeight.w500,
-                                  color: AppColors.textPrimary,
+                                  color: TeacherArcticPalette.primaryText,
                                   height: 1.35,
                                 ),
                               ),
@@ -1199,9 +1107,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                       vertical: 2,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppColors.success.withValues(
-                                        alpha: 0.12,
-                                      ),
+                                      color: TeacherArcticPalette.successBg,
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
@@ -1209,7 +1115,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                       style: const TextStyle(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w800,
-                                        color: AppColors.success,
+                                        color: TeacherArcticPalette.successGreen,
                                       ),
                                     ),
                                   ),
@@ -1218,7 +1124,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                     const Icon(
                                       AppIcons.image,
                                       size: 13,
-                                      color: AppColors.textMuted,
+                                      color: TeacherArcticPalette.secondaryText,
                                     ),
                                   ],
                                 ],
@@ -1242,32 +1148,34 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
 
   Widget _buildMobileQuestionStrip(int activeIndex) {
     return SizedBox(
-      height: 44,
+      height: 42,
       child: Row(
         children: [
           Expanded(
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _questions.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              separatorBuilder: (context, index) => const SizedBox(width: 6),
               itemBuilder: (context, i) {
                 final q = _questions[i];
                 final isSelected = i == activeIndex;
                 return InkWell(
                   onTap: () => setState(() => _selectedIndex = i),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(11),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 8,
+                      vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary : AppColors.surface,
-                      borderRadius: BorderRadius.circular(12),
+                      color: isSelected
+                          ? TeacherArcticPalette.primaryTeal
+                          : TeacherArcticPalette.cardBackground,
+                      borderRadius: BorderRadius.circular(11),
                       border: Border.all(
                         color: isSelected
-                            ? AppColors.primary
-                            : AppColors.border,
+                            ? TeacherArcticPalette.primaryTeal
+                            : TeacherArcticPalette.cardBorder,
                       ),
                     ),
                     child: Center(
@@ -1278,7 +1186,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                           fontWeight: FontWeight.w800,
                           color: isSelected
                               ? Colors.white
-                              : AppColors.textPrimary,
+                              : TeacherArcticPalette.primaryText,
                         ),
                       ),
                     ),
@@ -1290,26 +1198,28 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
           const SizedBox(width: 8),
           InkWell(
             onTap: () => _showAllQuestionsSheet(activeIndex),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(11),
             child: Container(
-              height: 44,
+              height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.3),
-                ),
+                color: TeacherArcticPalette.lightCyan,
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: TeacherArcticPalette.cardBorder),
               ),
-              child: Row(
+              child: const Row(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
-                  Icon(AppIcons.quiz, size: 15, color: AppColors.primary),
-                  SizedBox(width: 4),
+                children: [
+                  Icon(
+                    AppIcons.quiz,
+                    size: 15,
+                    color: TeacherArcticPalette.primaryTeal,
+                  ),
+                  SizedBox(width: 5),
                   Text(
                     'All',
                     style: TextStyle(
-                      color: AppColors.primary,
+                      color: TeacherArcticPalette.primaryNavy,
                       fontWeight: FontWeight.w800,
                       fontSize: 12.5,
                     ),
@@ -1327,7 +1237,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
+      backgroundColor: TeacherArcticPalette.cardBackground,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -1347,6 +1257,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
+                      color: TeacherArcticPalette.primaryText,
                     ),
                   ),
                   const Spacer(),
@@ -1355,44 +1266,52 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       Navigator.pop(ctx);
                       _showQuestionEditorSheet();
                     },
+                    style: TextButton.styleFrom(
+                      foregroundColor: TeacherArcticPalette.primaryTeal,
+                    ),
                     icon: const Icon(AppIcons.addCircleOutline, size: 16),
-                    label: const Text('Add Question'),
+                    label: const Text(
+                      'Add Question',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1),
+            const Divider(height: 1, color: TeacherArcticPalette.rowDivider),
             Expanded(
               child: ListView.separated(
                 controller: scrollCtrl,
                 padding: const EdgeInsets.all(14),
                 itemCount: _questions.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, i) {
+                separatorBuilder: (context, index) => const SizedBox(height: 8),
+                itemBuilder: (context, i) {
                   final q = _questions[i];
                   final isSelected = i == activeIndex;
                   return ListTile(
                     selected: isSelected,
-                    selectedTileColor: AppColors.primary.withValues(alpha: 0.08),
+                    selectedTileColor: TeacherArcticPalette.selectedBg,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                       side: BorderSide(
                         color: isSelected
-                            ? AppColors.primary
-                            : AppColors.border,
+                            ? TeacherArcticPalette.primaryTeal
+                            : TeacherArcticPalette.cardBorder,
                       ),
                     ),
                     leading: CircleAvatar(
                       radius: 15,
                       backgroundColor: isSelected
-                          ? AppColors.primary
-                          : AppColors.primary.withValues(alpha: 0.12),
+                          ? TeacherArcticPalette.primaryTeal
+                          : TeacherArcticPalette.lightCyan,
                       child: Text(
                         '${i + 1}',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: isSelected ? Colors.white : AppColors.primary,
+                          color: isSelected
+                              ? Colors.white
+                              : TeacherArcticPalette.primaryNavy,
                         ),
                       ),
                     ),
@@ -1400,20 +1319,15 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                       q.questionText.replaceAll('\n', ' ').replaceAll(r'$', ''),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                    trailing: Chip(
-                      label: Text(
-                        'Ans: ${q.correctAnswer}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.success,
-                        ),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: TeacherArcticPalette.primaryText,
                       ),
-                      backgroundColor: AppColors.success.withValues(alpha: 0.1),
-                      side: BorderSide.none,
-                      visualDensity: VisualDensity.compact,
+                    ),
+                    trailing: TeacherStatusBadge(
+                      label: 'Ans: ${q.correctAnswer}',
+                      foreground: TeacherArcticPalette.successGreen,
+                      background: TeacherArcticPalette.successBg,
                     ),
                     onTap: () {
                       Navigator.pop(ctx);
@@ -1446,10 +1360,16 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
       imgWidget = CachedNetworkImage(
         imageUrl: trimmed,
         fit: BoxFit.contain,
-        placeholder: (_, __) =>
-            const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        errorWidget: (_, __, ___) =>
-            const Icon(AppIcons.brokenImage, color: AppColors.textMuted),
+        placeholder: (context, url) => const Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: TeacherArcticPalette.primaryTeal,
+          ),
+        ),
+        errorWidget: (context, url, error) => const Icon(
+          AppIcons.brokenImage,
+          color: TeacherArcticPalette.secondaryText,
+        ),
       );
     } else if (trimmed.length > 50 && !trimmed.contains(' ')) {
       try {
@@ -1463,13 +1383,13 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     }
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-      constraints: const BoxConstraints(maxHeight: 180),
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      constraints: const BoxConstraints(maxHeight: 190),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
       ),
       clipBehavior: Clip.antiAlias,
       child: Center(child: imgWidget),
@@ -1502,7 +1422,10 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                 children: [
                   Row(
                     children: [
-                      const Icon(AppIcons.image, color: AppColors.primary),
+                      const Icon(
+                        AppIcons.image,
+                        color: TeacherArcticPalette.primaryTeal,
+                      ),
                       const SizedBox(width: 8),
                       const Expanded(
                         child: Text(
@@ -1600,10 +1523,12 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                               ),
                                               child: Container(
                                                 decoration: BoxDecoration(
-                                                  color: AppColors.primary
+                                                  color: TeacherArcticPalette
+                                                      .primaryTeal
                                                       .withValues(alpha: 0.18),
                                                   border: Border.all(
-                                                    color: AppColors.primary,
+                                                    color: TeacherArcticPalette
+                                                        .primaryTeal,
                                                     width: 2,
                                                   ),
                                                 ),
@@ -1756,63 +1681,102 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         _questions[index] = _questions[index].copyWith(imageUrl: diagram);
         _hasUnsavedChanges = true;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✨ Reaction diagram generated successfully!'),
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
+      showTeacherToast(
+        context,
+        'Reaction diagram generated successfully!',
+        isSuccess: true,
       );
     } else if (mounted) {
       // Offer manual formula input modal
       final controller = TextEditingController(text: q.questionText);
       final userScheme = await showDialog<String>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(AppIcons.science, color: AppColors.primary, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Reaction Scheme',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        barrierColor: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.45),
+        builder: (ctx) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.cardBackground,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: TeacherArcticPalette.cardBorder),
+                boxShadow: TeacherArcticPalette.dialogShadow,
               ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Enter reaction sequence using arrows (e.g. A ──(Reagents)──> B):',
-                style: AppTextStyles.caption,
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: controller,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  hintText:
-                      'e.g. CH₃-CH₂-OH ──(PCl₅)──> X ──(જલીય KOH)──> Y\nor બેન્ઝિન ──(CH₃Cl/AlCl₃)──> A',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: TeacherArcticPalette.lightCyan,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          AppIcons.science,
+                          color: TeacherArcticPalette.primaryTeal,
+                          size: 19,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        'Reaction Scheme',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w800,
+                          color: TeacherArcticPalette.primaryText,
+                        ),
+                      ),
+                    ],
                   ),
-                  contentPadding: const EdgeInsets.all(10),
-                ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Enter reaction sequence using arrows (e.g. A ──(Reagents)──> B):',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: TeacherArcticPalette.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: controller,
+                    maxLines: 3,
+                    decoration: TeacherArcticPalette.inputDecoration(
+                      hintText:
+                          'e.g. CH₃-CH₂-OH ──(PCl₅)──> X ──(KOH)──> Y',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('Cancel'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeacherArcticPalette.primaryTeal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                        ),
+                        onPressed: () => Navigator.pop(ctx, controller.text),
+                        child: const Text('Generate Diagram'),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, controller.text),
-              child: const Text('Generate Diagram'),
-            ),
-          ],
         ),
       );
 
@@ -1826,22 +1790,18 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
             _questions[index] = _questions[index].copyWith(
               imageUrl: manualDiagram,
             );
+            _hasUnsavedChanges = true;
           });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✨ Reaction diagram generated successfully!'),
-              backgroundColor: AppColors.success,
-              behavior: SnackBarBehavior.floating,
-            ),
+          showTeacherToast(
+            context,
+            'Reaction diagram generated successfully!',
+            isSuccess: true,
           );
         } else if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Could not generate diagram from provided formula.',
-              ),
-              behavior: SnackBarBehavior.floating,
-            ),
+          showTeacherToast(
+            context,
+            'Could not generate diagram from provided formula.',
+            isError: true,
           );
         }
       }
@@ -1856,60 +1816,71 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        onTap: onTap,
+      child: Material(
+        color: isCorrect
+            ? TeacherArcticPalette.successBg
+            : TeacherArcticPalette.cardBackground,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: isCorrect
-                ? AppColors.success.withValues(alpha: 0.08)
-                : AppColors.background,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isCorrect
-                  ? AppColors.success.withValues(alpha: 0.5)
-                  : AppColors.border,
-              width: isCorrect ? 1.5 : 1,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          mouseCursor: SystemMouseCursors.click,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isCorrect
+                    ? TeacherArcticPalette.successGreen
+                    : TeacherArcticPalette.cardBorder,
+                width: isCorrect ? 1.5 : 1,
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: isCorrect ? AppColors.success : AppColors.cardLight,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11,
-                    color: isCorrect ? Colors.white : AppColors.textSecondary,
+            child: Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: isCorrect
+                        ? TeacherArcticPalette.successGreen
+                        : TeacherArcticPalette.lightCyan,
+                    shape: BoxShape.circle,
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      color: isCorrect
+                          ? Colors.white
+                          : TeacherArcticPalette.primaryNavy,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: FormulaText(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isCorrect ? AppColors.success : AppColors.textPrimary,
-                    fontWeight: isCorrect ? FontWeight.w700 : FontWeight.w500,
+                const SizedBox(width: 11),
+                Expanded(
+                  child: FormulaText(
+                    text,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: isCorrect
+                          ? TeacherArcticPalette.successGreen
+                          : TeacherArcticPalette.primaryText,
+                      fontWeight:
+                          isCorrect ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-              if (isCorrect)
-                const Icon(
-                  AppIcons.checkCircle,
-                  color: AppColors.success,
-                  size: 16,
-                ),
-            ],
+                if (isCorrect)
+                  const Icon(
+                    AppIcons.checkCircle,
+                    color: TeacherArcticPalette.successGreen,
+                    size: 17,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1922,40 +1893,26 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
       _questions[index] = _questions[index].copyWith(correctAnswer: letter);
       _hasUnsavedChanges = true;
     });
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Q${index + 1} correct answer changed to $letter'),
-        backgroundColor: AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 1),
-      ),
+    showTeacherToast(
+      context,
+      'Q${index + 1} correct answer changed to $letter',
+      isSuccess: true,
+      duration: const Duration(seconds: 1),
     );
   }
 
   Future<void> _confirmDeleteQuestion(int index) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Question?'),
-        content: Text(
+    final confirm = await TeacherConfirmDialog.show(
+      context,
+      icon: AppIcons.deleteOutline,
+      title: 'Delete Question?',
+      message:
           'Remove Question ${index + 1} from this test? You can add new questions anytime.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete',
+      destructive: true,
     );
 
-    if (confirm == true && mounted) {
+    if (confirm && mounted) {
       setState(() {
         _questions.removeAt(index);
         _selectedIndex = _safeSelectedIndex;
@@ -1981,552 +1938,606 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     String selectedCorrect = existing?.correctAnswer ?? 'A';
     final formKey = GlobalKey<FormState>();
 
-    // AI generation state (only used when adding new questions)
     bool useAiMode = !isEditing;
     final aiTopicController = TextEditingController(text: _test.topic);
     int aiCount = 5;
     bool isGeneratingAi = false;
     String? aiError;
+    final isDesktopModal = MediaQuery.sizeOf(context).width >= 700;
 
-    final result = await showModalBottomSheet<List<Question>>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          Future<void> generateWithAi() async {
-            final topicText = aiTopicController.text.trim();
-            if (topicText.isEmpty) {
-              setSheetState(() => aiError = 'Please enter a topic');
-              return;
-            }
-            setSheetState(() {
-              isGeneratingAi = true;
-              aiError = null;
-            });
+    Widget buildEditorContent(BuildContext ctx, StateSetter setSheetState) {
+      Future<void> generateWithAi() async {
+        final topicText = aiTopicController.text.trim();
+        if (topicText.isEmpty) {
+          setSheetState(() => aiError = 'Please enter a topic');
+          return;
+        }
+        setSheetState(() {
+          isGeneratingAi = true;
+          aiError = null;
+        });
 
+        try {
+          final supabase = SupabaseService();
+          final allKeys = await supabase.getApiKeys();
+          if (allKeys.isEmpty) {
+            throw 'No active AI API keys found. Please ask Admin to add one.';
+          }
+
+          final candidateKeys = kIsWeb
+              ? [
+                  ...allKeys.where((k) => !k.key.trim().startsWith('sk-')),
+                  ...allKeys.where((k) => k.key.trim().startsWith('sk-')),
+                ]
+              : allKeys;
+
+          final aiService = AiGeneratorService();
+          List<Question>? generated;
+          Object? lastErr;
+          var usedKey = candidateKeys.first;
+
+          for (final candidate in candidateKeys) {
+            usedKey = candidate;
+            aiService.resetTokenCount();
             try {
-              final supabase = SupabaseService();
-              final allKeys = await supabase.getApiKeys();
-              if (allKeys.isEmpty) {
-                throw 'No active AI API keys found. Please ask Admin to add one.';
-              }
-
-              final candidateKeys = kIsWeb
-                  ? [
-                      ...allKeys.where((k) => !k.key.trim().startsWith('sk-')),
-                      ...allKeys.where((k) => k.key.trim().startsWith('sk-')),
-                    ]
-                  : allKeys;
-
-              final aiService = AiGeneratorService();
-              List<Question>? generated;
-              Object? lastErr;
-              var usedKey = candidateKeys.first;
-
-              for (final candidate in candidateKeys) {
-                usedKey = candidate;
-                aiService.resetTokenCount();
-                try {
-                  generated = await aiService.generateQuestions(
-                    subject: _test.subject,
-                    topic: topicText,
-                    level: _test.level,
-                    count: aiCount,
-                    testId: _test.id,
-                    medium: _test.medium,
-                    apiKey: candidate.key,
-                    modelName: 'gemini-2.5-flash',
-                  );
-                  break;
-                } catch (e) {
-                  lastErr = e;
-                }
-              }
-
-              if (generated == null) {
-                throw lastErr ?? 'Failed to generate questions.';
-              }
-
-              if (aiService.estimatedTokensUsed > 0) {
-                try {
-                  await supabase.incrementTokenUsage(
-                    usedKey.id,
-                    aiService.estimatedTokensUsed,
-                  );
-                } catch (_) {}
-              }
-
-              final existingNorms = _questions
-                  .map(
-                    (q) =>
-                        AiGeneratorService.normalizeQuestionText(q.questionText),
-                  )
-                  .toSet();
-              final uniqueNew = generated
-                  .where(
-                    (q) => !existingNorms.contains(
-                      AiGeneratorService.normalizeQuestionText(q.questionText),
-                    ),
-                  )
-                  .toList();
-
-              if (ctx.mounted) {
-                Navigator.pop(ctx, uniqueNew);
-              }
+              generated = await aiService.generateQuestions(
+                subject: _test.subject,
+                topic: topicText,
+                level: _test.level,
+                count: aiCount,
+                testId: _test.id,
+                medium: _test.medium,
+                apiKey: candidate.key,
+                modelName: 'gemini-2.5-flash',
+              );
+              break;
             } catch (e) {
-              if (ctx.mounted) {
-                setSheetState(() {
-                  isGeneratingAi = false;
-                  aiError = e.toString();
-                });
-              }
+              lastErr = e;
             }
           }
 
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              16,
-              20,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
+          if (generated == null) {
+            throw lastErr ?? 'Failed to generate questions.';
+          }
+
+          if (aiService.estimatedTokensUsed > 0) {
+            try {
+              await supabase.incrementTokenUsage(
+                usedKey.id,
+                aiService.estimatedTokensUsed,
+              );
+            } catch (_) {}
+          }
+
+          final existingNorms = _questions
+              .map(
+                (q) => AiGeneratorService.normalizeQuestionText(q.questionText),
+              )
+              .toSet();
+          final uniqueNew = generated
+              .where(
+                (q) => !existingNorms.contains(
+                  AiGeneratorService.normalizeQuestionText(q.questionText),
+                ),
+              )
+              .toList();
+
+          if (ctx.mounted) {
+            Navigator.pop(ctx, uniqueNew);
+          }
+        } catch (e) {
+          if (ctx.mounted) {
+            setSheetState(() {
+              isGeneratingAi = false;
+              aiError = e.toString();
+            });
+          }
+        }
+      }
+
+      return SingleChildScrollView(
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!isDesktopModal) ...[
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.cardBorder,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    const SizedBox(height: 16),
-                    Text(
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
                       isEditing
                           ? 'Edit Question ${index + 1}'
                           : 'Add New Question',
                       style: const TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        color: TeacherArcticPalette.primaryText,
                       ),
                     ),
-                    if (!isEditing) ...[
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          color: AppColors.background,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: InkWell(
-                                onTap: isGeneratingAi
-                                    ? null
-                                    : () => setSheetState(
-                                        () => useAiMode = true,
-                                      ),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
+                  ),
+                  if (isDesktopModal)
+                    IconButton(
+                      onPressed: isGeneratingAi
+                          ? null
+                          : () => Navigator.pop(ctx),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: TeacherArcticPalette.secondaryText,
+                      ),
+                    ),
+                ],
+              ),
+              if (!isEditing) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: TeacherArcticPalette.softSurface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: TeacherArcticPalette.cardBorder,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: isGeneratingAi
+                              ? null
+                              : () => setSheetState(() => useAiMode = true),
+                          borderRadius: BorderRadius.circular(9),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            decoration: BoxDecoration(
+                              color: useAiMode
+                                  ? TeacherArcticPalette.primaryTeal
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  AppIcons.autoAwesome,
+                                  size: 15,
+                                  color: useAiMode
+                                      ? Colors.white
+                                      : TeacherArcticPalette.secondaryText,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Generate with AI',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
                                     color: useAiMode
-                                        ? AppColors.primary
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        AppIcons.autoAwesome,
-                                        size: 16,
-                                        color: useAiMode
-                                            ? Colors.white
-                                            : AppColors.textSecondary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Generate with AI',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: useAiMode
-                                              ? Colors.white
-                                              : AppColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
+                                        ? Colors.white
+                                        : TeacherArcticPalette.secondaryText,
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
-                            Expanded(
-                              child: InkWell(
-                                onTap: isGeneratingAi
-                                    ? null
-                                    : () => setSheetState(
-                                        () => useAiMode = false,
-                                      ),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: InkWell(
+                          onTap: isGeneratingAi
+                              ? null
+                              : () => setSheetState(() => useAiMode = false),
+                          borderRadius: BorderRadius.circular(9),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            decoration: BoxDecoration(
+                              color: !useAiMode
+                                  ? TeacherArcticPalette.primaryTeal
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  AppIcons.edit,
+                                  size: 15,
+                                  color: !useAiMode
+                                      ? Colors.white
+                                      : TeacherArcticPalette.secondaryText,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Manual Entry',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
                                     color: !useAiMode
-                                        ? AppColors.primary
-                                        : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        AppIcons.edit,
-                                        size: 16,
-                                        color: !useAiMode
-                                            ? Colors.white
-                                            : AppColors.textSecondary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Manual Entry',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                          color: !useAiMode
-                                              ? Colors.white
-                                              : AppColors.textSecondary,
-                                        ),
-                                      ),
-                                    ],
+                                        ? Colors.white
+                                        : TeacherArcticPalette.secondaryText,
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 16),
-                    if (useAiMode && !isEditing) ...[
-                      TextFormField(
-                        controller: aiTopicController,
-                        enabled: !isGeneratingAi,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Topic / Sub-topic *',
-                          hintText: 'e.g. Newton\'s Laws of Motion',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'How many questions to add?',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [1, 2, 3, 5, 10].map((cnt) {
-                          final isSel = aiCount == cnt;
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              if (useAiMode && !isEditing) ...[
+                TextFormField(
+                  controller: aiTopicController,
+                  enabled: !isGeneratingAi,
+                  maxLines: 2,
+                  decoration: TeacherArcticPalette.inputDecoration(
+                    labelText: 'Topic / Sub-topic *',
+                    hintText: 'e.g. Newton\'s Laws of Motion',
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'How many questions to add?',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [1, 2, 3, 5, 10].map((cnt) {
+                    final isSel = aiCount == cnt;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        child: InkWell(
+                          onTap: isGeneratingAi
+                              ? null
+                              : () => setSheetState(() => aiCount = cnt),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isSel
+                                  ? TeacherArcticPalette.primaryTeal
+                                  : TeacherArcticPalette.softSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSel
+                                    ? TeacherArcticPalette.primaryTeal
+                                    : TeacherArcticPalette.cardBorder,
                               ),
-                              child: InkWell(
-                                onTap: isGeneratingAi
-                                    ? null
-                                    : () => setSheetState(() => aiCount = cnt),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSel
-                                        ? AppColors.primary
-                                        : AppColors.background,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isSel
-                                          ? AppColors.primary
-                                          : AppColors.border,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    '$cnt',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      color: isSel
-                                          ? Colors.white
-                                          : AppColors.textPrimary,
-                                    ),
-                                  ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              '$cnt',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: isSel
+                                    ? Colors.white
+                                    : TeacherArcticPalette.primaryText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                if (aiError != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.errorBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: TeacherArcticPalette.errorBorder,
+                      ),
+                    ),
+                    child: Text(
+                      aiError!,
+                      style: const TextStyle(
+                        color: TeacherArcticPalette.errorRed,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isGeneratingAi
+                            ? null
+                            : () => Navigator.pop(ctx),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: TeacherArcticPalette.primaryText,
+                          side: const BorderSide(
+                            color: TeacherArcticPalette.cardBorder,
+                          ),
+                          minimumSize: const Size(0, 44),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton.icon(
+                        onPressed: isGeneratingAi ? null : generateWithAi,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeacherArcticPalette.primaryTeal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size(0, 44),
+                        ),
+                        icon: isGeneratingAi
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
                                 ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      if (aiError != null) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.error.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: AppColors.error.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Text(
-                            aiError!,
-                            style: const TextStyle(
-                              color: AppColors.error,
-                              fontSize: 12,
-                            ),
-                          ),
+                              )
+                            : const Icon(AppIcons.autoAwesome, size: 17),
+                        label: Text(
+                          isGeneratingAi
+                              ? 'Generating...'
+                              : 'Generate & Add ($aiCount)',
                         ),
-                      ],
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: isGeneratingAi
-                                  ? null
-                                  : () => Navigator.pop(ctx),
-                              child: const Text('Cancel'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton.icon(
-                              onPressed: isGeneratingAi ? null : generateWithAi,
-                              icon: isGeneratingAi
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(AppIcons.autoAwesome, size: 18),
-                              label: Text(
-                                isGeneratingAi
-                                    ? 'Generating...'
-                                    : 'Generate & Add ($aiCount)',
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
-                    ] else ...[
-                      TextFormField(
-                        controller: qController,
-                        maxLines: 3,
-                        decoration: const InputDecoration(
-                          labelText: 'Question Text *',
-                          hintText: 'Enter the question...',
-                          border: OutlineInputBorder(),
+                    ),
+                  ],
+                ),
+              ] else ...[
+                TextFormField(
+                  controller: qController,
+                  maxLines: 3,
+                  decoration: TeacherArcticPalette.inputDecoration(
+                    labelText: 'Question Text *',
+                    hintText: 'Enter the question...',
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Required' : null,
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: aController,
+                        decoration: TeacherArcticPalette.inputDecoration(
+                          labelText: 'Option A *',
+                          hintText: 'Option A',
                         ),
                         validator: (v) =>
                             (v == null || v.trim().isEmpty) ? 'Required' : null,
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: aController,
-                              decoration: const InputDecoration(
-                                labelText: 'Option A *',
-                                border: OutlineInputBorder(),
-                              ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
-                                  ? 'Required'
-                                  : null,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextFormField(
-                              controller: bController,
-                              decoration: const InputDecoration(
-                                labelText: 'Option B *',
-                                border: OutlineInputBorder(),
-                              ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
-                                  ? 'Required'
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: cController,
-                              decoration: const InputDecoration(
-                                labelText: 'Option C *',
-                                border: OutlineInputBorder(),
-                              ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
-                                  ? 'Required'
-                                  : null,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextFormField(
-                              controller: dController,
-                              decoration: const InputDecoration(
-                                labelText: 'Option D *',
-                                border: OutlineInputBorder(),
-                              ),
-                              validator: (v) => (v == null || v.trim().isEmpty)
-                                  ? 'Required'
-                                  : null,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'Correct Answer',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: bController,
+                        decoration: TeacherArcticPalette.inputDecoration(
+                          labelText: 'Option B *',
+                          hintText: 'Option B',
                         ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: ['A', 'B', 'C', 'D'].map((letter) {
-                          final isSel = selectedCorrect == letter;
-                          return Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              child: InkWell(
-                                onTap: () => setSheetState(
-                                  () => selectedCorrect = letter,
-                                ),
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 10,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSel
-                                        ? AppColors.success
-                                        : AppColors.background,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(
-                                      color: isSel
-                                          ? AppColors.success
-                                          : AppColors.border,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    letter,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      color: isSel
-                                          ? Colors.white
-                                          : AppColors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: expController,
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Explanation (Optional)',
-                          hintText: 'Why is this answer correct?',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('Cancel'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: ElevatedButton(
-                              onPressed: () {
-                                if (!formKey.currentState!.validate()) return;
-                                final edited = Question(
-                                  id: existing?.id ?? '',
-                                  testId: existing?.testId ?? _test.id,
-                                  questionText: qController.text.trim(),
-                                  imageUrl: existing?.imageUrl,
-                                  optionA: aController.text.trim(),
-                                  optionB: bController.text.trim(),
-                                  optionC: cController.text.trim(),
-                                  optionD: dController.text.trim(),
-                                  correctAnswer: selectedCorrect,
-                                  explanation: expController.text.trim(),
-                                );
-                                Navigator.pop(ctx, [edited]);
-                              },
-                              child: Text(
-                                isEditing ? 'Save Question' : 'Add Question',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                    ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: cController,
+                        decoration: TeacherArcticPalette.inputDecoration(
+                          labelText: 'Option C *',
+                          hintText: 'Option C',
+                        ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: dController,
+                        decoration: TeacherArcticPalette.inputDecoration(
+                          labelText: 'Option D *',
+                          hintText: 'Option D',
+                        ),
+                        validator: (v) =>
+                            (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                const Text(
+                  'Correct Answer',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: ['A', 'B', 'C', 'D'].map((letter) {
+                    final isSel = selectedCorrect == letter;
+                    return Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: InkWell(
+                          onTap: () =>
+                              setSheetState(() => selectedCorrect = letter),
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: isSel
+                                  ? TeacherArcticPalette.successGreen
+                                  : TeacherArcticPalette.softSurface,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: isSel
+                                    ? TeacherArcticPalette.successGreen
+                                    : TeacherArcticPalette.cardBorder,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              letter,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: isSel
+                                    ? Colors.white
+                                    : TeacherArcticPalette.primaryText,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: expController,
+                  maxLines: 2,
+                  decoration: TeacherArcticPalette.inputDecoration(
+                    labelText: 'Explanation (Optional)',
+                    hintText: 'Why is this answer correct?',
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: TeacherArcticPalette.primaryText,
+                          side: const BorderSide(
+                            color: TeacherArcticPalette.cardBorder,
+                          ),
+                          minimumSize: const Size(0, 44),
+                        ),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeacherArcticPalette.primaryTeal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () {
+                          if (!formKey.currentState!.validate()) return;
+                          final edited = Question(
+                            id: existing?.id ?? '',
+                            testId: existing?.testId ?? _test.id,
+                            questionText: qController.text.trim(),
+                            imageUrl: existing?.imageUrl,
+                            optionA: aController.text.trim(),
+                            optionB: bController.text.trim(),
+                            optionC: cController.text.trim(),
+                            optionD: dController.text.trim(),
+                            correctAnswer: selectedCorrect,
+                            explanation: expController.text.trim(),
+                          );
+                          Navigator.pop(ctx, [edited]);
+                        },
+                        child: Text(
+                          isEditing ? 'Save Question' : 'Add Question',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
+    final result = isDesktopModal
+        ? await showDialog<List<Question>>(
+            context: context,
+            barrierColor: TeacherArcticPalette.primaryNavy.withValues(
+              alpha: 0.45,
+            ),
+            builder: (ctx) => StatefulBuilder(
+              builder: (ctx, setSheetState) => Dialog(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 600,
+                    maxHeight: 680,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.cardBackground,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: TeacherArcticPalette.cardBorder,
+                      ),
+                      boxShadow: TeacherArcticPalette.dialogShadow,
+                    ),
+                    child: buildEditorContent(ctx, setSheetState),
+                  ),
                 ),
               ),
             ),
+          )
+        : await showModalBottomSheet<List<Question>>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: TeacherArcticPalette.cardBackground,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            builder: (ctx) => StatefulBuilder(
+              builder: (ctx, setSheetState) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 24,
+                ),
+                child: buildEditorContent(ctx, setSheetState),
+              ),
+            ),
           );
-        },
-      ),
-    );
 
     if (result != null && result.isNotEmpty && mounted) {
       setState(() {
@@ -2539,16 +2550,12 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         _hasUnsavedChanges = true;
       });
       if (!isEditing) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              result.length == 1
-                  ? '✅ Added 1 new question!'
-                  : '✨ Added ${result.length} new questions!',
-            ),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
+        showTeacherToast(
+          context,
+          result.length == 1
+              ? 'Added 1 new question!'
+              : 'Added ${result.length} new questions!',
+          isSuccess: true,
         );
       }
     }
@@ -2585,232 +2592,290 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
       'Hard',
       _test.level,
     }.toList();
+    final isDesktopModal = MediaQuery.sizeOf(context).width >= 700;
 
-    final updated = await showModalBottomSheet<Test>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) {
-          return Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              16,
-              20,
-              MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
+    Widget buildForm(BuildContext ctx, StateSetter setSheetState) {
+      return SingleChildScrollView(
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!isDesktopModal) ...[
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.cardBorder,
+                      borderRadius: BorderRadius.circular(2),
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
                       'Edit Test Details',
                       style: TextStyle(
                         fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        color: TeacherArcticPalette.primaryText,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: titleController,
-                      decoration: const InputDecoration(
-                        labelText: 'Test Title (Optional)',
-                        border: OutlineInputBorder(),
+                  ),
+                  if (isDesktopModal)
+                    IconButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: TeacherArcticPalette.secondaryText,
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: subjectController,
-                      decoration: const InputDecoration(
-                        labelText: 'Subject *',
-                        border: OutlineInputBorder(),
+                ],
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: titleController,
+                decoration: TeacherArcticPalette.inputDecoration(
+                  labelText: 'Test Title (Optional)',
+                  hintText: 'e.g. Weekly Test 1',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: subjectController,
+                decoration: TeacherArcticPalette.inputDecoration(
+                  labelText: 'Subject *',
+                  hintText: 'Physics',
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: topicController,
+                decoration: TeacherArcticPalette.inputDecoration(
+                  labelText: 'Topic *',
+                  hintText: 'Laws of Motion',
+                ),
+                validator: (v) =>
+                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: durationController,
+                      keyboardType: TextInputType.number,
+                      decoration: TeacherArcticPalette.inputDecoration(
+                        labelText: 'Duration (mins) *',
+                        hintText: '30',
+                      ),
+                      validator: (v) {
+                        final n = int.tryParse(v?.trim() ?? '');
+                        if (n == null || n <= 0) {
+                          return 'Enter valid mins';
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: classController,
+                      decoration: TeacherArcticPalette.inputDecoration(
+                        labelText: 'Class / Std *',
+                        hintText: '12',
                       ),
                       validator: (v) =>
                           (v == null || v.trim().isEmpty) ? 'Required' : null,
                     ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: topicController,
-                      decoration: const InputDecoration(
-                        labelText: 'Topic *',
-                        border: OutlineInputBorder(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: divisionController,
+                decoration: TeacherArcticPalette.inputDecoration(
+                  labelText: 'Division (Optional, blank = All)',
+                  hintText: 'e.g. A or A, B',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedMedium,
+                      decoration: TeacherArcticPalette.inputDecoration(
+                        labelText: 'Medium',
+                        hintText: 'English',
                       ),
-                      validator: (v) =>
-                          (v == null || v.trim().isEmpty) ? 'Required' : null,
+                      items: mediumOptions
+                          .map(
+                            (m) => DropdownMenuItem(value: m, child: Text(m)),
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setSheetState(() => selectedMedium = v);
+                        }
+                      },
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: durationController,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Duration (mins) *',
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (v) {
-                              final n = int.tryParse(v?.trim() ?? '');
-                              if (n == null || n <= 0) {
-                                return 'Enter valid mins';
-                              }
-                              return null;
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextFormField(
-                            controller: classController,
-                            decoration: const InputDecoration(
-                              labelText: 'Class / Std *',
-                              border: OutlineInputBorder(),
-                            ),
-                            validator: (v) => (v == null || v.trim().isEmpty)
-                                ? 'Required'
-                                : null,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: divisionController,
-                      decoration: const InputDecoration(
-                        labelText: 'Division (Optional, blank = All)',
-                        hintText: 'e.g. A or A, B',
-                        border: OutlineInputBorder(),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: selectedLevel,
+                      decoration: TeacherArcticPalette.inputDecoration(
+                        labelText: 'Level',
+                        hintText: 'Boards / GUJCET',
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: selectedMedium,
-                            decoration: const InputDecoration(
-                              labelText: 'Medium',
-                              border: OutlineInputBorder(),
+                      items: levelOptions
+                          .map(
+                            (l) => DropdownMenuItem(
+                              value: l,
+                              child: Text(
+                                l,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            items: mediumOptions
-                                .map(
-                                  (m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text(m),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) {
-                                setSheetState(() => selectedMedium = v);
-                              }
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: selectedLevel,
-                            decoration: const InputDecoration(
-                              labelText: 'Level',
-                              border: OutlineInputBorder(),
-                            ),
-                            items: levelOptions
-                                .map(
-                                  (l) => DropdownMenuItem(
-                                    value: l,
-                                    child: Text(
-                                      l,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) {
-                                setSheetState(() => selectedLevel = v);
-                              }
-                            },
-                          ),
-                        ),
-                      ],
+                          )
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) {
+                          setSheetState(() => selectedLevel = v);
+                        }
+                      },
                     ),
-                    const SizedBox(height: 8),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Shuffle Questions',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                activeThumbColor: TeacherArcticPalette.primaryTeal,
+                title: const Text(
+                  'Shuffle Questions',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+                value: shuffleQuestions,
+                onChanged: (val) =>
+                    setSheetState(() => shuffleQuestions = val),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: TeacherArcticPalette.primaryText,
+                        side: const BorderSide(
+                          color: TeacherArcticPalette.cardBorder,
                         ),
+                        minimumSize: const Size(0, 44),
                       ),
-                      value: shuffleQuestions,
-                      onChanged: (val) =>
-                          setSheetState(() => shuffleQuestions = val),
+                      child: const Text('Cancel'),
                     ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            child: const Text('Cancel'),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: ElevatedButton(
-                            onPressed: () {
-                              if (!formKey.currentState!.validate()) return;
-                              final divText = divisionController.text.trim();
-                              final editedTest = _test.copyWith(
-                                title: titleController.text.trim(),
-                                subject: subjectController.text.trim(),
-                                topic: topicController.text.trim(),
-                                duration: int.parse(
-                                  durationController.text.trim(),
-                                ),
-                                studentClass: classController.text.trim(),
-                                division: divText.isEmpty ? null : divText,
-                                medium: selectedMedium,
-                                level: selectedLevel,
-                                shuffleQuestions: shuffleQuestions,
-                              );
-                              Navigator.pop(ctx, editedTest);
-                            },
-                            child: const Text('Apply Changes'),
-                          ),
-                        ),
-                      ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: TeacherArcticPalette.primaryTeal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () {
+                        if (!formKey.currentState!.validate()) return;
+                        final divText = divisionController.text.trim();
+                        final editedTest = _test.copyWith(
+                          title: titleController.text.trim(),
+                          subject: subjectController.text.trim(),
+                          topic: topicController.text.trim(),
+                          duration: int.parse(durationController.text.trim()),
+                          studentClass: classController.text.trim(),
+                          division: divText.isEmpty ? null : divText,
+                          medium: selectedMedium,
+                          level: selectedLevel,
+                          shuffleQuestions: shuffleQuestions,
+                        );
+                        Navigator.pop(ctx, editedTest);
+                      },
+                      child: const Text('Apply Changes'),
                     ),
-                  ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final updated = isDesktopModal
+        ? await showDialog<Test>(
+            context: context,
+            barrierColor: TeacherArcticPalette.primaryNavy.withValues(
+              alpha: 0.45,
+            ),
+            builder: (ctx) => StatefulBuilder(
+              builder: (ctx, setSheetState) => Dialog(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 560,
+                    maxHeight: 680,
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.cardBackground,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: TeacherArcticPalette.cardBorder,
+                      ),
+                      boxShadow: TeacherArcticPalette.dialogShadow,
+                    ),
+                    child: buildForm(ctx, setSheetState),
+                  ),
                 ),
               ),
             ),
+          )
+        : await showModalBottomSheet<Test>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: TeacherArcticPalette.cardBackground,
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
+            builder: (ctx) => StatefulBuilder(
+              builder: (ctx, setSheetState) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  MediaQuery.of(ctx).viewInsets.bottom + 24,
+                ),
+                child: buildForm(ctx, setSheetState),
+              ),
+            ),
           );
-        },
-      ),
-    );
 
     if (updated != null && mounted) {
       setState(() {
@@ -2825,137 +2890,135 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   Widget _buildBottomBar() {
     if (_test.status == TestStatus.published) {
       return Container(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          border: const Border(top: BorderSide(color: AppColors.border)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -4),
-            ),
-          ],
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: const BoxDecoration(
+          color: TeacherArcticPalette.cardBackground,
+          border: Border(
+            top: BorderSide(color: TeacherArcticPalette.cardBorder),
+          ),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: OutlinedButton.icon(
-                  onPressed: () async {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Generating test question paper PDF...'),
-                      ),
-                    );
-                    try {
-                      final path =
-                          await PdfExportService.generateAndSaveTestPaperPdf(
-                            test: _test,
-                            questions: _questions,
-                            includeAnswerKey: true,
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1.0,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1320),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          showTeacherToast(
+                            context,
+                            'Generating test question paper PDF...',
                           );
-                      if (context.mounted && path != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('PDF downloaded: $path'),
-                            backgroundColor: AppColors.success,
-                          ),
-                        );
-                      }
-                    } catch (e) {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Failed: $e'),
-                            backgroundColor: AppColors.error,
-                          ),
-                        );
-                      }
-                    }
-                  },
-                  icon: const Icon(AppIcons.pdf, size: 18),
-                  label: const Text(
-                    'Download PDF',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    side: const BorderSide(
-                      color: AppColors.primary,
-                      width: 1.5,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: SizedBox(
-                height: 52,
-                child: ElevatedButton.icon(
-                  onPressed: _isLoading
-                      ? null
-                      : (_hasUnsavedChanges
-                            ? () => _saveTest(TestStatus.published)
-                            : () => Navigator.pop(
+                          try {
+                            final path = await PdfExportService
+                                .generateAndSaveTestPaperPdf(
+                              test: _test,
+                              questions: _questions,
+                              includeAnswerKey: true,
+                            );
+                            if (mounted && path != null) {
+                              showTeacherToast(
                                 context,
-                                widget.test != _test ||
-                                    _questions.length !=
-                                        widget.questions.length,
-                              )),
-                  icon: Icon(
-                    _hasUnsavedChanges ? AppIcons.saveOutline : AppIcons.check,
-                    size: 18,
-                  ),
-                  label: Text(
-                    _hasUnsavedChanges ? 'Save Changes' : 'Done',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+                                'PDF downloaded: $path',
+                                isSuccess: true,
+                              );
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              showTeacherToast(
+                                context,
+                                'Failed: $e',
+                                isError: true,
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(AppIcons.pdf, size: 18),
+                        label: const Text(
+                          'Download PDF',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: TeacherArcticPalette.primaryTeal,
+                          side: const BorderSide(
+                            color: TeacherArcticPalette.primaryTeal,
+                            width: 1.4,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton.icon(
+                        onPressed: _isLoading
+                            ? null
+                            : (_hasUnsavedChanges
+                                  ? () => _saveTest(TestStatus.published)
+                                  : () => Navigator.pop(
+                                      context,
+                                      widget.test != _test ||
+                                          _questions.length !=
+                                              widget.questions.length,
+                                    )),
+                        icon: Icon(
+                          _hasUnsavedChanges
+                              ? AppIcons.saveOutline
+                              : AppIcons.check,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _hasUnsavedChanges ? 'Save Changes' : 'Done',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeacherArcticPalette.primaryTeal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       );
     }
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: const Border(top: BorderSide(color: AppColors.border)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, -4),
-          ),
-        ],
+      decoration: const BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        border: Border(
+          top: BorderSide(color: TeacherArcticPalette.cardBorder),
+        ),
       ),
       child: SafeArea(
         top: false,
         child: Center(
           heightFactor: 1.0,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1200),
+            constraints: const BoxConstraints(maxWidth: 1320),
             child: Row(
               children: [
-                // Save Draft button
                 Expanded(
                   child: SizedBox(
-                    height: 50,
+                    height: 48,
                     child: OutlinedButton.icon(
                       onPressed: _isLoading
                           ? null
@@ -2971,28 +3034,25 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         ),
                       ),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primary,
+                        foregroundColor: TeacherArcticPalette.primaryTeal,
                         side: const BorderSide(
-                          color: AppColors.primary,
-                          width: 1.5,
+                          color: TeacherArcticPalette.primaryTeal,
+                          width: 1.4,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
-                // Publish Test button
                 Expanded(
                   flex: 2,
                   child: SizedBox(
-                    height: 50,
+                    height: 48,
                     child: ElevatedButton.icon(
-                      onPressed: _isLoading
-                          ? null
-                          : () => _showPublishConfirm(),
+                      onPressed: _isLoading ? null : _showPublishConfirm,
                       icon: const Icon(AppIcons.rocketLaunch, size: 18),
                       label: const Text(
                         'Publish Test',
@@ -3004,8 +3064,11 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         ),
                       ),
                       style: ElevatedButton.styleFrom(
+                        backgroundColor: TeacherArcticPalette.primaryTeal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
@@ -3019,94 +3082,41 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     );
   }
 
-  void _showPublishConfirm() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 24),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                AppIcons.rocketLaunch,
-                color: AppColors.primary,
-                size: 32,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Publish this test?',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Students will be able to join using the test code. You have ${_questions.length} questions ready.',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 14,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      _saveTest(TestStatus.published);
-                    },
-                    child: const Text('Yes, Publish!'),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
+  Future<void> _showPublishConfirm() async {
+    final confirm = await TeacherConfirmDialog.show(
+      context,
+      icon: AppIcons.rocketLaunch,
+      title: 'Publish this test?',
+      message:
+          'Students will be able to join using the test code. You have ${_questions.length} questions ready.',
+      confirmLabel: 'Yes, Publish!',
     );
+    if (confirm && mounted) {
+      _saveTest(TestStatus.published);
+    }
   }
 
   // ── Loading overlay ───────────────────────────────────────────────────────
 
   Widget _buildLoadingOverlay() {
-    return Container(
-      color: Colors.white.withValues(alpha: 0.85),
-      child: const Center(
-        child: SpinKitFadingCube(color: AppColors.primary, size: 40.0),
+    return Positioned.fill(
+      child: Container(
+        color: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.42),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: TeacherArcticPalette.cardBackground,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: TeacherArcticPalette.cardBorder),
+              boxShadow: TeacherArcticPalette.dialogShadow,
+            ),
+            child: const SpinKitFadingCube(
+              color: TeacherArcticPalette.primaryTeal,
+              size: 38.0,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -3170,8 +3180,8 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
               ],
             ),
             backgroundColor: sentCount > 0
-                ? AppColors.success
-                : AppColors.secondary,
+                ? TeacherArcticPalette.successGreen
+                : TeacherArcticPalette.primaryTeal,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -3183,11 +3193,10 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _isBroadcasting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to broadcast to class: $e'),
-            backgroundColor: AppColors.error,
-          ),
+        showTeacherToast(
+          context,
+          'Failed to broadcast to class: $e',
+          isError: true,
         );
       }
     }
@@ -3199,154 +3208,155 @@ class _PostPublishShareDialogState extends State<_PostPublishShareDialog> {
     return Dialog(
       backgroundColor: Colors.transparent,
       elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.18),
-              blurRadius: 28,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: AppColors.primaryGradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.35),
-                    blurRadius: 14,
-                    offset: const Offset(0, 5),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: TeacherArcticPalette.cardBackground,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: TeacherArcticPalette.cardBorder),
+            boxShadow: TeacherArcticPalette.dialogShadow,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      TeacherArcticPalette.primaryNavy,
+                      TeacherArcticPalette.primaryTeal,
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                ],
-              ),
-              child: const Icon(
-                AppIcons.rocketLaunch,
-                color: Colors.white,
-                size: 34,
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              '🎉 Test Published Live!',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '${t.subject}: ${t.topic}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primaryDark,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Std ${t.studentClass}${widget.divStr} • ${t.duration} mins${t.testCode != null ? " • Code: ${t.testCode}" : ""}',
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.06),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: TeacherArcticPalette.primaryTeal.withValues(
+                        alpha: 0.28,
+                      ),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  AppIcons.rocketLaunch,
+                  color: Colors.white,
+                  size: 30,
                 ),
               ),
-              child: Row(
-                children: [
-                  const Icon(
-                    AppIcons.chatUnread,
-                    color: AppColors.primary,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Broadcast an interactive card into the class chat so students can take this test with 1-tap!',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textPrimary.withValues(alpha: 0.85),
-                        height: 1.35,
+              const SizedBox(height: 16),
+              const Text(
+                'Test Published Live!',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: TeacherArcticPalette.primaryText,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${t.subject}: ${t.topic}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                  color: TeacherArcticPalette.primaryTeal,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Std ${t.studentClass}${widget.divStr} • ${t.duration} mins${t.testCode != null ? " • Code: ${t.testCode}" : ""}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: TeacherArcticPalette.secondaryText,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: TeacherArcticPalette.softSurface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: TeacherArcticPalette.cardBorder),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      AppIcons.chatUnread,
+                      color: TeacherArcticPalette.primaryTeal,
+                      size: 21,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Broadcast an interactive card into the class chat so students can take this test with 1-tap!',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: TeacherArcticPalette.primaryText,
+                          height: 1.35,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: _isBroadcasting ? null : _broadcastToClass,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  elevation: 2,
-                ),
-                icon: _isBroadcasting
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(AppIcons.send, size: 18),
-                label: Text(
-                  _isBroadcasting ? 'Broadcasting...' : '📢 Send to Class Chat',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: _isBroadcasting ? null : widget.onDone,
-                child: const Text(
-                  'Later, Go to Dashboard',
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textSecondary,
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _isBroadcasting ? null : _broadcastToClass,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: TeacherArcticPalette.primaryTeal,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: _isBroadcasting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(AppIcons.send, size: 18),
+                  label: Text(
+                    _isBroadcasting ? 'Broadcasting...' : 'Send to Class Chat',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: _isBroadcasting ? null : widget.onDone,
+                  child: const Text(
+                    'Later, Go to Dashboard',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: TeacherArcticPalette.secondaryText,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

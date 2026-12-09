@@ -1,19 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_add_edit_material_screen.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/study_material.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
+/// Displays Teacher's Study Materials & Links in the Arctic Ice design system.
+///
+/// Supports Desktop Grid/List toggle, `+ Add Material` header CTA on Web,
+/// floating Primary Blue FAB on Mobile, search, resource type & subject filters,
+/// truncated copyable URLs, Open Resource, and Edit/Delete actions.
 class TeacherMaterialsScreen extends StatefulWidget {
-  const TeacherMaterialsScreen({super.key});
+  final bool skipInitialLoad;
+  final List<StudyMaterial>? initialMaterials;
+  final VoidCallback? onBack;
+
+  const TeacherMaterialsScreen({
+    super.key,
+    this.skipInitialLoad = false,
+    this.initialMaterials,
+    this.onBack,
+  });
 
   @override
   State<TeacherMaterialsScreen> createState() => _TeacherMaterialsScreenState();
@@ -25,14 +35,20 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
 
   List<StudyMaterial> _materials = [];
   bool _isLoading = true;
-  String _selectedSubject =
-      'all'; // 'all', 'Physics', 'Chemistry', 'Biology', 'Math'
+  String _selectedSubject = 'all';
   String _selectedType = 'all'; // 'all', 'youtube', 'drive'
+  String _searchQuery = '';
+  bool _isGridView = true;
 
   @override
   void initState() {
     super.initState();
-    _loadMaterials();
+    if (widget.skipInitialLoad) {
+      _materials = widget.initialMaterials ?? const [];
+      _isLoading = false;
+    } else {
+      _loadMaterials();
+    }
   }
 
   @override
@@ -42,585 +58,575 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
   }
 
   Future<void> _loadMaterials() async {
+    if (widget.skipInitialLoad) return;
     setState(() => _isLoading = true);
-    final user = _supabase.currentUser;
-    if (user == null) {
-      if (mounted) setState(() => _isLoading = false);
-      return;
-    }
-
-    final list = await _supabase.getTeacherMaterials(user.id);
-    if (mounted) {
-      setState(() {
-        _materials = list;
-        _isLoading = false;
-      });
+    try {
+      final user = _supabase.currentUser;
+      if (user != null) {
+        final list = await _supabase.getTeacherMaterials(user.id);
+        if (mounted) {
+          setState(() {
+            _materials = list;
+            _isLoading = false;
+          });
+        }
+      } else {
+        if (mounted) setState(() => _isLoading = false);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        showTeacherToast(context, 'Failed to load materials: $e', isError: true);
+      }
     }
   }
 
   List<StudyMaterial> get _filteredMaterials {
-    final query = _searchController.text.trim().toLowerCase();
     return _materials.where((m) {
-      // Subject filter
       if (_selectedSubject != 'all' &&
           m.subject.toLowerCase() != _selectedSubject.toLowerCase()) {
         return false;
       }
-
-      // Type filter
       if (_selectedType == 'youtube' && !m.isYouTube) return false;
       if (_selectedType == 'drive' && !m.isDrive) return false;
-
-      // Search query
-      if (query.isNotEmpty) {
-        final title = m.title.toLowerCase();
-        final desc = (m.description ?? '').toLowerCase();
-        final sub = m.subject.toLowerCase();
-        final scope = m.scopeDisplay.toLowerCase();
-        return title.contains(query) ||
-            desc.contains(query) ||
-            sub.contains(query) ||
-            scope.contains(query);
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        final matchTitle = m.title.toLowerCase().contains(q);
+        final matchDesc = (m.description ?? '').toLowerCase().contains(q);
+        final matchSub = m.subject.toLowerCase().contains(q);
+        if (!matchTitle && !matchDesc && !matchSub) return false;
       }
       return true;
     }).toList();
   }
 
   Future<void> _openLink(String urlString) async {
-    final cleanUrl = urlString.trim();
-    if (cleanUrl.isEmpty) return;
-    final uri = Uri.tryParse(cleanUrl);
+    var raw = urlString.trim();
+    if (raw.isEmpty) return;
+    if (!raw.startsWith('http://') && !raw.startsWith('https://')) {
+      raw = 'https://$raw';
+    }
+    final uri = Uri.tryParse(raw);
     if (uri == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Invalid link URL'),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      showTeacherToast(context, 'Invalid URL', isError: true);
       return;
     }
-
     try {
       final launched = await launchUrl(
         uri,
         mode: LaunchMode.externalApplication,
       );
       if (!launched && mounted) {
-        // Fallback to platform default
-        await launchUrl(uri);
+        showTeacherToast(context, 'Could not open link in browser', isError: true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not open link: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        showTeacherToast(context, 'Error opening link: $e', isError: true);
       }
     }
   }
 
   Future<void> _deleteMaterial(StudyMaterial material) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Study Material?'),
-        content: Text(
-          'Are you sure you want to remove "${material.title}"? Students will no longer have access to this link.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final confirm = await TeacherConfirmDialog.show(
+      context,
+      icon: AppIcons.deleteOutline,
+      title: 'Delete Study Material?',
+      message:
+          'Are you sure you want to delete "${material.title}"? Students will no longer see this resource.',
+      confirmLabel: 'Delete',
+      destructive: true,
     );
 
-    if (confirmed == true) {
+    if (confirm && mounted) {
       try {
         await _supabase.deleteStudyMaterial(material.id);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Material removed successfully'),
-              backgroundColor: AppColors.success,
-            ),
-          );
+          showTeacherToast(context, 'Study material deleted', isSuccess: true);
+          _loadMaterials();
         }
-        _loadMaterials();
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Failed to delete: $e'),
-              backgroundColor: AppColors.error,
-            ),
-          );
+          showTeacherToast(context, 'Delete failed: $e', isError: true);
         }
       }
     }
   }
 
   Future<void> _navigateAddEdit([StudyMaterial? material]) async {
-    final updated = await Navigator.push<bool>(
+    final result = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => TeacherAddEditMaterialScreen(material: material),
       ),
     );
-    if (updated == true) {
+    if (result == true && mounted) {
       _loadMaterials();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredMaterials;
+    final isWide =
+        MediaQuery.sizeOf(context).width >= TeacherArcticPalette.mobileMaxWidth;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Study Materials & Links'),
-        actions: [
-          IconButton(
-            icon: const Icon(AppIcons.refresh),
-            tooltip: 'Refresh',
-            onPressed: _loadMaterials,
+    return TeacherPageScaffold(
+      title: 'Study Materials',
+      subtitle: 'Manage and share learning resources with your students',
+      headerIcon: AppIcons.autoStories,
+      onBack: widget.onBack,
+      onRefresh: widget.skipInitialLoad ? null : _loadMaterials,
+      actions: [
+        if (isWide)
+          ElevatedButton.icon(
+            onPressed: () => _navigateAddEdit(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: TeacherArcticPalette.primaryBlue,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(11),
+              ),
+            ),
+            icon: const Icon(AppIcons.add, size: 17),
+            label: const Text(
+              'Add Material',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            ),
           ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _navigateAddEdit(),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(AppIcons.add),
-        label: const Text(
-          'Add Material',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
-      body: AppGradientBackground(
-        child: AnimatedPage(
-          child: RefreshIndicator(
-            onRefresh: _loadMaterials,
-            child: Column(
-              children: [
-                // Search and Filters Bar
-                _buildSearchAndFilters(),
+      ],
+      floatingActionButton: isWide
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () => _navigateAddEdit(),
+              backgroundColor: TeacherArcticPalette.primaryBlue,
+              foregroundColor: Colors.white,
+              icon: const Icon(AppIcons.add),
+              label: const Text(
+                'Add Material',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isTabletUp = constraints.maxWidth >= 600;
+          final filtered = _filteredMaterials;
 
-                // List of Materials
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : filtered.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            return _buildMaterialCard(filtered[index]);
-                          },
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: isTabletUp ? 0 : 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!isTabletUp) const SizedBox(height: 12),
+                    _buildSearchAndFilters(
+                      showViewToggle: constraints.maxWidth >= 720,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: TeacherArcticPalette.s12),
+              Expanded(
+                child: _isLoading
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: TeacherArcticPalette.primaryTeal,
                         ),
-                ),
-              ],
-            ),
-          ),
-        ),
+                      )
+                    : filtered.isEmpty
+                    ? Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isTabletUp ? 0 : 16,
+                        ),
+                        child: TeacherEmptyStatePanel(
+                          icon: AppIcons.videoLibraryOutline,
+                          title: _materials.isEmpty
+                              ? 'No study materials yet'
+                              : 'No matching resources',
+                          message: _materials.isEmpty
+                              ? 'Share Drive documents, question banks or YouTube lectures with your assigned students.'
+                              : 'Try adjusting your search or filter selections.',
+                          actionLabel: _materials.isEmpty
+                              ? 'Add Study Material'
+                              : null,
+                          onAction: _materials.isEmpty
+                              ? () => _navigateAddEdit()
+                              : null,
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _loadMaterials,
+                        color: TeacherArcticPalette.primaryTeal,
+                        child: _isGridView && constraints.maxWidth >= 720
+                            ? GridView.builder(
+                                padding: const EdgeInsets.only(bottom: 24),
+                                itemCount: filtered.length,
+                                gridDelegate:
+                                    SliverGridDelegateWithFixedCrossAxisCount(
+                                      crossAxisCount:
+                                          constraints.maxWidth >= 1120 ? 3 : 2,
+                                      crossAxisSpacing: 14,
+                                      mainAxisSpacing: 14,
+                                      mainAxisExtent: 230,
+                                    ),
+                                itemBuilder: (context, index) =>
+                                    _buildMaterialCard(filtered[index]),
+                              )
+                            : ListView.separated(
+                                padding: EdgeInsets.fromLTRB(
+                                  isTabletUp ? 0 : 16,
+                                  0,
+                                  isTabletUp ? 0 : 16,
+                                  88,
+                                ),
+                                itemCount: filtered.length,
+                                separatorBuilder: (context, index) =>
+                                    const SizedBox(height: 12),
+                                itemBuilder: (context, index) =>
+                                    _buildMaterialCard(filtered[index]),
+                              ),
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _buildSearchAndFilters() {
+  Widget _buildSearchAndFilters({required bool showViewToggle}) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
+      ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Search input
-          TextField(
-            controller: _searchController,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Search material title, subject, standard...',
-              prefixIcon: const Icon(AppIcons.search),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(AppIcons.clear, size: 18),
-                      onPressed: () {
-                        _searchController.clear();
-                        setState(() {});
-                      },
-                    )
-                  : null,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Filter chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                // Type filters
-                _filterChip(
-                  label: 'All Types',
-                  selected: _selectedType == 'all',
-                  onSelected: () => setState(() => _selectedType = 'all'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'YouTube',
-                  icon: AppIcons.playCircleFill,
-                  color: const Color(0xFFFF0000),
-                  selected: _selectedType == 'youtube',
-                  onSelected: () => setState(() => _selectedType = 'youtube'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Google Drive',
-                  icon: AppIcons.addToDrive,
-                  color: const Color(0xFF0F9D58),
-                  selected: _selectedType == 'drive',
-                  onSelected: () => setState(() => _selectedType = 'drive'),
-                ),
-                const SizedBox(width: 12),
-                Container(width: 1, height: 24, color: AppColors.border),
-                const SizedBox(width: 12),
-
-                // Subject filters
-                _filterChip(
-                  label: 'All Subjects',
-                  selected: _selectedSubject == 'all',
-                  onSelected: () => setState(() => _selectedSubject = 'all'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Physics',
-                  selected: _selectedSubject == 'Physics',
-                  onSelected: () =>
-                      setState(() => _selectedSubject = 'Physics'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Chemistry',
-                  selected: _selectedSubject == 'Chemistry',
-                  onSelected: () =>
-                      setState(() => _selectedSubject = 'Chemistry'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Biology',
-                  selected: _selectedSubject == 'Biology',
-                  onSelected: () =>
-                      setState(() => _selectedSubject = 'Biology'),
-                ),
-                const SizedBox(width: 6),
-                _filterChip(
-                  label: 'Math',
-                  selected: _selectedSubject == 'Math',
-                  onSelected: () => setState(() => _selectedSubject = 'Math'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _filterChip({
-    required String label,
-    required bool selected,
-    required VoidCallback onSelected,
-    IconData? icon,
-    Color? color,
-  }) {
-    return ChoiceChip(
-      avatar: icon != null
-          ? Icon(
-              icon,
-              size: 16,
-              color: selected ? Colors.white : (color ?? AppColors.primary),
-            )
-          : null,
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
-      selectedColor: AppColors.primary,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        fontWeight: selected ? FontWeight.bold : FontWeight.w600,
-        color: selected ? Colors.white : AppColors.textPrimary,
-      ),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
-    );
-  }
-
-  Widget _buildMaterialCard(StudyMaterial material) {
-    Color typeColor = AppColors.primary;
-    IconData typeIcon = AppIcons.link;
-
-    if (material.isYouTube) {
-      typeColor = const Color(0xFFFF0000);
-      typeIcon = AppIcons.playCircleFill;
-    } else if (material.isDrive) {
-      typeColor = const Color(0xFF0F9D58);
-      typeIcon = AppIcons.addToDrive;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: AppCard(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top Row: Type Badge + Scope Badge + Popup Menu
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                  decoration: TeacherArcticPalette.inputDecoration(
+                    hintText: 'Search materials by title, subject, or topic...',
+                    prefixIcon: AppIcons.search,
+                    suffixIcon: _searchQuery.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          )
+                        : null,
                   ),
+                ),
+              ),
+              if (showViewToggle) ...[
+                const SizedBox(width: 10),
+                Container(
                   decoration: BoxDecoration(
-                    color: typeColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: typeColor.withValues(alpha: 0.3)),
+                    color: TeacherArcticPalette.softSurface,
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(color: TeacherArcticPalette.cardBorder),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(typeIcon, size: 14, color: typeColor),
-                      const SizedBox(width: 5),
-                      Text(
-                        material.typeDisplay,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: typeColor,
+                      IconButton(
+                        tooltip: 'Grid View',
+                        onPressed: () => setState(() => _isGridView = true),
+                        icon: Icon(
+                          AppIcons.gridView,
+                          size: 19,
+                          color: _isGridView
+                              ? TeacherArcticPalette.primaryTeal
+                              : TeacherArcticPalette.secondaryText,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'List View',
+                        onPressed: () => setState(() => _isGridView = false),
+                        icon: Icon(
+                          AppIcons.checklist,
+                          size: 19,
+                          color: !_isGridView
+                              ? TeacherArcticPalette.primaryTeal
+                              : TeacherArcticPalette.secondaryText,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    material.subject,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-                const Spacer(),
-                PopupMenuButton<String>(
-                  icon: const Icon(
-                    AppIcons.moreVert,
-                    size: 20,
-                    color: AppColors.textSecondary,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  onSelected: (val) {
-                    if (val == 'edit') {
-                      _navigateAddEdit(material);
-                    } else if (val == 'delete') {
-                      _deleteMaterial(material);
-                    }
-                  },
-                  itemBuilder: (ctx) => [
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: Row(
-                        children: [
-                          Icon(AppIcons.editOutline, size: 18),
-                          SizedBox(width: 8),
-                          Text('Edit Details'),
-                        ],
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'delete',
-                      child: Row(
-                        children: [
-                          Icon(
-                            AppIcons.deleteOutline,
-                            size: 18,
-                            color: AppColors.error,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Delete Material',
-                            style: TextStyle(color: AppColors.error),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ],
-            ),
-            const SizedBox(height: 10),
-
-            // Material Title
-            Text(material.title, style: AppTextStyles.cardTitle),
-
-            // Description / Notes
-            if (material.description != null &&
-                material.description!.trim().isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                material.description!.trim(),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                  height: 1.3,
-                ),
-              ),
             ],
-
-            const SizedBox(height: 12),
-
-            // Target Scope Badge
-            Row(
+          ),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
               children: [
-                const Icon(
-                  AppIcons.schoolOutline,
-                  size: 14,
-                  color: AppColors.textMuted,
+                TeacherChoiceChip(
+                  label: 'All Types',
+                  selected: _selectedType == 'all',
+                  onTap: () => setState(() => _selectedType = 'all'),
                 ),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    material.scopeDisplay,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textMuted,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                const SizedBox(width: 8),
+                TeacherChoiceChip(
+                  label: 'YouTube',
+                  icon: AppIcons.playCircleFill,
+                  accentColor: TeacherArcticPalette.youtubeRed,
+                  selected: _selectedType == 'youtube',
+                  onTap: () => setState(() => _selectedType = 'youtube'),
                 ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-            const Divider(height: 1, color: AppColors.border),
-            const SizedBox(height: 10),
-
-            // Bottom Actions: Copy Link & Open Link Button
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () {
-                      Clipboard.setData(ClipboardData(text: material.url));
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Link copied to clipboard!'),
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
-                    },
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 6,
-                        horizontal: 4,
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            AppIcons.copy,
-                            size: 14,
-                            color: AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              material.url,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textSecondary,
-                                decoration: TextDecoration.underline,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                const SizedBox(width: 8),
+                TeacherChoiceChip(
+                  label: 'Google Drive',
+                  icon: AppIcons.addToDrive,
+                  accentColor: TeacherArcticPalette.driveGreen,
+                  selected: _selectedType == 'drive',
+                  onTap: () => setState(() => _selectedType = 'drive'),
+                ),
+                const SizedBox(width: 14),
+                const SizedBox(
+                  height: 20,
+                  child: VerticalDivider(
+                    color: TeacherArcticPalette.cardBorder,
                   ),
                 ),
                 const SizedBox(width: 8),
-                ElevatedButton.icon(
-                  onPressed: () => _openLink(material.url),
-                  icon: const Icon(AppIcons.openInNew, size: 14),
-                  label: const Text('Open'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: typeColor,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 36),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
+                TeacherChoiceChip(
+                  label: 'All Subjects',
+                  selected: _selectedSubject == 'all',
+                  onTap: () => setState(() => _selectedSubject = 'all'),
+                ),
+                const SizedBox(width: 8),
+                for (final sub in ['Physics', 'Chemistry', 'Biology', 'Math'])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: TeacherChoiceChip(
+                      label: sub,
+                      selected: _selectedSubject == sub,
+                      onTap: () => setState(() => _selectedSubject = sub),
                     ),
                   ),
-                ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: AppEmptyState(
-        icon: AppIcons.videoLibraryOutline,
-        title: 'No study materials yet',
-        message:
-            'Share Drive documents, question banks or YouTube lectures '
-            'with your assigned students.',
-        action: FilledButton.icon(
-          onPressed: () => _navigateAddEdit(),
-          icon: const Icon(AppIcons.add),
-          label: const Text('Add Study Material'),
-        ),
+  Widget _buildMaterialCard(StudyMaterial material) {
+    Color typeColor = TeacherArcticPalette.primaryTeal;
+    IconData typeIcon = AppIcons.link;
+
+    if (material.isYouTube) {
+      typeColor = TeacherArcticPalette.youtubeRed;
+      typeIcon = AppIcons.playCircleFill;
+    } else if (material.isDrive) {
+      typeColor = TeacherArcticPalette.driveGreen;
+      typeIcon = AppIcons.addToDrive;
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              TeacherStatusBadge(
+                icon: typeIcon,
+                label: material.typeDisplay,
+                foreground: typeColor,
+                background: typeColor.withValues(alpha: 0.1),
+              ),
+              const SizedBox(width: 8),
+              TeacherStatusBadge(
+                label: material.subject,
+                foreground: TeacherArcticPalette.primaryBlue,
+                background: TeacherArcticPalette.lightCyan,
+              ),
+              const Spacer(),
+              PopupMenuButton<String>(
+                icon: const Icon(
+                  AppIcons.moreVert,
+                  size: 19,
+                  color: TeacherArcticPalette.secondaryText,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                onSelected: (val) {
+                  if (val == 'edit') {
+                    _navigateAddEdit(material);
+                  } else if (val == 'delete') {
+                    _deleteMaterial(material);
+                  }
+                },
+                itemBuilder: (ctx) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(AppIcons.editOutline, size: 18),
+                        SizedBox(width: 8),
+                        Text('Edit Details'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          AppIcons.deleteOutline,
+                          size: 18,
+                          color: TeacherArcticPalette.errorRed,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          'Delete Material',
+                          style: TextStyle(
+                            color: TeacherArcticPalette.errorRed,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            material.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w800,
+              color: TeacherArcticPalette.primaryText,
+            ),
+          ),
+          if (material.description != null &&
+              material.description!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              material.description!.trim(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: TeacherArcticPalette.secondaryText,
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(
+                AppIcons.schoolOutline,
+                size: 14,
+                color: TeacherArcticPalette.secondaryText,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  material.scopeDisplay,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: TeacherArcticPalette.secondaryText,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          const Divider(height: 14, color: TeacherArcticPalette.rowDivider),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: material.url));
+                    showTeacherToast(
+                      context,
+                      'Link copied to clipboard!',
+                      isSuccess: true,
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 5,
+                      horizontal: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          AppIcons.copy,
+                          size: 14,
+                          color: TeacherArcticPalette.secondaryText,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            material.url,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: TeacherArcticPalette.secondaryText,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              ElevatedButton.icon(
+                onPressed: () => _openLink(material.url),
+                icon: const Icon(AppIcons.openInNew, size: 14),
+                label: const Text('Open'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: typeColor,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -1,16 +1,32 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
+/// Broadcast Announcement dialog (Desktop) / bottom sheet (Mobile) in Arctic Ice.
 class BroadcastMessageModal extends StatefulWidget {
   const BroadcastMessageModal({super.key});
 
   static Future<void> show(BuildContext context) {
-    return showModalBottomSheet(
+    final isWide = MediaQuery.sizeOf(context).width >= 700;
+    if (isWide) {
+      return showDialog<void>(
+        context: context,
+        barrierColor: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.45),
+        builder: (_) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540, maxHeight: 680),
+            child: const BroadcastMessageModal(),
+          ),
+        ),
+      );
+    }
+    return showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -27,18 +43,17 @@ class _BroadcastMessageModalState extends State<BroadcastMessageModal> {
   final TextEditingController _messageController = TextEditingController();
 
   List<TeacherAssignment> _assignments = [];
-  List<AppUser> _allStudents = [];
+  List<AppUser> _students = [];
   bool _isLoading = true;
   bool _isSending = false;
 
-  String? _selectedStandard;
-  final Set<String> _selectedDivisions = {}; // empty means 'All'
+  String? _selectedStd; // null = All
+  String? _selectedDiv; // null = All
 
-  final List<String> _quickTemplates = [
-    '📢 Test Announcement: MCQ test scheduled for tomorrow. Please revise thoroughly!',
-    '⏰ Reminder: Please complete your assigned practice tests and review your answers.',
-    '📝 Exam Instructions: Bring your calculators and formula sheets for the test.',
-    '💡 Important Notice: Extra doubt-clearing session will be conducted after class.',
+  final List<String> _quickTemplates = const [
+    'Please complete today\'s practice MCQ test before 8:00 PM!',
+    'New study notes have been uploaded. Check Study Materials.',
+    'Doubt clearing session tomorrow at 4:00 PM. Be ready with questions!',
   ];
 
   @override
@@ -54,669 +69,381 @@ class _BroadcastMessageModalState extends State<BroadcastMessageModal> {
   }
 
   Future<void> _loadTeacherData() async {
-    final user = _supabase.currentUser;
-    if (user == null) {
-      if (mounted) setState(() => _isLoading = false);
-      return;
-    }
-
     try {
-      final assignments = await _supabase.getTeacherAssignments(user.id);
-      final students = await _supabase.getAuthorizedStudentsForCurrentTeacher();
+      final user = _supabase.currentUser;
+      if (user == null) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
+
+      final results = await Future.wait([
+        _supabase.getTeacherAssignments(user.id),
+        _supabase.getAuthorizedStudentsForCurrentTeacher(),
+      ]);
 
       if (mounted) {
         setState(() {
-          _assignments = assignments;
-          _allStudents = students;
+          _assignments = results[0] as List<TeacherAssignment>;
+          _students = results[1] as List<AppUser>;
           _isLoading = false;
-
-          final standards = _availableStandards;
-          if (standards.isNotEmpty) {
-            _selectedStandard = standards.first;
-          }
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   List<String> get _availableStandards {
-    final set = _assignments
-        .map((a) => a.standard.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList();
-    set.sort();
-    return set.isNotEmpty ? set : ['11', '12'];
+    final set = <String>{};
+    for (final a in _assignments) {
+      final s = a.standard.trim();
+      if (s.isNotEmpty) set.add(s);
+    }
+    final list = set.toList()..sort();
+    return list;
   }
 
   List<String> get _availableDivisions {
-    if (_selectedStandard == null) return ['A', 'B', 'C'];
-    final set = _assignments
-        .where((a) => a.standard.trim() == _selectedStandard)
-        .map((a) {
-          var d = a.division.trim().toUpperCase();
-          if (d.startsWith('DIV ')) d = d.substring(4).trim();
-          return d;
-        })
-        .where((d) => d.isNotEmpty && d != 'ALL')
-        .toSet()
-        .toList();
-    set.sort();
-    return set.isNotEmpty ? set : ['A', 'B', 'C'];
+    final set = <String>{};
+    for (final a in _assignments) {
+      if (_selectedStd != null && a.standard.trim() != _selectedStd) continue;
+      var d = a.division.trim().toUpperCase();
+      if (d.startsWith('DIV ')) d = d.substring(4).trim();
+      if (d.isNotEmpty && d != 'ALL') set.add(d);
+    }
+    final list = set.toList()..sort();
+    return list;
   }
 
   List<AppUser> get _matchingStudents {
-    if (_selectedStandard == null) return [];
-    final targetStd = _selectedStandard!.trim();
-    final allowedDivs = _selectedDivisions
-        .map((d) => d.trim().toUpperCase())
-        .where((d) => d.isNotEmpty && d != 'ALL')
-        .toSet();
-
-    return _allStudents.where((student) {
-      final sStd = (student.studentClass ?? '').trim();
-      var sDiv = (student.division ?? '').trim().toUpperCase();
-      if (sDiv.startsWith('DIV ')) sDiv = sDiv.substring(4).trim();
-
-      final testDigit = RegExp(r'\d+').firstMatch(targetStd)?.group(0);
-      final studentDigit = RegExp(r'\d+').firstMatch(sStd)?.group(0);
-      final isClassMatch = (testDigit != null && studentDigit != null)
-          ? (testDigit == studentDigit)
-          : (targetStd.toLowerCase() == sStd.toLowerCase());
-
-      if (!isClassMatch) return false;
-
-      if (allowedDivs.isNotEmpty) {
-        if (sDiv.isNotEmpty && !allowedDivs.contains(sDiv)) {
-          return false;
-        }
+    return _students.where((s) {
+      if (_selectedStd != null &&
+          (s.studentClass ?? '').trim() != _selectedStd) {
+        return false;
       }
-
+      if (_selectedDiv != null) {
+        var sDiv = (s.division ?? '').trim().toUpperCase();
+        if (sDiv.startsWith('DIV ')) sDiv = sDiv.substring(4).trim();
+        if (sDiv != _selectedDiv) return false;
+      }
       return true;
     }).toList();
   }
 
   Future<void> _sendBroadcast() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter an announcement message to broadcast.'),
-        ),
-      );
-      return;
-    }
+    if (text.isEmpty || _isSending) return;
 
-    if (_selectedStandard == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a target standard.')),
-      );
-      return;
-    }
-
-    final recipients = _matchingStudents;
-    if (recipients.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No enrolled students match the selected standard & division(s).',
-          ),
-        ),
+    final targets = _matchingStudents;
+    if (targets.isEmpty) {
+      showTeacherToast(
+        context,
+        'No students match the selected class/division.',
+        isError: true,
       );
       return;
     }
 
     setState(() => _isSending = true);
-
     try {
-      final count = await _supabase.broadcastMessageToClass(
-        standard: _selectedStandard!,
-        divisions: _selectedDivisions.toList(),
-        messageText: text,
-      );
+      final teacherId = _supabase.currentUser?.id ?? '';
+      int sentCount = 0;
+      for (final student in targets) {
+        final convId = await _supabase.getOrCreateConversation(
+          teacherId: teacherId,
+          studentId: student.id,
+        );
+        await _supabase.sendMessage(
+          conversationId: convId,
+          messageText: text,
+        );
+        sentCount++;
+      }
 
       if (mounted) {
         Navigator.pop(context);
-        final divLabel =
-            _selectedDivisions.isEmpty ||
-                _selectedDivisions.length == _availableDivisions.length
-            ? 'All Divisions'
-            : 'Div ${(_selectedDivisions.toList()..sort()).join(', ')}';
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(AppIcons.campaign, color: Colors.white, size: 22),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    '🎉 Broadcasted to $count students in Std $_selectedStandard ($divLabel)!',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ],
-            ),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-          ),
+        showTeacherToast(
+          context,
+          'Broadcast sent to $sentCount student${sentCount == 1 ? '' : 's'}!',
+          isSuccess: true,
         );
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSending = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Broadcast failed: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        showTeacherToast(context, 'Failed to broadcast: $e', isError: true);
       }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-    final isAllDivisionsSelected =
-        _selectedDivisions.isEmpty ||
-        _selectedDivisions.length == _availableDivisions.length;
-    final matchingCount = _matchingStudents.length;
+    final isDialog = MediaQuery.sizeOf(context).width >= 700;
+    final targetsCount = _matchingStudents.length;
 
     return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.90,
+      padding: EdgeInsets.fromLTRB(
+        20,
+        isDialog ? 20 : 12,
+        20,
+        MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.18),
-            blurRadius: 24,
-            offset: const Offset(0, -6),
-          ),
-        ],
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: isDialog
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.dialogShadow,
       ),
-      child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(20, 10, 20, 20 + bottomInset),
-          child: _isLoading
-              ? const SizedBox(
-                  height: 240,
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.primary),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!isDialog)
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 14),
+                  decoration: BoxDecoration(
+                    color: TeacherArcticPalette.cardBorder,
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                )
-              : SingleChildScrollView(
+                ),
+              ),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: TeacherArcticPalette.lightCyan,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(
+                    AppIcons.campaign,
+                    color: TeacherArcticPalette.primaryTeal,
+                    size: 21,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(
                   child: Column(
-                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Drag Handle
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            color: Colors.grey.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-
-                      // Title Bar
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(9),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: AppColors.primaryGradient,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(
-                                    alpha: 0.3,
-                                  ),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              AppIcons.campaign,
-                              color: Colors.white,
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Broadcast Announcement',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.textPrimary,
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                                Text(
-                                  'Send a direct message to division(s) or entire class',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(
-                              AppIcons.close,
-                              color: AppColors.textSecondary,
-                            ),
-                            splashRadius: 20,
-                          ),
-                        ],
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // ── Standard (Class) Selection ──
-                      const Text(
-                        'Target Standard',
+                      Text(
+                        'Broadcast Announcement',
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 17.5,
                           fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
+                          color: TeacherArcticPalette.primaryText,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 10,
-                        children: _availableStandards.map((std) {
-                          final isSelected = std == _selectedStandard;
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _selectedStandard = std;
-                                _selectedDivisions.removeWhere(
-                                  (d) => !_availableDivisions.contains(d),
-                                );
-                              });
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: isSelected
-                                    ? const LinearGradient(
-                                        colors: AppColors.primaryGradient,
-                                      )
-                                    : null,
-                                color: isSelected
-                                    ? null
-                                    : Colors.grey.withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : Colors.grey.withValues(alpha: 0.2),
-                                ),
-                              ),
-                              child: Text(
-                                'Std $std',
-                                style: TextStyle(
-                                  fontWeight: isSelected
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: isSelected
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // ── Division Selection (Multi-select) ──
-                      Row(
-                        children: [
-                          const Text(
-                            'Target Division(s)',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withValues(alpha: 0.10),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              isAllDivisionsSelected
-                                  ? 'All Divisions'
-                                  : 'Div ${(_selectedDivisions.toList()..sort()).join(', ')}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
-                        children: [
-                          // "All" pill
-                          _buildPill(
-                            label: 'All',
-                            isSelected: isAllDivisionsSelected,
-                            showCheck: false,
-                            onTap: () {
-                              setState(() => _selectedDivisions.clear());
-                            },
-                          ),
-                          // Individual division pills
-                          ..._availableDivisions.map((div) {
-                            final isSelected =
-                                !isAllDivisionsSelected &&
-                                _selectedDivisions.contains(div);
-                            return _buildPill(
-                              label: div,
-                              isSelected: isSelected,
-                              showCheck: isSelected,
-                              onTap: () {
-                                setState(() {
-                                  if (isAllDivisionsSelected) {
-                                    _selectedDivisions.clear();
-                                    _selectedDivisions.add(div);
-                                  } else {
-                                    if (_selectedDivisions.contains(div)) {
-                                      _selectedDivisions.remove(div);
-                                    } else {
-                                      _selectedDivisions.add(div);
-                                      if (_selectedDivisions.length ==
-                                          _availableDivisions.length) {
-                                        _selectedDivisions.clear();
-                                      }
-                                    }
-                                  }
-                                });
-                              },
-                            );
-                          }),
-                        ],
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // ── Audience Summary Chip ──
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: matchingCount > 0
-                              ? AppColors.success.withValues(alpha: 0.08)
-                              : AppColors.secondary.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: matchingCount > 0
-                                ? AppColors.success.withValues(alpha: 0.25)
-                                : AppColors.secondary.withValues(alpha: 0.25),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              matchingCount > 0
-                                  ? AppIcons.peopleAlt
-                                  : AppIcons.infoOutline,
-                              size: 16,
-                              color: matchingCount > 0
-                                  ? AppColors.success
-                                  : AppColors.secondary,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                matchingCount > 0
-                                    ? 'Ready to broadcast to $matchingCount student${matchingCount > 1 ? "s" : ""} in Std $_selectedStandard'
-                                    : 'No authorized students found for Std $_selectedStandard in selected division(s)',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: matchingCount > 0
-                                      ? AppColors.success
-                                      : AppColors.secondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      const SizedBox(height: 18),
-
-                      // ── Announcement Message Input ──
-                      const Text(
-                        'Announcement Message',
+                      Text(
+                        'Send a message to multiple students at once',
                         style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: _messageController,
-                        maxLines: 4,
-                        decoration: InputDecoration(
-                          hintText: 'Type your announcement message here...',
-                          hintStyle: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 13.5,
-                          ),
-                          filled: true,
-                          fillColor: Colors.grey.withValues(alpha: 0.05),
-                          contentPadding: const EdgeInsets.all(14),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: Colors.grey.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: BorderSide(
-                              color: Colors.grey.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                            borderSide: const BorderSide(
-                              color: AppColors.primary,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      // Quick Templates
-                      const Text(
-                        'Quick Templates',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: _quickTemplates.map((template) {
-                            final shortLabel = template.split(':').first;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ActionChip(
-                                label: Text(
-                                  shortLabel,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                backgroundColor: AppColors.primary.withValues(
-                                  alpha: 0.06,
-                                ),
-                                side: BorderSide(
-                                  color: AppColors.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                                onPressed: () {
-                                  setState(() {
-                                    _messageController.text = template;
-                                  });
-                                },
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-
-                      const SizedBox(height: 20),
-
-                      // ── Broadcast Action Button ──
-                      SizedBox(
-                        width: double.infinity,
-                        height: 52,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            elevation: 2,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          onPressed: _isSending ? null : _sendBroadcast,
-                          icon: _isSending
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(AppIcons.send, size: 18),
-                          label: Text(
-                            _isSending
-                                ? 'Broadcasting Message...'
-                                : 'Send Broadcast to $matchingCount Student${matchingCount == 1 ? "" : "s"}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
-                            ),
-                          ),
+                          fontSize: 12,
+                          color: TeacherArcticPalette.secondaryText,
                         ),
                       ),
                     ],
                   ),
                 ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPill({
-    required String label,
-    required bool isSelected,
-    required bool showCheck,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-        decoration: BoxDecoration(
-          gradient: isSelected
-              ? const LinearGradient(
-                  colors: AppColors.primaryGradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : null,
-          color: isSelected ? null : Colors.grey.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: isSelected
-                ? AppColors.primary
-                : Colors.grey.withValues(alpha: 0.22),
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
+                IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: TeacherArcticPalette.secondaryText,
                   ),
-                ]
-              : null,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showCheck) ...[
-              const Icon(AppIcons.check, size: 14, color: Colors.white),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? Colors.white : AppColors.textPrimary,
-                fontSize: 13,
-              ),
+                  onPressed: _isSending ? null : () => Navigator.pop(context),
+                ),
+              ],
             ),
+            const SizedBox(height: 16),
+            if (_isLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 30),
+                child: Center(
+                  child: CircularProgressIndicator(
+                    color: TeacherArcticPalette.primaryTeal,
+                  ),
+                ),
+              )
+            else ...[
+              if (_availableStandards.isNotEmpty) ...[
+                const Text(
+                  'Standard',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TeacherChoiceChip(
+                      label: 'All Standards',
+                      selected: _selectedStd == null,
+                      onTap: () => setState(() {
+                        _selectedStd = null;
+                        _selectedDiv = null;
+                      }),
+                    ),
+                    ..._availableStandards.map(
+                      (std) => TeacherChoiceChip(
+                        label: 'Std $std',
+                        selected: _selectedStd == std,
+                        onTap: () => setState(() {
+                          _selectedStd = std;
+                          _selectedDiv = null;
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (_availableDivisions.isNotEmpty) ...[
+                const Text(
+                  'Division',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TeacherChoiceChip(
+                      label: 'All Divisions',
+                      selected: _selectedDiv == null,
+                      onTap: () => setState(() => _selectedDiv = null),
+                    ),
+                    ..._availableDivisions.map(
+                      (div) => TeacherChoiceChip(
+                        label: 'Div $div',
+                        selected: _selectedDiv == div,
+                        onTap: () => setState(() => _selectedDiv = div),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: TeacherArcticPalette.softSurface,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: TeacherArcticPalette.cardBorder),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      AppIcons.groups,
+                      size: 16,
+                      color: TeacherArcticPalette.primaryTeal,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$targetsCount matching student${targetsCount == 1 ? '' : 's'} will receive this message',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: TeacherArcticPalette.primaryNavy,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Quick Templates',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: TeacherArcticPalette.secondaryText,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _quickTemplates.map((tpl) {
+                  return ActionChip(
+                    label: Text(
+                      tpl,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: TeacherArcticPalette.primaryBlue,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    backgroundColor: TeacherArcticPalette.softSurface,
+                    side: const BorderSide(
+                      color: TeacherArcticPalette.cardBorder,
+                    ),
+                    onPressed: () =>
+                        setState(() => _messageController.text = tpl),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _messageController,
+                maxLines: 4,
+                minLines: 3,
+                decoration: TeacherArcticPalette.inputDecoration(
+                  hintText: 'Write your class announcement here...',
+                  labelText: 'Announcement Message',
+                ),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: _isSending ? null : _sendBroadcast,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: TeacherArcticPalette.primaryTeal,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: _isSending
+                    ? const SizedBox(
+                        width: 17,
+                        height: 17,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(AppIcons.send, size: 17),
+                label: Text(
+                  _isSending
+                      ? 'Sending Broadcast...'
+                      : 'Send Broadcast ($targetsCount)',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14.5,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),

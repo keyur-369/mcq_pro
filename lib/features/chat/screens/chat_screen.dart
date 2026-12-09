@@ -2,16 +2,16 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
 import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/widgets/chat_test_card.dart';
 import 'package:mcq_test_app/features/student/navigation/student_web_navigation.dart';
 import 'package:mcq_test_app/features/student/screens/student_profile_screen.dart';
 import 'package:mcq_test_app/features/student/widgets/student_chat_components.dart';
 import 'package:mcq_test_app/features/student/widgets/student_chat_conversation_pane.dart';
-import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
 import 'package:mcq_test_app/features/student/widgets/student_web_shell.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/assigned_teacher.dart';
@@ -829,7 +829,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      body: AppGradientBackground(
+      body: StudentArcticBackground(
         child: SafeArea(
           child: Column(
             children: [
@@ -847,8 +847,8 @@ class _ChatScreenState extends State<ChatScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
+        color: TeacherArcticPalette.cardBackground,
+        border: Border(bottom: BorderSide(color: TeacherArcticPalette.cardBorder, width: 1)),
       ),
       child: ClipRRect(
         child: Row(
@@ -856,7 +856,7 @@ class _ChatScreenState extends State<ChatScreen> {
             IconButton(
               onPressed: () => Navigator.pop(context),
               icon: const Icon(AppIcons.backChevron, size: 20),
-              color: AppColors.textPrimary,
+              color: TeacherArcticPalette.primaryText,
               splashRadius: 22,
             ),
             Container(
@@ -866,14 +866,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                   colors: isTeacherPartner
-                      ? AppColors.primaryGradient
-                      : [AppColors.secondary, AppColors.primary],
+                      ? [TeacherArcticPalette.primaryNavy, TeacherArcticPalette.primaryTeal]
+                      : [TeacherArcticPalette.primaryBlue, TeacherArcticPalette.primaryTeal],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.25),
+                    color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.25),
                     blurRadius: 8,
                     offset: const Offset(0, 3),
                   ),
@@ -905,7 +905,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           style: const TextStyle(
                             fontSize: 16.5,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.textPrimary,
+                            color: TeacherArcticPalette.primaryText,
                           ),
                         ),
                       ),
@@ -917,8 +917,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: isTeacherPartner
-                              ? AppColors.primary.withValues(alpha: 0.12)
-                              : AppColors.secondary.withValues(alpha: 0.12),
+                              ? TeacherArcticPalette.primaryTeal.withValues(alpha: 0.12)
+                              : TeacherArcticPalette.primaryBlue.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -927,8 +927,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: isTeacherPartner
-                                ? AppColors.primary
-                                : AppColors.secondary,
+                                ? TeacherArcticPalette.primaryTeal
+                                : TeacherArcticPalette.primaryBlue,
                           ),
                         ),
                       ),
@@ -945,7 +945,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
+                      color: TeacherArcticPalette.secondaryText,
                     ),
                   ),
                 ],
@@ -955,14 +955,14 @@ class _ChatScreenState extends State<ChatScreen> {
               IconButton(
                 onPressed: _messages.isEmpty ? null : _confirmClearChat,
                 icon: const Icon(AppIcons.deleteOutline, size: 21),
-                color: AppColors.error,
+                color: TeacherArcticPalette.errorRed,
                 splashRadius: 22,
                 tooltip: 'Clear chat',
               ),
             IconButton(
               onPressed: _initChat,
               icon: const Icon(AppIcons.refresh, size: 21),
-              color: AppColors.primary,
+              color: TeacherArcticPalette.primaryTeal,
               splashRadius: 22,
               tooltip: 'Refresh chat',
             ),
@@ -978,14 +978,14 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(color: AppColors.primary),
+            CircularProgressIndicator(color: TeacherArcticPalette.primaryTeal),
             SizedBox(height: 14),
             Text(
               'Connecting to secure chat...',
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+                color: TeacherArcticPalette.secondaryText,
               ),
             ),
           ],
@@ -997,7 +997,7 @@ class _ChatScreenState extends State<ChatScreen> {
       return Center(
         child: AppEmptyState(
           icon: AppIcons.errorOutline,
-          tone: AppColors.error,
+          tone: TeacherArcticPalette.errorRed,
           title: 'Unable to load chat',
           message: _errorMessage!,
           action: FilledButton.icon(
@@ -1078,16 +1078,16 @@ class _ChatScreenState extends State<ChatScreen> {
         margin: const EdgeInsets.symmetric(vertical: 14),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: TeacherArcticPalette.cardBackground,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: TeacherArcticPalette.cardBorder),
         ),
         child: Text(
           label,
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            color: AppColors.textSecondary,
+            color: TeacherArcticPalette.secondaryText,
           ),
         ),
       ),
@@ -1124,7 +1124,7 @@ class _ChatScreenState extends State<ChatScreen> {
               decoration: BoxDecoration(
                 gradient: isMine
                     ? const LinearGradient(
-                        colors: AppColors.primaryGradient,
+                        colors: [TeacherArcticPalette.primaryNavy, TeacherArcticPalette.primaryTeal],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       )
@@ -1145,7 +1145,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 boxShadow: [
                   BoxShadow(
                     color: isMine
-                        ? AppColors.primary.withValues(alpha: 0.20)
+                        ? TeacherArcticPalette.primaryTeal.withValues(alpha: 0.20)
                         : Colors.black.withValues(alpha: 0.04),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
@@ -1163,7 +1163,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: TextStyle(
                   fontSize: 14.5,
                   height: 1.35,
-                  color: isMine ? Colors.white : AppColors.textPrimary,
+                  color: isMine ? Colors.white : TeacherArcticPalette.primaryText,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -1179,7 +1179,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   style: const TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w500,
-                    color: AppColors.textMuted,
+                    color: TeacherArcticPalette.secondaryText,
                   ),
                 ),
                 if (isMine) ...[
@@ -1190,7 +1190,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       height: 11,
                       child: CircularProgressIndicator(
                         strokeWidth: 1.5,
-                        color: AppColors.textMuted,
+                        color: TeacherArcticPalette.secondaryText,
                       ),
                     )
                   else if (msg.sendError)
@@ -1201,14 +1201,14 @@ class _ChatScreenState extends State<ChatScreen> {
                           Icon(
                             AppIcons.errorOutline,
                             size: 12,
-                            color: AppColors.error,
+                            color: TeacherArcticPalette.errorRed,
                           ),
                           SizedBox(width: 2),
                           Text(
                             'Retry',
                             style: TextStyle(
                               fontSize: 10,
-                              color: AppColors.error,
+                              color: TeacherArcticPalette.errorRed,
                             ),
                           ),
                         ],
@@ -1218,13 +1218,13 @@ class _ChatScreenState extends State<ChatScreen> {
                     const Icon(
                       AppIcons.doneAll,
                       size: 14,
-                      color: AppColors.primary,
+                      color: TeacherArcticPalette.primaryTeal,
                     )
                   else
                     const Icon(
                       AppIcons.done,
                       size: 13,
-                      color: AppColors.textMuted,
+                      color: TeacherArcticPalette.secondaryText,
                     ),
                 ],
               ],
@@ -1261,8 +1261,8 @@ class _ChatScreenState extends State<ChatScreen> {
         MediaQuery.of(context).viewInsets.bottom > 0 ? 8 : 14,
       ),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border, width: 1)),
+        color: TeacherArcticPalette.cardBackground,
+        border: Border(top: BorderSide(color: TeacherArcticPalette.cardBorder, width: 1)),
       ),
       child: ClipRRect(
         child: Row(
@@ -1283,14 +1283,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         height: 42,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppColors.surface,
+                          color: TeacherArcticPalette.cardBackground,
                           border: Border.all(
-                            color: AppColors.primary.withValues(alpha: 0.3),
+                            color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.3),
                             width: 1.2,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.12),
+                              color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.12),
                               blurRadius: 6,
                               offset: const Offset(0, 2),
                             ),
@@ -1298,7 +1298,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         child: const Icon(
                           AppIcons.quiz,
-                          color: AppColors.primary,
+                          color: TeacherArcticPalette.primaryTeal,
                           size: 20,
                         ),
                       ),
@@ -1311,10 +1311,10 @@ class _ChatScreenState extends State<ChatScreen> {
               child: Container(
                 constraints: const BoxConstraints(maxHeight: 120),
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: TeacherArcticPalette.cardBackground,
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
-                    color: AppColors.border.withValues(alpha: 0.7),
+                    color: TeacherArcticPalette.cardBorder.withValues(alpha: 0.7),
                     width: 1,
                   ),
                   boxShadow: [
@@ -1332,13 +1332,13 @@ class _ChatScreenState extends State<ChatScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   style: const TextStyle(
                     fontSize: 14.5,
-                    color: AppColors.textPrimary,
+                    color: TeacherArcticPalette.primaryText,
                   ),
                   decoration: const InputDecoration(
                     hintText: 'Type your message...',
                     hintStyle: TextStyle(
                       fontSize: 14,
-                      color: AppColors.textMuted,
+                      color: TeacherArcticPalette.secondaryText,
                     ),
                     contentPadding: EdgeInsets.symmetric(
                       horizontal: 16,
@@ -1358,13 +1358,13 @@ class _ChatScreenState extends State<ChatScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: const LinearGradient(
-                  colors: AppColors.primaryGradient,
+                  colors: [TeacherArcticPalette.primaryNavy, TeacherArcticPalette.primaryTeal],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.35),
+                    color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.35),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -1460,7 +1460,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
       ),
       margin: EdgeInsets.only(bottom: bottomInset),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: TeacherArcticPalette.cardBackground,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         boxShadow: [
           BoxShadow(
@@ -1469,7 +1469,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
             offset: const Offset(0, -4),
           ),
         ],
-        border: Border.all(color: AppColors.surface, width: 1.5),
+        border: Border.all(color: TeacherArcticPalette.cardBackground, width: 1.5),
       ),
       child: ClipRRect(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
@@ -1498,7 +1498,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: AppColors.primaryGradient,
+                        colors: [TeacherArcticPalette.primaryNavy, TeacherArcticPalette.primaryTeal],
                       ),
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -1518,7 +1518,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
-                            color: AppColors.textPrimary,
+                            color: TeacherArcticPalette.primaryText,
                           ),
                         ),
                         Text(
@@ -1531,7 +1531,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                   IconButton(
                     icon: const Icon(
                       AppIcons.close,
-                      color: AppColors.textSecondary,
+                      color: TeacherArcticPalette.secondaryText,
                     ),
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -1554,7 +1554,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                       child: Center(
                         child: Text(
                           'Error: $_errorMessage',
-                          style: const TextStyle(color: AppColors.error),
+                          style: const TextStyle(color: TeacherArcticPalette.errorRed),
                         ),
                       ),
                     )
@@ -1567,7 +1567,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                           Icon(
                             AppIcons.quizOutline,
                             size: 52,
-                            color: AppColors.textMuted.withValues(alpha: 0.4),
+                            color: TeacherArcticPalette.secondaryText.withValues(alpha: 0.4),
                           ),
                           const SizedBox(height: 12),
                           const Text(
@@ -1598,10 +1598,10 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                             : '';
                         return Container(
                           decoration: BoxDecoration(
-                            color: AppColors.surface,
+                            color: TeacherArcticPalette.cardBackground,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.18),
+                              color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.18),
                             ),
                             boxShadow: [
                               BoxShadow(
@@ -1619,12 +1619,12 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                             leading: Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.1),
+                                color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(
                                 AppIcons.assignmentOutline,
-                                color: AppColors.primary,
+                                color: TeacherArcticPalette.primaryTeal,
                                 size: 22,
                               ),
                             ),
@@ -1633,7 +1633,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                               style: const TextStyle(
                                 fontWeight: FontWeight.w900,
                                 fontSize: 15,
-                                color: AppColors.textPrimary,
+                                color: TeacherArcticPalette.primaryText,
                               ),
                             ),
                             subtitle: Column(
@@ -1655,7 +1655,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                                         vertical: 1.5,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.primary.withValues(
+                                        color: TeacherArcticPalette.primaryTeal.withValues(
                                           alpha: 0.1,
                                         ),
                                         borderRadius: BorderRadius.circular(6),
@@ -1665,7 +1665,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                                         style: const TextStyle(
                                           fontSize: 10.5,
                                           fontWeight: FontWeight.w700,
-                                          color: AppColors.primaryDark,
+                                          color: TeacherArcticPalette.primaryNavy,
                                         ),
                                       ),
                                     ),
@@ -1674,7 +1674,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                                       '⏱️ ${test.duration}m',
                                       style: const TextStyle(
                                         fontSize: 11,
-                                        color: AppColors.textMuted,
+                                        color: TeacherArcticPalette.secondaryText,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -1684,7 +1684,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                                         '• ${test.testCode}',
                                         style: const TextStyle(
                                           fontSize: 11,
-                                          color: AppColors.textMuted,
+                                          color: TeacherArcticPalette.secondaryText,
                                           fontWeight: FontWeight.w700,
                                         ),
                                       ),
@@ -1696,7 +1696,7 @@ class _ShareTestModalState extends State<_ShareTestModal> {
                             trailing: ElevatedButton.icon(
                               onPressed: () => widget.onSelectTest(test),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.primary,
+                                backgroundColor: TeacherArcticPalette.primaryTeal,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
                                 padding: const EdgeInsets.symmetric(

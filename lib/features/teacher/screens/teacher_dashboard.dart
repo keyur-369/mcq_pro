@@ -1,15 +1,13 @@
-import 'dart:ui' show FontFeature;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/providers/api_key_provider.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
-import 'package:mcq_test_app/core/widgets/glass_card.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
+import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
 import 'package:mcq_test_app/features/teacher/screens/create_test_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_materials_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_messages_screen.dart';
@@ -17,30 +15,42 @@ import 'package:mcq_test_app/features/teacher/screens/teacher_profile_screen.dar
 import 'package:mcq_test_app/features/teacher/screens/teacher_results_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_students_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_tests_screen.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
 import 'package:mcq_test_app/features/teacher/widgets/broadcast_message_modal.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/api_key.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:mcq_test_app/models/test_backup.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
-import 'package:mcq_test_app/core/theme/app_tokens.dart';
-import 'package:mcq_test_app/core/widgets/app_content_width.dart';
 
-/// ---------------------------------------------------------------------------
-/// Liquid glass primitive
-/// Layers (bottom -> top):
-///  1. soft tinted drop shadow
-///  2. rim light (gradient border: bright top-left, faint bottom-right)
-///  3. backdrop blur + translucent gradient fill
-///  4. soft inner glow in the bottom-right corner
-///  5. specular sheen along the top edge
-/// ---------------------------------------------------------------------------
+/// Teacher Home Workspace in the unified Arctic Ice design system.
+///
+/// - On Desktop/Tablet Web (`>= 600px`), renders inside [TeacherWebShell] with
+///   persistent dark navy top bar & left navigation sidebar supporting seamless
+///   in-shell module switching (`Dashboard`, `Published`, `Drafts`, `Archived`,
+///   `Students`, `Analytics`, `Study Materials`, `Messages`, `Profile`).
+/// - On Mobile (`< 600px`), renders a dedicated scrollable Arctic Ice home
+///   dashboard with compact AppBar, Welcome card, 3-metric overview row, AI Key
+///   selector, Quick Actions, Student Messages preview, and Drive Backups card.
 class TeacherDashboard extends ConsumerStatefulWidget {
   final AppUser? user;
-  const TeacherDashboard({super.key, this.user});
+  final bool skipInitialLoad;
+  final List<TeacherAssignment>? initialAssignments;
+  final List<TestBackup>? initialBackups;
+  final List<ChatConversation>? initialConversations;
+  final TeacherWebDestination initialDestination;
+
+  const TeacherDashboard({
+    super.key,
+    this.user,
+    this.skipInitialLoad = false,
+    this.initialAssignments,
+    this.initialBackups,
+    this.initialConversations,
+    this.initialDestination = TeacherWebDestination.dashboard,
+  });
 
   @override
   ConsumerState<TeacherDashboard> createState() => _TeacherDashboardState();
@@ -56,25 +66,43 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   String _teacherName = 'Teacher';
   RealtimeChannel? _realtimeSubscription;
 
+  late TeacherWebDestination _activeDestination;
+  String _backupFilter = 'all';
+  String _backupQuery = '';
+  final TextEditingController _backupSearchCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
+    _activeDestination = widget.initialDestination;
+
     if (widget.user?.name != null && widget.user!.name!.trim().isNotEmpty) {
       _teacherName = widget.user!.name!.trim();
-    } else {
+    } else if (!widget.skipInitialLoad) {
       final curUser = SupabaseService().currentUser;
       _teacherName =
           curUser?.userMetadata?['name']?.toString() ??
           curUser?.email?.split('@').first ??
           'Teacher';
     }
-    _loadTeacherData();
-    _setupRealtime();
+
+    if (widget.skipInitialLoad) {
+      _assignments = widget.initialAssignments ?? const [];
+      _backups = widget.initialBackups ?? const [];
+      _conversations = widget.initialConversations ?? const [];
+      _unreadCount = _conversations.fold(0, (sum, c) => sum + c.unreadCount);
+      _isLoadingScope = false;
+      _isLoadingConversations = false;
+    } else {
+      _loadTeacherData();
+      _setupRealtime();
+    }
   }
 
   @override
   void dispose() {
     _realtimeSubscription?.unsubscribe();
+    _backupSearchCtrl.dispose();
     super.dispose();
   }
 
@@ -99,6 +127,7 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }
 
   Future<void> _loadTeacherData() async {
+    if (widget.skipInitialLoad) return;
     final user = SupabaseService().currentUser;
     if (user != null) {
       try {
@@ -140,6 +169,19 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     }
   }
 
+  Future<void> _confirmAndLogout() async {
+    final confirmed = await TeacherConfirmDialog.show(
+      context,
+      icon: AppIcons.logout,
+      title: 'Log Out',
+      message: 'Are you sure you want to log out of your faculty session?',
+      confirmLabel: 'Log Out',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    await _logout();
+  }
+
   Future<void> _logout() async {
     await SupabaseService().logout();
     if (mounted) {
@@ -153,7 +195,56 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   // ---------------------------------------------------------------------------
   // Navigation helpers
   // ---------------------------------------------------------------------------
+  bool get _isShellLayout =>
+      MediaQuery.sizeOf(context).width >= TeacherArcticPalette.mobileMaxWidth;
+
+  void _selectOrPushDestination(TeacherWebDestination destination) {
+    if (destination == TeacherWebDestination.createTest) {
+      _openCreateTest();
+      return;
+    }
+    if (_isShellLayout) {
+      setState(() => _activeDestination = destination);
+      return;
+    }
+    switch (destination) {
+      case TeacherWebDestination.dashboard:
+        break;
+      case TeacherWebDestination.createTest:
+        _openCreateTest();
+        break;
+      case TeacherWebDestination.publishedTests:
+        _openTests('published');
+        break;
+      case TeacherWebDestination.draftTests:
+        _openTests('draft');
+        break;
+      case TeacherWebDestination.archivedTests:
+        _showBackupStatusModal(context);
+        break;
+      case TeacherWebDestination.students:
+        _openStudents();
+        break;
+      case TeacherWebDestination.analytics:
+        _openResults();
+        break;
+      case TeacherWebDestination.materials:
+        _openMaterials();
+        break;
+      case TeacherWebDestination.messages:
+        _openMessages();
+        break;
+      case TeacherWebDestination.profile:
+        _openProfile();
+        break;
+    }
+  }
+
   void _openMessages() {
+    if (_isShellLayout) {
+      setState(() => _activeDestination = TeacherWebDestination.messages);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const TeacherMessagesScreen()),
@@ -161,6 +252,10 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }
 
   void _openProfile() {
+    if (_isShellLayout) {
+      setState(() => _activeDestination = TeacherWebDestination.profile);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -177,6 +272,10 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }
 
   void _openStudents() {
+    if (_isShellLayout) {
+      setState(() => _activeDestination = TeacherWebDestination.students);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const TeacherStudentsScreen()),
@@ -184,6 +283,14 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }
 
   void _openTests(String status) {
+    if (_isShellLayout) {
+      setState(() {
+        _activeDestination = status == 'draft'
+            ? TeacherWebDestination.draftTests
+            : TeacherWebDestination.publishedTests;
+      });
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => TeacherTestsScreen(status: status)),
@@ -191,6 +298,10 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }
 
   void _openResults() {
+    if (_isShellLayout) {
+      setState(() => _activeDestination = TeacherWebDestination.analytics);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const TeacherResultsScreen()),
@@ -198,6 +309,10 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
   }
 
   void _openMaterials() {
+    if (_isShellLayout) {
+      setState(() => _activeDestination = TeacherWebDestination.materials);
+      return;
+    }
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const TeacherMaterialsScreen()),
@@ -222,6 +337,17 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 
+  int get _subjectCount => _assignments.map((a) => a.subject).toSet().length;
+
+  int get _classCount =>
+      _assignments.map((a) => '${a.standard}-${a.division}').toSet().length;
+
+  int get _completedBackupCount =>
+      _backups.where((b) => b.status == 'completed').length;
+
+  int get _failedBackupCount =>
+      _backups.where((b) => b.status == 'failed').length;
+
   // ---------------------------------------------------------------------------
   // Build
   // ---------------------------------------------------------------------------
@@ -230,353 +356,568 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     final apiKeysAsync = ref.watch(apiKeysProvider);
     final selectedKey = ref.watch(selectedApiKeyProvider);
 
-    return Scaffold(
-      body: AppGradientBackground(
-        child: Stack(
-          children: [
-            SafeArea(
-              child: Column(
-                children: [
-                  _buildHeader(),
-                  Expanded(
-                    child: AnimatedPage(
-                      child: RefreshIndicator(
-                        onRefresh: _loadTeacherData,
-                        color: AppColors.primary,
-                        child: ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                          children: [
-                            _buildWelcomeBanner(),
-                            const SizedBox(height: 12),
-                            _buildStatsRow(),
-                            const SizedBox(height: 18),
-                            _buildSectionHeader(
-                              title: 'AI Configuration',
-                              subtitle: selectedKey == null
-                                  ? 'No active AI key selected'
-                                  : 'Active key: ${selectedKey.name}',
-                            ),
-                            const SizedBox(height: 10),
-                            _buildApiKeySelector(
-                              context,
-                              ref,
-                              apiKeysAsync,
-                              selectedKey,
-                            ),
-                            const SizedBox(height: 18),
-                            _buildSectionHeader(
-                              title: 'Quick Actions',
-                              subtitle: 'Create, manage and analyze tests',
-                            ),
-                            const SizedBox(height: 12),
-                            _buildQuickActions(),
-                            const SizedBox(height: 18),
-                            _buildSectionHeaderWithAction(
-                              title: 'Student Messages',
-                              subtitle: _unreadCount > 0
-                                  ? '$_unreadCount unread student message${_unreadCount > 1 ? "s" : ""}'
-                                  : 'Private student questions & inquiries',
-                              secondaryActionText: 'Broadcast',
-                              onSecondaryAction: () =>
-                                  BroadcastMessageModal.show(context),
-                              actionText: 'View All',
-                              onAction: _openMessages,
-                            ),
-                            const SizedBox(height: 10),
-                            _buildStudentMessagesSection(),
-                            const SizedBox(height: 18),
-                            _buildSectionHeader(
-                              title: 'Cloud Backup',
-                              subtitle: 'Google Drive archive of your tests',
-                            ),
-                            const SizedBox(height: 10),
-                            _buildDriveBackupCard(context),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isMobile =
+            constraints.maxWidth < TeacherArcticPalette.mobileMaxWidth;
 
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-      child: GlassCard(
-        radius: 20,
-        blur: 20,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        child: Row(
-          children: [
-            // Avatar -> opens faculty profile
-            GestureDetector(
-              onTap: _openProfile,
-              child: Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: AppColors.primaryGradient,
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.8),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.35),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Text(
-                  _initials,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'MCQ Pro',
-                    style: TextStyle(
-                      fontSize: 16.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.3,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  const Text(
-                    'Teacher Console',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            _headerChatButton(),
-            const SizedBox(width: 6),
-            _headerIconButton(
-              icon: AppIcons.person,
-              tooltip: 'Faculty Profile',
-              color: AppColors.primary,
-              onTap: _openProfile,
-            ),
-            const SizedBox(width: 6),
-            _headerIconButton(
-              icon: AppIcons.logout,
-              tooltip: 'Logout',
-              color: AppColors.textPrimary,
-              onTap: _logout,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+        if (isMobile) {
+          return _buildMobileScaffold(apiKeysAsync, selectedKey);
+        }
 
-  Widget _headerChatButton() {
-    return Tooltip(
-      message: 'Student Messages',
-      child: GlassCard(
-        radius: 12,
-        blur: 12,
-        padding: const EdgeInsets.all(7),
-        onTap: _openMessages,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.center,
-          children: [
-            const Icon(AppIcons.chat, size: 18, color: AppColors.primary),
-            if (_unreadCount > 0)
-              Positioned(
-                top: -4,
-                right: -4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1.5,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: AppColors.secondary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    _unreadCount > 9 ? '9+' : '$_unreadCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 8,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+        final scopeSubtitle = _isLoadingScope
+            ? 'Loading classes...'
+            : '$_subjectCount Subjects • $_classCount Classes';
 
-  Widget _headerIconButton({
-    required IconData icon,
-    required String tooltip,
-    required Color color,
-    required VoidCallback onTap,
-  }) {
-    return Tooltip(
-      message: tooltip,
-      child: GlassCard(
-        radius: 12,
-        blur: 12,
-        padding: const EdgeInsets.all(7),
-        onTap: onTap,
-        child: Icon(icon, size: 18, color: color),
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Welcome banner
-  // ---------------------------------------------------------------------------
-  Widget _buildWelcomeBanner() {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: AppColors.primaryGradient,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.32),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
+        return TeacherWebShell(
+          teacherName: _teacherName,
+          teacherInitials: _initials,
+          subtitle: scopeSubtitle,
+          activeDestination: _activeDestination,
+          unreadMessagesCount: _unreadCount,
+          onSelectDestination: _selectOrPushDestination,
+          onLogout: _confirmAndLogout,
+          child: _buildDesktopDestinationBody(
+            constraints.maxWidth,
+            apiKeysAsync,
+            selectedKey,
           ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
+        );
+      },
+    );
+  }
+
+  Widget _buildDesktopDestinationBody(
+    double width,
+    AsyncValue<List<ApiKey>> apiKeysAsync,
+    ApiKey? selectedKey,
+  ) {
+    switch (_activeDestination) {
+      case TeacherWebDestination.dashboard:
+        return _buildDesktopDashboardContent(width, apiKeysAsync, selectedKey);
+      case TeacherWebDestination.publishedTests:
+        return const TeacherTestsScreen(status: 'published');
+      case TeacherWebDestination.draftTests:
+        return const TeacherTestsScreen(status: 'draft');
+      case TeacherWebDestination.archivedTests:
+        return _buildArchivedBackupsWorkspace();
+      case TeacherWebDestination.students:
+        return const TeacherStudentsScreen();
+      case TeacherWebDestination.analytics:
+        return const TeacherResultsScreen();
+      case TeacherWebDestination.materials:
+        return const TeacherMaterialsScreen();
+      case TeacherWebDestination.messages:
+        return const TeacherMessagesScreen();
+      case TeacherWebDestination.profile:
+        return TeacherProfileScreen(initialUser: widget.user);
+      case TeacherWebDestination.createTest:
+        return _buildDesktopDashboardContent(width, apiKeysAsync, selectedKey);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Desktop / Tablet Dashboard Overview
+  // ---------------------------------------------------------------------------
+  Widget _buildDesktopDashboardContent(
+    double shellWidth,
+    AsyncValue<List<ApiKey>> apiKeysAsync,
+    ApiKey? selectedKey,
+  ) {
+    final isWideDesktop = shellWidth >= TeacherArcticPalette.desktopMinWidth;
+
+    return RefreshIndicator(
+      color: TeacherArcticPalette.primaryTeal,
+      onRefresh: _loadTeacherData,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: TeacherArcticPalette.s32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Positioned(right: -24, top: -24, child: _glassOrb(110, 0.28, 0.04)),
-            Positioned(
-              right: 32,
-              bottom: -20,
-              child: _glassOrb(70, 0.20, 0.02),
-            ),
-            Positioned(
-              left: -18,
-              bottom: -28,
-              child: _glassOrb(80, 0.14, 0.02),
-            ),
-            Positioned(
-              right: 16,
-              top: 14,
-              child: Icon(
-                AppIcons.autoAwesome,
-                color: Colors.white.withValues(alpha: 0.45),
-                size: 36,
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 50,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.white.withValues(alpha: 0.22),
-                        Colors.white.withValues(alpha: 0.0),
+            _buildDesktopPageBar(),
+            const SizedBox(height: TeacherArcticPalette.s16),
+            _buildWelcomeBanner(isCompact: !isWideDesktop),
+            const SizedBox(height: TeacherArcticPalette.s16),
+            _buildStatsRow(compactMobile: false),
+            const SizedBox(height: TeacherArcticPalette.s20),
+            if (isWideDesktop)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 6,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildQuickActionsSection(crossAxisCount: 2),
+                        const SizedBox(height: TeacherArcticPalette.s16),
+                        _buildDriveBackupCard(context),
                       ],
                     ),
                   ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '$_greeting,',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                  const SizedBox(width: TeacherArcticPalette.s20),
+                  Expanded(
+                    flex: 4,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildApiKeySelector(apiKeysAsync, selectedKey),
+                        const SizedBox(height: TeacherArcticPalette.s16),
+                        _buildStudentMessagesSection(),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Padding(
-                    padding: const EdgeInsets.only(right: 50),
-                    child: Text(
-                      _teacherName,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 21,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.4,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Create and manage AI-powered MCQ tests',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      _bannerPill(
-                        icon: AppIcons.personOutline,
-                        label: 'Faculty Profile',
-                        onTap: _openProfile,
-                      ),
-                    ],
                   ),
                 ],
+              )
+            else ...[
+              _buildApiKeySelector(apiKeysAsync, selectedKey),
+              const SizedBox(height: TeacherArcticPalette.s16),
+              _buildQuickActionsSection(crossAxisCount: 2),
+              const SizedBox(height: TeacherArcticPalette.s16),
+              _buildStudentMessagesSection(),
+              const SizedBox(height: TeacherArcticPalette.s16),
+              _buildDriveBackupCard(context),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDesktopPageBar() {
+    return Row(
+      children: [
+        const Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Teacher Overview',
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  color: TeacherArcticPalette.primaryText,
+                  letterSpacing: -0.3,
+                  fontFamilyFallback: TeacherArcticPalette.fontFallback,
+                ),
+              ),
+              SizedBox(height: 2),
+              Text(
+                'Create tests, coordinate student communication, and track Drive archives.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: TeacherArcticPalette.secondaryText,
+                  fontFamilyFallback: TeacherArcticPalette.fontFallback,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: TeacherArcticPalette.s12),
+        OutlinedButton.icon(
+          onPressed: _loadTeacherData,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: TeacherArcticPalette.primaryBlue,
+            backgroundColor: TeacherArcticPalette.cardBackground,
+            side: const BorderSide(color: TeacherArcticPalette.cardBorder),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
+            ),
+          ),
+          icon: const Icon(AppIcons.refresh, size: 17),
+          label: const Text(
+            'Refresh',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+          ),
+        ),
+        const SizedBox(width: TeacherArcticPalette.s8),
+        ElevatedButton.icon(
+          onPressed: _openCreateTest,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: TeacherArcticPalette.primaryTeal,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(11),
+            ),
+          ),
+          icon: const Icon(AppIcons.addCircle, size: 18),
+          label: const Text(
+            'Create Test',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mobile Dashboard Scaffold (< 600px)
+  // ---------------------------------------------------------------------------
+  Widget _buildMobileScaffold(
+    AsyncValue<List<ApiKey>> apiKeysAsync,
+    ApiKey? selectedKey,
+  ) {
+    return Scaffold(
+      backgroundColor: TeacherArcticPalette.pageBackground,
+      body: StudentArcticBackground(
+        child: Column(
+          children: [
+            _buildMobileAppBar(),
+            Expanded(
+              child: RefreshIndicator(
+                color: TeacherArcticPalette.primaryTeal,
+                onRefresh: _loadTeacherData,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildWelcomeBanner(isCompact: true),
+                      const SizedBox(height: TeacherArcticPalette.s16),
+                      _buildStatsRow(compactMobile: true),
+                      const SizedBox(height: TeacherArcticPalette.s16),
+                      _buildApiKeySelector(apiKeysAsync, selectedKey),
+                      const SizedBox(height: TeacherArcticPalette.s16),
+                      _buildQuickActionsSection(crossAxisCount: 2),
+                      const SizedBox(height: TeacherArcticPalette.s16),
+                      _buildStudentMessagesSection(),
+                      const SizedBox(height: TeacherArcticPalette.s16),
+                      _buildDriveBackupCard(context),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildMobileAppBar() {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            TeacherArcticPalette.primaryNavy,
+            TeacherArcticPalette.primaryBlue,
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.18),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: TeacherArcticPalette.primaryTeal,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.2),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  AppIcons.school,
+                  color: Colors.white,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'MCQ Pro',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    Text(
+                      _unreadCount > 0
+                          ? '$_unreadCount unread message${_unreadCount > 1 ? "s" : ""}'
+                          : 'Teacher Console',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: TeacherArcticPalette.lightCyan,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              _mobileHeaderChatButton(),
+              const SizedBox(width: 6),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _openProfile,
+                  borderRadius: BorderRadius.circular(999),
+                  child: CircleAvatar(
+                    radius: 17,
+                    backgroundColor: TeacherArcticPalette.lightCyan,
+                    child: Text(
+                      _initials,
+                      style: const TextStyle(
+                        color: TeacherArcticPalette.primaryNavy,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _confirmAndLogout,
+                tooltip: 'Log Out',
+                icon: const Icon(
+                  AppIcons.logout,
+                  color: TeacherArcticPalette.lightCyan,
+                  size: 20,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mobileHeaderChatButton() {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        IconButton(
+          onPressed: _openMessages,
+          tooltip: 'Student Messages',
+          icon: const Icon(AppIcons.chat, color: Colors.white, size: 21),
+        ),
+        if (_unreadCount > 0)
+          Positioned(
+            right: 6,
+            top: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.errorRed,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: TeacherArcticPalette.primaryNavy,
+                  width: 1.2,
+                ),
+              ),
+              child: Text(
+                _unreadCount > 9 ? '9+' : '$_unreadCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Welcome Banner (Dark Navy-to-Teal Arctic Ice Card)
+  // ---------------------------------------------------------------------------
+  Widget _buildWelcomeBanner({required bool isCompact}) {
+    return Container(
+      padding: EdgeInsets.all(isCompact ? 18 : 22),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            TeacherArcticPalette.primaryNavy,
+            TeacherArcticPalette.primaryBlue,
+            TeacherArcticPalette.primaryTeal,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.2),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -28,
+            top: -32,
+            child: Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withValues(alpha: 0.06),
+              ),
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      AppIcons.autoAwesome,
+                      size: 13,
+                      color: TeacherArcticPalette.lightCyan,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '$_greeting • Faculty Workspace',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _teacherName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: isCompact ? 21 : 24,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
+                            fontFamilyFallback:
+                                TeacherArcticPalette.fontFallback,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Manage AI test generation, class assignments, and student progress.',
+                          style: TextStyle(
+                            color: TeacherArcticPalette.lightCyan.withValues(
+                              alpha: 0.92,
+                            ),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!isCompact) ...[
+                    const SizedBox(width: 14),
+                    Material(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        onTap: _openProfile,
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          width: 48,
+                          height: 48,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.28),
+                            ),
+                          ),
+                          child: Text(
+                            _initials,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _bannerPill(
+                    icon: AppIcons.menuBook,
+                    label: '$_subjectCount Subjects',
+                    onTap: _openProfile,
+                  ),
+                  _bannerPill(
+                    icon: AppIcons.school,
+                    label: '$_classCount Classes',
+                    onTap: _openStudents,
+                  ),
+                  _bannerPill(
+                    icon: AppIcons.cloudDone,
+                    label: '$_completedBackupCount Backups',
+                    onTap: () => _isShellLayout
+                        ? _selectOrPushDestination(
+                            TeacherWebDestination.archivedTests,
+                          )
+                        : _showBackupStatusModal(context),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -585,392 +926,775 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
-    bool strong = false,
   }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Material(
-        color: Colors.white.withValues(alpha: strong ? 0.30 : 0.20),
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: strong ? 0.65 : 0.45),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 14, color: Colors.white),
-                const SizedBox(width: 5),
-                Text(
+    return Material(
+      color: Colors.white.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.24)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 13.5, color: TeacherArcticPalette.lightCyan),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
                   label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _glassOrb(double size, double a, double b) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: a),
-            Colors.white.withValues(alpha: b),
-          ],
-        ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.32)),
-      ),
-    );
-  }
+  // ---------------------------------------------------------------------------
+  // Overview Stats Row (Subjects, Classes, Archived)
+  // ---------------------------------------------------------------------------
+  Widget _buildStatsRow({required bool compactMobile}) {
+    final subjectValue = _isLoadingScope ? '–' : '$_subjectCount';
+    final classValue = _isLoadingScope ? '–' : '$_classCount';
+    final archivedValue = _isLoadingScope ? '–' : '$_completedBackupCount';
 
-  // ---------------------------------------------------------------------------
-  // Stats row
-  // ---------------------------------------------------------------------------
-  Widget _buildStatsRow() {
-    final subjects = _assignments.map((a) => a.subject).toSet().length;
-    final classes = _assignments
-        .map((a) => '${a.standard}-${a.division}')
-        .toSet()
-        .length;
-    final archived = _backups.where((b) => b.status == 'completed').length;
+    if (compactMobile) {
+      return Row(
+        children: [
+          Expanded(
+            child: _mobileStatTile(
+              icon: AppIcons.menuBook,
+              value: subjectValue,
+              label: 'Subjects',
+              accentColor: TeacherArcticPalette.primaryTeal,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _mobileStatTile(
+              icon: AppIcons.school,
+              value: classValue,
+              label: 'Classes',
+              accentColor: TeacherArcticPalette.primaryBlue,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: _mobileStatTile(
+              icon: AppIcons.cloudDone,
+              value: archivedValue,
+              label: 'Archived',
+              accentColor: _failedBackupCount > 0
+                  ? TeacherArcticPalette.warningAmber
+                  : TeacherArcticPalette.successGreen,
+            ),
+          ),
+        ],
+      );
+    }
 
     return Row(
       children: [
         Expanded(
-          child: _statTile(
-            _isLoadingScope ? '–' : '$subjects',
-            'Subjects',
-            AppColors.primary,
+          child: TeacherStatCard(
+            icon: AppIcons.menuBook,
+            value: subjectValue,
+            label: 'Subjects',
+            accentColor: TeacherArcticPalette.primaryTeal,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: TeacherArcticPalette.s12),
         Expanded(
-          child: _statTile(
-            _isLoadingScope ? '–' : '$classes',
-            'Classes',
-            AppColors.secondary,
+          child: TeacherStatCard(
+            icon: AppIcons.school,
+            value: classValue,
+            label: 'Classes',
+            accentColor: TeacherArcticPalette.primaryBlue,
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: TeacherArcticPalette.s12),
         Expanded(
-          child: _statTile(
-            _isLoadingScope ? '–' : '$archived',
-            'Archived',
-            AppColors.success,
+          child: TeacherStatCard(
+            icon: AppIcons.cloudDone,
+            value: archivedValue,
+            label: 'Archived',
+            accentColor: _failedBackupCount > 0
+                ? TeacherArcticPalette.warningAmber
+                : TeacherArcticPalette.successGreen,
           ),
         ),
       ],
     );
   }
 
-  /// A metric tile: the number, in its metric's colour, over a label.
-  ///
-  /// These were tinted glass panels with a 16px icon above an 18px number and
-  /// a 10.5px label. At that size the icon was unreadable decoration and the
-  /// label was below comfortable reading size, so the number — the only thing
-  /// a teacher is scanning for — was the smallest-feeling element on the card.
-  /// The colour still separates the three metrics; the icon was doing nothing
-  /// the colour and label were not already doing.
-  Widget _statTile(String value, String label, Color color) {
+  Widget _mobileStatTile({
+    required IconData icon,
+    required String value,
+    required String label,
+    required Color accentColor,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 11),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: AppRadius.lgAll,
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              color: color,
-              height: 1,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: accentColor.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 15, color: accentColor),
+              ),
+              const Spacer(),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: TeacherArcticPalette.primaryText,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 8),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _iconBadge(IconData icon, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(7),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.75)),
-      ),
-      child: Icon(icon, color: color, size: 16),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Section header
-  // ---------------------------------------------------------------------------
-  Widget _buildSectionHeader({
-    required String title,
-    required String subtitle,
-  }) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 18,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.primary, AppColors.primaryLight],
-            ),
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.30),
-                blurRadius: 6,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSectionHeaderWithAction({
-    required String title,
-    required String subtitle,
-    required String actionText,
-    required VoidCallback onAction,
-    String? secondaryActionText,
-    VoidCallback? onSecondaryAction,
-  }) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 18,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.primary, AppColors.primaryLight],
-            ),
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.30),
-                blurRadius: 6,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.2,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (secondaryActionText != null && onSecondaryAction != null) ...[
-          TextButton.icon(
-            onPressed: onSecondaryAction,
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            icon: const Icon(
-              AppIcons.campaign,
-              size: 14,
-              color: AppColors.primary,
-            ),
-            label: Text(
-              secondaryActionText,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
-        TextButton(
-          onPressed: onAction,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          child: Text(
-            actionText,
-            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w700,
-              color: AppColors.primary,
+              color: TeacherArcticPalette.secondaryText,
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // AI Configuration Selector (Strictly hides raw API secret keys)
+  // ---------------------------------------------------------------------------
+  Widget _buildApiKeySelector(
+    AsyncValue<List<ApiKey>> apiKeysAsync,
+    ApiKey? selectedKey,
+  ) {
+    return apiKeysAsync.when(
+      data: (keys) {
+        if (selectedKey == null && keys.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            final defaultKey = kIsWeb
+                ? keys.firstWhere(
+                    (k) => !k.key.trim().startsWith('sk-'),
+                    orElse: () => keys.first,
+                  )
+                : keys.first;
+            ref.read(selectedApiKeyProvider.notifier).state = defaultKey;
+          });
+        }
+
+        final activeKey = selectedKey != null && keys.contains(selectedKey)
+            ? selectedKey
+            : (keys.isNotEmpty ? keys.first : null);
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: TeacherArcticPalette.cardBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: TeacherArcticPalette.cardBorder),
+            boxShadow: TeacherArcticPalette.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: TeacherArcticPalette.lightCyan,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: TeacherArcticPalette.cardBorder,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      AppIcons.vpnKey,
+                      size: 18,
+                      color: TeacherArcticPalette.primaryTeal,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'AI Configuration',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            color: TeacherArcticPalette.primaryText,
+                          ),
+                        ),
+                        Text(
+                          'Active Gemini credential for MCQ synthesis',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: TeacherArcticPalette.secondaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (keys.isNotEmpty)
+                    const TeacherStatusBadge(
+                      label: 'Ready',
+                      foreground: TeacherArcticPalette.successGreen,
+                      background: TeacherArcticPalette.successBg,
+                      borderColor: TeacherArcticPalette.successBorder,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (keys.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: TeacherArcticPalette.errorBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: TeacherArcticPalette.errorBorder),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: TeacherArcticPalette.errorRed,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'No AI keys available. Contact Admin to provision an AI key.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: TeacherArcticPalette.errorRed,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                DropdownButtonFormField<ApiKey>(
+                  key: ValueKey(activeKey?.id ?? 'none'),
+                  initialValue: activeKey,
+                  isExpanded: true,
+                  icon: const Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: TeacherArcticPalette.primaryBlue,
+                  ),
+                  decoration: TeacherArcticPalette.inputDecoration(
+                    hintText: 'Select AI Provider Key',
+                    labelText: 'AI Provider',
+                    prefixIcon: AppIcons.autoAwesome,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                  ),
+                  items: keys
+                      .map(
+                        (k) => DropdownMenuItem<ApiKey>(
+                          value: k,
+                          child: Text(
+                            k.name.isNotEmpty ? k.name : 'Authorized AI Key',
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              color: TeacherArcticPalette.primaryText,
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (val) {
+                    if (val != null) {
+                      ref.read(selectedApiKeyProvider.notifier).state = val;
+                    }
+                  },
+                ),
+            ],
+          ),
+        );
+      },
+      loading: () => Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: TeacherArcticPalette.cardBackground,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: TeacherArcticPalette.cardBorder),
+        ),
+        child: const Row(
+          children: [
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: TeacherArcticPalette.primaryTeal,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Loading AI configuration...',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: TeacherArcticPalette.secondaryText,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      error: (err, st) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: TeacherArcticPalette.errorBg,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: TeacherArcticPalette.errorBorder),
+        ),
+        child: const Text(
+          'Unable to load AI configuration keys.',
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: TeacherArcticPalette.errorRed,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Quick Actions
+  // ---------------------------------------------------------------------------
+  Widget _buildQuickActionsSection({required int crossAxisCount}) {
+    final actions = <_QuickActionItem>[
+      _QuickActionItem(
+        icon: AppIcons.groups,
+        title: 'My Students',
+        subtitle: 'Requests & roster',
+        accent: TeacherArcticPalette.primaryBlue,
+        onTap: _openStudents,
+      ),
+      _QuickActionItem(
+        icon: AppIcons.assignmentDone,
+        title: 'Published Tests',
+        subtitle: 'Live & scheduled exams',
+        accent: TeacherArcticPalette.primaryTeal,
+        onTap: () => _openTests('published'),
+      ),
+      _QuickActionItem(
+        icon: AppIcons.editNote,
+        title: 'Draft Tests',
+        subtitle: 'Continue test editing',
+        accent: TeacherArcticPalette.secondaryBlue,
+        onTap: () => _openTests('draft'),
+      ),
+      _QuickActionItem(
+        icon: AppIcons.analytics,
+        title: 'Analytics',
+        subtitle: 'Student scores & PDFs',
+        accent: TeacherArcticPalette.successGreen,
+        onTap: _openResults,
+      ),
+      _QuickActionItem(
+        icon: AppIcons.autoStories,
+        title: 'Study Materials',
+        subtitle: 'PDFs, videos & links',
+        accent: TeacherArcticPalette.primaryTeal,
+        onTap: _openMaterials,
+      ),
+      _QuickActionItem(
+        icon: AppIcons.cloudDone,
+        title: 'Archived Backups',
+        subtitle: 'Drive test archives',
+        accent: TeacherArcticPalette.primaryNavy,
+        onTap: () =>
+            _selectOrPushDestination(TeacherWebDestination.archivedTests),
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const TeacherSectionHeader(
+          title: 'Quick Actions',
+          subtitle: 'Manage tests, students, results, and materials',
+        ),
+        const SizedBox(height: TeacherArcticPalette.s12),
+        _buildHeroCreateTestCard(),
+        const SizedBox(height: TeacherArcticPalette.s12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: actions.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            mainAxisExtent: 108,
+          ),
+          itemBuilder: (context, index) => _buildActionTile(actions[index]),
         ),
       ],
     );
   }
 
-  Widget _buildStudentMessagesSection() {
-    if (_isLoadingConversations) {
-      return const GlassCard(
-        radius: 18,
-        padding: EdgeInsets.all(20),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
-      );
-    }
-
-    if (_conversations.isEmpty) {
-      return GlassCard(
-        radius: 18,
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                AppIcons.chatOutline,
-                color: AppColors.primary,
-                size: 22,
-              ),
+  Widget _buildHeroCreateTestCard() {
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: _openCreateTest,
+        borderRadius: BorderRadius.circular(16),
+        mouseCursor: SystemMouseCursors.click,
+        child: Ink(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: TeacherArcticPalette.cardBackground,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.35),
+              width: 1.2,
             ),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'No student messages yet',
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary,
-                    ),
+            boxShadow: TeacherArcticPalette.cardShadow,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      TeacherArcticPalette.primaryNavy,
+                      TeacherArcticPalette.primaryTeal,
+                    ],
                   ),
-                  SizedBox(height: 2),
-                  Text(
-                    'Conversations with your authorized students will appear here.',
-                    style: AppTextStyles.caption,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  AppIcons.autoAwesome,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Create New AI Test',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: TeacherArcticPalette.primaryText,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Synthesize Board, GUJCET, NEET, or JEE MCQs from Topic or PDF',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: TeacherArcticPalette.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: TeacherArcticPalette.lightCyan,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  AppIcons.arrowForward,
+                  size: 16,
+                  color: TeacherArcticPalette.primaryTeal,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionTile(_QuickActionItem item) {
+    return Material(
+      color: TeacherArcticPalette.cardBackground,
+      borderRadius: BorderRadius.circular(15),
+      child: InkWell(
+        onTap: item.onTap,
+        borderRadius: BorderRadius.circular(15),
+        mouseCursor: SystemMouseCursors.click,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(15),
+            border: Border.all(color: TeacherArcticPalette.cardBorder),
+            boxShadow: TeacherArcticPalette.cardShadow,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: item.accent.withValues(alpha: 0.11),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(item.icon, size: 18, color: item.accent),
+                  ),
+                  const Spacer(),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 18,
+                    color: TeacherArcticPalette.secondaryText,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(width: 8),
-            TextButton(onPressed: _openMessages, child: const Text('Open')),
-          ],
+              const Spacer(),
+              Text(
+                item.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: TeacherArcticPalette.primaryText,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                item.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: TeacherArcticPalette.secondaryText,
+                ),
+              ),
+            ],
+          ),
         ),
-      );
-    }
+      ),
+    );
+  }
 
-    return Column(
-      children: [
-        for (int i = 0; i < _conversations.take(3).length; i++) ...[
-          if (i > 0) const SizedBox(height: 8),
-          _buildConversationTile(_conversations[i]),
+  // ---------------------------------------------------------------------------
+  // Student Messages Preview + Broadcast
+  // ---------------------------------------------------------------------------
+  Widget _buildStudentMessagesSection() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              const Text(
+                'Student Messages',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w800,
+                  color: TeacherArcticPalette.primaryText,
+                ),
+              ),
+              if (_unreadCount > 0)
+                TeacherStatusBadge(
+                  label: '$_unreadCount Unread',
+                  foreground: TeacherArcticPalette.primaryTeal,
+                  background: TeacherArcticPalette.lightCyan,
+                ),
+              TextButton.icon(
+                onPressed: () => BroadcastMessageModal.show(context),
+                style: TextButton.styleFrom(
+                  foregroundColor: TeacherArcticPalette.primaryTeal,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(AppIcons.campaign, size: 15),
+                label: const Text(
+                  'Broadcast',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _openMessages,
+                style: TextButton.styleFrom(
+                  foregroundColor: TeacherArcticPalette.primaryBlue,
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text(
+                  'Open',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (_isLoadingConversations)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 20),
+              child: Center(
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: TeacherArcticPalette.primaryTeal,
+                ),
+              ),
+            )
+          else if (_conversations.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.softSurface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: TeacherArcticPalette.cardBorder),
+              ),
+              child: Column(
+                children: [
+                  const Icon(
+                    AppIcons.chatOutline,
+                    size: 28,
+                    color: TeacherArcticPalette.primaryTeal,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'No student conversations yet',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: TeacherArcticPalette.primaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  const Text(
+                    'Start a chat or broadcast an announcement to your class.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: TeacherArcticPalette.secondaryText,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _openMessages,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: TeacherArcticPalette.primaryBlue,
+                      side: const BorderSide(
+                        color: TeacherArcticPalette.cardBorder,
+                      ),
+                    ),
+                    icon: const Icon(AppIcons.chat, size: 15),
+                    label: const Text('Open Class Chat'),
+                  ),
+                ],
+              ),
+            )
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _conversations.take(3).length,
+              separatorBuilder: (context, index) =>
+                  const Divider(height: 14, color: TeacherArcticPalette.rowDivider),
+              itemBuilder: (context, index) =>
+                  _buildConversationTile(_conversations[index]),
+            ),
         ],
-      ],
+      ),
     );
   }
 
   Widget _buildConversationTile(ChatConversation conv) {
     final hasUnread = conv.hasUnread;
-    final currentUserId = SupabaseService().currentUser?.id ?? '';
+    final currentUserId = widget.skipInitialLoad
+        ? (widget.user?.id ?? '')
+        : (SupabaseService().currentUser?.id ?? '');
 
-    return GlassCard(
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+    return InkWell(
       onTap: () {
+        if (_isShellLayout) {
+          _openMessages();
+          return;
+        }
         Navigator.push(
           context,
           MaterialPageRoute(
@@ -986,657 +1710,592 @@ class _TeacherDashboardState extends ConsumerState<TeacherDashboard> {
           ),
         ).then((_) => _loadTeacherData());
       },
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: AppColors.primarySoft,
-            child: Text(
-              conv.initials,
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: hasUnread
+                  ? TeacherArcticPalette.primaryTeal
+                  : TeacherArcticPalette.lightCyan,
+              child: Text(
+                conv.initials,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: hasUnread
+                      ? Colors.white
+                      : TeacherArcticPalette.primaryNavy,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        conv.otherUserName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: hasUnread
-                              ? FontWeight.w900
-                              : FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    if (conv.lastMessageAt != null)
-                      Text(
-                        conv.formattedLastMessageTime,
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: hasUnread
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: hasUnread
-                              ? AppColors.primary
-                              : AppColors.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  conv.displaySubtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.primaryDark,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        conv.lastMessageText ?? 'Tap to chat with student',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: hasUnread
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                          fontWeight: hasUnread
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                    if (hasUnread)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          '${conv.unreadCount}',
+                          conv.otherUserName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
+                            fontSize: 13.5,
                             fontWeight: FontWeight.w800,
+                            color: TeacherArcticPalette.primaryText,
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ],
+                      if (conv.lastMessageAt != null)
+                        Text(
+                          conv.formattedLastMessageTime,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: TeacherArcticPalette.secondaryText,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    conv.displaySubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: TeacherArcticPalette.primaryTeal,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          conv.cleanLastMessageText.isNotEmpty
+                              ? conv.cleanLastMessageText
+                              : 'Tap to message student',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: hasUnread
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: hasUnread
+                                ? TeacherArcticPalette.primaryText
+                                : TeacherArcticPalette.secondaryText,
+                          ),
+                        ),
+                      ),
+                      if (hasUnread) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: TeacherArcticPalette.primaryTeal,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '${conv.unreadCount}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Quick actions: one wide hero tile + 2x2 grid
+  // Drive Backup Status Card & Modal + Full-Page Archive Workspace
   // ---------------------------------------------------------------------------
-  Widget _buildQuickActions() {
-    return Column(
-      children: [
-        _buildWideActionCard(
-          title: 'Create Test',
-          subtitle: 'Generate MCQs with AI in minutes',
-          icon: AppIcons.addCircle,
-          gradient: [AppColors.primary, AppColors.primaryLight],
-          onTap: _openCreateTest,
+  Widget _buildDriveBackupCard(BuildContext context) {
+    final failedCount = _failedBackupCount;
+    final completedCount = _completedBackupCount;
+    final hasError = failedCount > 0;
+    final accent = hasError
+        ? TeacherArcticPalette.errorRed
+        : TeacherArcticPalette.successGreen;
+
+    return Material(
+      color: TeacherArcticPalette.cardBackground,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: () => _showBackupStatusModal(context),
+        borderRadius: BorderRadius.circular(16),
+        mouseCursor: SystemMouseCursors.click,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: TeacherArcticPalette.cardBorder),
+            boxShadow: TeacherArcticPalette.cardShadow,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.11),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  hasError ? AppIcons.cloudOff : AppIcons.cloudDone,
+                  color: accent,
+                  size: 21,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Google Drive Backup Status',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w800,
+                        color: TeacherArcticPalette.primaryText,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasError
+                          ? '$failedCount failed backup(s) • Tap to review and retry'
+                          : '$completedCount test PDFs synced cleanly to Drive',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: hasError
+                            ? TeacherArcticPalette.errorRed
+                            : TeacherArcticPalette.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              TeacherStatusBadge(
+                label: hasError ? 'Action' : 'Synced',
+                foreground: accent,
+                background: hasError
+                    ? TeacherArcticPalette.errorBg
+                    : TeacherArcticPalette.successBg,
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
-        // The height is pinned, not derived from the width.
-        //
-        // This was `childAspectRatio: 1.30`, so every tile was as tall as half
-        // the window divided by 1.3 — about 140px on a phone, but over 320px
-        // on a desktop window, with the Spacer below stretching to fill it.
-        // That is where the dead gap between the icon and the label came from.
-        AppFixedHeightGrid(
-          tileHeight: 118,
-          spacing: 10,
+      ),
+    );
+  }
+
+  Widget _buildArchivedBackupsWorkspace() {
+    final filtered = _backups.where((b) {
+      if (_backupFilter == 'completed' && b.status != 'completed') return false;
+      if (_backupFilter == 'failed' && b.status != 'failed') return false;
+      if (_backupFilter == 'pending' &&
+          b.status != 'pending' &&
+          b.status != 'uploading') {
+        return false;
+      }
+      if (_backupQuery.isNotEmpty) {
+        final q = _backupQuery.toLowerCase();
+        final nameMatch = (b.driveFileName ?? '').toLowerCase().contains(q);
+        final codeMatch = (b.testCode ?? '').toLowerCase().contains(q);
+        final idMatch = b.testId.toLowerCase().contains(q);
+        if (!nameMatch && !codeMatch && !idMatch) return false;
+      }
+      return true;
+    }).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TeacherSectionHeader(
+          title: 'Archived Tests & Drive Backups',
+          subtitle:
+              'Monitor automatic Google Drive synchronization and retry failed exports.',
+          trailing: OutlinedButton.icon(
+            onPressed: _loadTeacherData,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: TeacherArcticPalette.primaryBlue,
+              backgroundColor: TeacherArcticPalette.cardBackground,
+              side: const BorderSide(color: TeacherArcticPalette.cardBorder),
+            ),
+            icon: const Icon(AppIcons.refresh, size: 17),
+            label: const Text('Refresh'),
+          ),
+        ),
+        const SizedBox(height: TeacherArcticPalette.s12),
+        Row(
           children: [
-            _buildDashboardCard(
-              title: 'My Students',
-              subtitle: 'Directory & Roster',
-              icon: AppIcons.peopleAlt,
-              gradient: AppColors.primaryGradient,
-              onTap: _openStudents,
+            Expanded(
+              child: TeacherStatCard(
+                icon: AppIcons.collections,
+                value: '${_backups.length}',
+                label: 'Total Backups',
+                accentColor: TeacherArcticPalette.primaryBlue,
+                compact: true,
+              ),
             ),
-            _buildDashboardCard(
-              title: 'Published',
-              subtitle: 'Live Tests',
-              icon: AppIcons.rocketLaunch,
-              gradient: const [AppColors.success, AppColors.secondary],
-              onTap: () => _openTests('published'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: TeacherStatCard(
+                icon: AppIcons.cloudDone,
+                value: '$_completedBackupCount',
+                label: 'Synced PDFs',
+                accentColor: TeacherArcticPalette.successGreen,
+                compact: true,
+              ),
             ),
-            _buildDashboardCard(
-              title: 'Drafts',
-              subtitle: 'In Progress',
-              icon: AppIcons.editDocument,
-              gradient: const [AppColors.secondary, AppColors.accent],
-              onTap: () => _openTests('draft'),
-            ),
-            _buildDashboardCard(
-              title: 'Analytics',
-              subtitle: 'Student Performance',
-              icon: AppIcons.analytics,
-              gradient: const [AppColors.accent, AppColors.primaryLight],
-              onTap: _openResults,
+            const SizedBox(width: 12),
+            Expanded(
+              child: TeacherStatCard(
+                icon: AppIcons.cloudOff,
+                value: '$_failedBackupCount',
+                label: 'Failed',
+                accentColor: TeacherArcticPalette.errorRed,
+                compact: true,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        _buildWideActionCard(
-          title: 'Study Materials & Links',
-          subtitle: 'Share Drive notes & YouTube video lectures',
-          icon: AppIcons.videoLibrary,
-          gradient: const [AppColors.secondary, AppColors.success],
-          onTap: _openMaterials,
+        const SizedBox(height: TeacherArcticPalette.s16),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: TeacherArcticPalette.cardBackground,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: TeacherArcticPalette.cardBorder),
+          ),
+          child: Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 280,
+                child: TextField(
+                  controller: _backupSearchCtrl,
+                  onChanged: (v) => setState(() => _backupQuery = v.trim()),
+                  decoration: TeacherArcticPalette.inputDecoration(
+                    hintText: 'Search backup file or test code...',
+                    prefixIcon: AppIcons.search,
+                  ),
+                ),
+              ),
+              TeacherChoiceChip(
+                label: 'All',
+                selected: _backupFilter == 'all',
+                onTap: () => setState(() => _backupFilter = 'all'),
+              ),
+              TeacherChoiceChip(
+                label: 'Completed',
+                selected: _backupFilter == 'completed',
+                onTap: () => setState(() => _backupFilter = 'completed'),
+                accentColor: TeacherArcticPalette.successGreen,
+              ),
+              TeacherChoiceChip(
+                label: 'Pending',
+                selected: _backupFilter == 'pending',
+                onTap: () => setState(() => _backupFilter = 'pending'),
+                accentColor: TeacherArcticPalette.warningAmber,
+              ),
+              TeacherChoiceChip(
+                label: 'Failed',
+                selected: _backupFilter == 'failed',
+                onTap: () => setState(() => _backupFilter = 'failed'),
+                accentColor: TeacherArcticPalette.errorRed,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: TeacherArcticPalette.s16),
+        Expanded(
+          child: filtered.isEmpty
+              ? const TeacherEmptyStatePanel(
+                  icon: AppIcons.cloudDone,
+                  title: 'No Backup Records Found',
+                  message:
+                      'Generated test PDFs will appear here once queued for Google Drive archiving.',
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  itemCount: filtered.length,
+                  separatorBuilder: (context, index) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) => _buildBackupRecordTile(
+                    filtered[index],
+                    onRetried: _loadTeacherData,
+                  ),
+                ),
         ),
       ],
     );
   }
 
-  Widget _gradientIcon(IconData icon, List<Color> gradient, double pad) {
-    return Container(
-      padding: EdgeInsets.all(pad),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: gradient,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
-        // No coloured glow: a brand-tinted shadow under every badge is the
-        // look that dated the rest of the app, and it was removed everywhere
-        // else. This one was still here.
-      ),
-      child: Icon(icon, color: Colors.white, size: pad > 8 ? 18 : 16),
-    );
-  }
-
-  Widget _arrowChip() {
-    return Container(
-      padding: const EdgeInsets.all(4.5),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: 0.45),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
-      ),
-      child: const Icon(
-        AppIcons.arrowOutward,
-        size: 11,
-        color: AppColors.textPrimary,
-      ),
-    );
-  }
-
-  Widget _buildWideActionCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required List<Color> gradient,
-    required VoidCallback onTap,
-  }) {
-    return GlassCard(
-      onTap: onTap,
-      tint: gradient.first,
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: Row(
-        children: [
-          _gradientIcon(icon, gradient, 9),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    letterSpacing: -0.2,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          _arrowChip(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDashboardCard({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required List<Color> gradient,
-    required VoidCallback onTap,
-  }) {
-    return GlassCard(
-      onTap: onTap,
-      tint: gradient.first,
-      radius: 16,
-      padding: const EdgeInsets.all(11),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _gradientIcon(icon, gradient, 7),
-              const Spacer(),
-              _arrowChip(),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 15,
-              letterSpacing: -0.2,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Drive backup
-  // ---------------------------------------------------------------------------
-  Widget _buildDriveBackupCard(BuildContext context) {
-    final failedCount = _backups.where((b) => b.status == 'failed').length;
-    final completedCount = _backups
-        .where((b) => b.status == 'completed')
-        .length;
-    final statusColor = failedCount > 0 ? AppColors.error : AppColors.success;
-
-    return GlassCard(
-      radius: 16,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      tint: failedCount > 0 ? AppColors.error : null,
-      onTap: () => _showBackupStatusModal(context),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(9),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-            ),
-            child: Icon(AppIcons.cloudSync, color: statusColor, size: 18),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Google Drive Backup Status',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  failedCount > 0
-                      ? '$failedCount failed backup(s) • Tap to review and retry'
-                      : '$completedCount tests safely archived in Google Drive',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: failedCount > 0
-                        ? AppColors.error
-                        : AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          const Icon(
-            AppIcons.forwardChevron,
-            size: 12,
-            color: AppColors.textMuted,
-          ),
-        ],
-      ),
-    );
-  }
-
   void _showBackupStatusModal(BuildContext context) {
-    showModalBottomSheet(
+    showDialog<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      isScrollControlled: true,
-      builder: (ctx) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white.withValues(alpha: 0.74),
-                  Colors.white.withValues(alpha: 0.50),
-                ],
+      barrierColor: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.45),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 580, maxHeight: 560),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.cardBackground,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: TeacherArcticPalette.cardBorder),
+                boxShadow: TeacherArcticPalette.dialogShadow,
               ),
-              border: Border(
-                top: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  width: 1.2,
-                ),
-              ),
-            ),
-            child: StatefulBuilder(
-              builder: (ctx, setModalState) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: AppColors.textMuted.withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: TeacherArcticPalette.lightCyan,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          AppIcons.cloudDone,
+                          color: TeacherArcticPalette.primaryTeal,
                         ),
                       ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          const Icon(
-                            AppIcons.addToDrive,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 10),
-                          const Text(
-                            'Drive Backup Archive',
-                            style: AppTextStyles.screenTitle,
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            icon: const Icon(AppIcons.close),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'All published tests and answer keys are archived in Google Drive under 7-day retention rules.',
-                        style: AppTextStyles.caption,
-                      ),
-                      const SizedBox(height: 16),
-                      if (_backups.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 24),
-                          child: Center(
-                            child: Text(
-                              'No backup records found yet',
-                              style: TextStyle(color: AppColors.textMuted),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Google Drive Backup Logs',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: TeacherArcticPalette.primaryText,
+                              ),
                             ),
-                          ),
-                        )
-                      else
-                        Flexible(
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            itemCount: _backups.length,
-                            separatorBuilder: (_, __) => Divider(
-                              height: 1,
-                              color: Colors.white.withValues(alpha: 0.7),
+                            Text(
+                              'Review upload state or retry failed exports',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: TeacherArcticPalette.secondaryText,
+                              ),
                             ),
-                            itemBuilder: (ctx, i) {
-                              final b = _backups[i];
-                              final isFailed = b.status == 'failed';
-                              final isCompleted = b.status == 'completed';
-
-                              return ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                leading: Icon(
-                                  isCompleted
-                                      ? AppIcons.checkCircle
-                                      : (isFailed
-                                            ? AppIcons.error
-                                            : AppIcons.hourglass),
-                                  color: isCompleted
-                                      ? AppColors.success
-                                      : (isFailed
-                                            ? AppColors.error
-                                            : AppColors.secondary),
-                                ),
-                                title: Text(
-                                  b.driveFileName ??
-                                      'Test Backup #${b.testId.substring(0, 6)}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                subtitle: Text(
-                                  'Status: ${b.status.toUpperCase()} ${b.errorMessage != null ? "• ${b.errorMessage}" : ""}',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: isFailed
-                                        ? AppColors.error
-                                        : AppColors.textSecondary,
-                                  ),
-                                ),
-                                trailing: isFailed
-                                    ? TextButton.icon(
-                                        onPressed: () async {
-                                          final success =
-                                              await SupabaseService()
-                                                  .retryBackup(b.id, 'test');
-                                          if (ctx.mounted) {
-                                            ScaffoldMessenger.of(
-                                              ctx,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  success
-                                                      ? 'Retry initiated'
-                                                      : 'Retry failed. Please contact Admin.',
-                                                ),
-                                                backgroundColor: success
-                                                    ? AppColors.success
-                                                    : AppColors.error,
-                                              ),
-                                            );
-                                            await _loadTeacherData();
-                                            setModalState(() {});
-                                          }
-                                        },
-                                        icon: const Icon(
-                                          AppIcons.refresh,
-                                          size: 14,
-                                        ),
-                                        label: const Text(
-                                          'Retry',
-                                          style: TextStyle(fontSize: 12),
-                                        ),
-                                      )
-                                    : null,
-                              );
-                            },
-                          ),
+                          ],
                         ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: TeacherArcticPalette.secondaryText,
+                        ),
+                      ),
                     ],
                   ),
-                );
-              },
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // AI key selector
-  // ---------------------------------------------------------------------------
-  Widget _buildApiKeySelector(
-    BuildContext context,
-    WidgetRef ref,
-    AsyncValue<List<ApiKey>> apiKeysAsync,
-    ApiKey? selectedKey,
-  ) {
-    return apiKeysAsync.when(
-      data: (keys) {
-        if (selectedKey == null && keys.isNotEmpty) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            final defaultKey = kIsWeb
-                ? keys.firstWhere(
-                    (k) => !k.key.trim().startsWith('sk-'),
-                    orElse: () => keys.first,
-                  )
-                : keys.first;
-            ref.read(selectedApiKeyProvider.notifier).state = defaultKey;
-          });
-        }
-
-        return GlassCard(
-          radius: 16,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              _iconBadge(AppIcons.vpnKey, AppColors.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: keys.isEmpty
-                    ? const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'AI Provider',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              color: AppColors.textSecondary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          SizedBox(height: 1),
-                          Text(
-                            'No keys configured by admin',
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      )
-                    : DropdownButtonHideUnderline(
-                        child: DropdownButton<ApiKey>(
-                          value:
-                              (selectedKey != null &&
-                                  keys.contains(selectedKey))
-                              ? selectedKey
-                              : keys.first,
-                          isExpanded: true,
-                          itemHeight: null,
-                          borderRadius: BorderRadius.circular(16),
-                          dropdownColor: Colors.white.withValues(alpha: 0.95),
-                          icon: const Icon(AppIcons.arrowDropDown, size: 20),
-                          items: keys.map((key) {
-                            return DropdownMenuItem<ApiKey>(
-                              value: key,
-                              child: Text(
-                                key.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              ref.read(selectedApiKeyProvider.notifier).state =
-                                  val;
-                            }
+                  const SizedBox(height: 14),
+                  if (_backups.isEmpty)
+                    const Expanded(
+                      child: TeacherEmptyStatePanel(
+                        icon: AppIcons.cloudDone,
+                        title: 'No Backups Recorded',
+                        message: 'Drive backups appear here after creating tests.',
+                      ),
+                    )
+                  else
+                    Expanded(
+                      child: ListView.separated(
+                        itemCount: _backups.length,
+                        separatorBuilder: (context, index) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) => _buildBackupRecordTile(
+                          _backups[index],
+                          onRetried: () async {
+                            await _loadTeacherData();
+                            if (ctx.mounted) setModalState(() {});
                           },
                         ),
                       ),
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
-        );
-      },
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, s) => const SizedBox.shrink(),
+        ),
+      ),
     );
   }
+
+  Widget _buildBackupRecordTile(
+    TestBackup b, {
+    required Future<void> Function() onRetried,
+  }) {
+    final isFailed = b.status == 'failed';
+    final isCompleted = b.status == 'completed';
+    final accent = isCompleted
+        ? TeacherArcticPalette.successGreen
+        : (isFailed
+              ? TeacherArcticPalette.errorRed
+              : TeacherArcticPalette.warningAmber);
+    final shortId = b.testId.length > 6 ? b.testId.substring(0, 6) : b.testId;
+    final timestamp = b.completedAt ?? b.lastAttemptAt ?? b.createdAt;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.11),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              isCompleted
+                  ? AppIcons.checkCircle
+                  : (isFailed ? AppIcons.error : AppIcons.hourglass),
+              size: 19,
+              color: accent,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  b.driveFileName ?? 'Test Backup #$shortId',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    'Status: ${b.status.toUpperCase()}',
+                    if (b.testCode != null && b.testCode!.isNotEmpty)
+                      'Code: ${b.testCode}',
+                    if (timestamp != null)
+                      TestScheduleHelper.formatDateTime(timestamp),
+                  ].join(' • '),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isFailed
+                        ? TeacherArcticPalette.errorRed
+                        : TeacherArcticPalette.secondaryText,
+                  ),
+                ),
+                if (b.errorMessage != null && b.errorMessage!.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    b.errorMessage!,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: TeacherArcticPalette.errorRed,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (isFailed) ...[
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final success = await SupabaseService().retryBackup(
+                  b.id,
+                  'test',
+                );
+                if (mounted) {
+                  showTeacherToast(
+                    context,
+                    success
+                        ? 'Retry initiated'
+                        : 'Retry failed. Please contact Admin.',
+                    isSuccess: success,
+                    isError: !success,
+                  );
+                }
+                await onRetried();
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: TeacherArcticPalette.primaryTeal,
+                side: const BorderSide(color: TeacherArcticPalette.cardBorder),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+              ),
+              icon: const Icon(AppIcons.refresh, size: 15),
+              label: const Text(
+                'Retry',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickActionItem {
+  const _QuickActionItem({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final VoidCallback onTap;
 }

@@ -1,18 +1,30 @@
 import 'package:flutter/material.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/features/chat/screens/chat_screen.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/broadcast_message_modal.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
-import 'package:mcq_test_app/features/teacher/widgets/broadcast_message_modal.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/widgets/app_empty_state.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
+/// Teacher Messages & Class Chat screen in the Arctic Ice design system.
+///
+/// - Desktop (`>= 900px`): Two-panel workspace with searchable conversation list
+///   on the left and live active [ChatScreen] on the right.
+/// - Mobile (`< 900px`): Clean conversation list pushing [ChatScreen] on tap.
 class TeacherMessagesScreen extends StatefulWidget {
-  const TeacherMessagesScreen({super.key});
+  final bool skipInitialLoad;
+  final List<ChatConversation>? initialConversations;
+  final VoidCallback? onBack;
+
+  const TeacherMessagesScreen({
+    super.key,
+    this.skipInitialLoad = false,
+    this.initialConversations,
+    this.onBack,
+  });
 
   @override
   State<TeacherMessagesScreen> createState() => _TeacherMessagesScreenState();
@@ -20,23 +32,30 @@ class TeacherMessagesScreen extends StatefulWidget {
 
 class _TeacherMessagesScreenState extends State<TeacherMessagesScreen> {
   final SupabaseService _supabase = SupabaseService();
+  final TextEditingController _searchCtrl = TextEditingController();
 
   List<ChatConversation> _conversations = [];
   bool _isLoading = true;
-  String? _errorMessage;
-
+  String _searchQuery = '';
+  ChatConversation? _selectedConversation;
   RealtimeChannel? _realtimeSubscription;
 
   @override
   void initState() {
     super.initState();
-    _loadConversations();
-    _setupRealtime();
+    if (widget.skipInitialLoad) {
+      _conversations = widget.initialConversations ?? const [];
+      _isLoading = false;
+    } else {
+      _loadConversations();
+      _setupRealtime();
+    }
   }
 
   @override
   void dispose() {
     _realtimeSubscription?.unsubscribe();
+    _searchCtrl.dispose();
     super.dispose();
   }
 
@@ -44,21 +63,14 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen> {
     _realtimeSubscription?.unsubscribe();
     _realtimeSubscription = _supabase.subscribeToUserConversations(
       onUpdate: () {
-        if (mounted) {
-          _loadConversations(showLoading: false);
-        }
+        if (mounted) _loadConversations(showLoading: false);
       },
     );
   }
 
   Future<void> _loadConversations({bool showLoading = true}) async {
-    if (showLoading && mounted) {
-      setState(() {
-        _isLoading = true;
-        _errorMessage = null;
-      });
-    }
-
+    if (widget.skipInitialLoad) return;
+    if (showLoading && mounted) setState(() => _isLoading = true);
     try {
       final list = await _supabase.getUserConversations();
       if (mounted) {
@@ -67,23 +79,24 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen> {
           _isLoading = false;
         });
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.toString();
-          _isLoading = false;
-        });
-      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _openConversation(ChatConversation conv) {
+  void _openConversation(ChatConversation conv, {required bool isTwoPane}) {
+    if (isTwoPane) {
+      setState(() => _selectedConversation = conv);
+      return;
+    }
+
+    final currentUserId = _supabase.currentUser?.id ?? '';
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ChatScreen(
           conversationId: conv.id,
-          teacherId: conv.teacherId,
+          teacherId: currentUserId,
           studentId: conv.studentId,
           otherUserName: conv.otherUserName,
           otherUserRole: 'student',
@@ -94,435 +107,436 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen> {
     ).then((_) => _loadConversations(showLoading: false));
   }
 
-  Future<void> _showNewMessageDialog() async {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (_) => _NewMessageModal(
-        onSelectStudent: (student) async {
-          Navigator.pop(context);
-          final teacherId = _supabase.currentUser?.id ?? '';
-          final studentId = student.id;
-
-          final subtitle = [
-            if (student.studentClass != null)
-              'Std ${student.studentClass}-${student.division ?? "A"}',
-            if (student.institution != null) student.institution!,
-          ].join(' • ');
-
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ChatScreen(
-                teacherId: teacherId,
-                studentId: studentId,
-                otherUserName: student.name ?? student.email.split('@').first,
-                otherUserRole: 'student',
-                otherUserSubtitle: subtitle.isNotEmpty ? subtitle : 'Student',
-                otherUserEmail: student.email,
+  Future<void> _showNewMessageDialog({required bool isTwoPane}) async {
+    final isWide = MediaQuery.sizeOf(context).width >= 700;
+    final selectedStudent = isWide
+        ? await showDialog<AppUser>(
+            context: context,
+            barrierColor: TeacherArcticPalette.primaryNavy.withValues(
+              alpha: 0.45,
+            ),
+            builder: (_) => Dialog(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: 520,
+                  maxHeight: 620,
+                ),
+                child: _NewMessageModal(asDialog: true),
               ),
             ),
-          ).then((_) => _loadConversations(showLoading: false));
-        },
-      ),
-    );
+          )
+        : await showModalBottomSheet<AppUser>(
+            context: context,
+            backgroundColor: Colors.transparent,
+            isScrollControlled: true,
+            builder: (_) => const _NewMessageModal(),
+          );
+
+    if (selectedStudent == null || !mounted) return;
+
+    final teacherId = _supabase.currentUser?.id ?? '';
+    try {
+      final convId = await _supabase.getOrCreateConversation(
+        teacherId: teacherId,
+        studentId: selectedStudent.id,
+      );
+      if (!mounted) return;
+      final conv = ChatConversation(
+        id: convId,
+        studentId: selectedStudent.id,
+        teacherId: teacherId,
+        otherUserId: selectedStudent.id,
+        otherUserName: selectedStudent.name ?? selectedStudent.email,
+        otherUserEmail: selectedStudent.email,
+        otherUserRole: 'student',
+        studentClass: selectedStudent.studentClass,
+        studentDivision: selectedStudent.division,
+        studentInstitution: selectedStudent.institution,
+      );
+      _openConversation(conv, isTwoPane: isTwoPane);
+      _loadConversations(showLoading: false);
+    } catch (e) {
+      if (mounted) {
+        showTeacherToast(context, 'Failed to open chat: $e', isError: true);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      floatingActionButton: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FloatingActionButton.extended(
-            heroTag: 'fab_broadcast_msg',
-            onPressed: () => BroadcastMessageModal.show(context),
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            elevation: 5,
-            icon: const Icon(AppIcons.campaign, size: 20),
-            label: const Text(
-              'Broadcast',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          const SizedBox(width: 10),
-          FloatingActionButton.extended(
-            heroTag: 'fab_message_student',
-            onPressed: _showNewMessageDialog,
-            backgroundColor: Colors.white,
-            foregroundColor: AppColors.primary,
-            elevation: 5,
-            icon: const Icon(AppIcons.editNote, size: 20),
-            label: const Text(
-              'Message Student',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-        ],
-      ),
-      body: AppGradientBackground(
-        child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: () => _loadConversations(showLoading: false),
-                  color: AppColors.primary,
-                  child: _buildBody(),
+    final isWide =
+        MediaQuery.sizeOf(context).width >= TeacherArcticPalette.mobileMaxWidth;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isTwoPane = constraints.maxWidth >= 900;
+
+        return TeacherPageScaffold(
+          title: 'Student Messages',
+          subtitle: 'Direct conversations and class announcements',
+          headerIcon: AppIcons.chat,
+          onBack: widget.onBack,
+          onRefresh: widget.skipInitialLoad ? null : _loadConversations,
+          actions: [
+            OutlinedButton.icon(
+              onPressed: () => BroadcastMessageModal.show(context),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: isWide
+                    ? TeacherArcticPalette.primaryTeal
+                    : Colors.white,
+                side: BorderSide(
+                  color: isWide
+                      ? TeacherArcticPalette.cardBorder
+                      : Colors.white.withValues(alpha: 0.4),
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(10, 10, 16, 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        border: Border(bottom: BorderSide(color: AppColors.border, width: 1)),
-      ),
-      child: ClipRRect(
-        child: Row(
-          children: [
-            IconButton(
-              onPressed: () => Navigator.pop(context),
-              icon: const Icon(AppIcons.backChevron, size: 20),
-              color: AppColors.textPrimary,
-              splashRadius: 22,
-            ),
-            const SizedBox(width: 4),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Student Messages',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  SizedBox(height: 1),
-                  Text(
-                    'Private questions & doubt clearing',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
+              icon: const Icon(AppIcons.campaign, size: 16),
+              label: const Text(
+                'Broadcast',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
             ),
-            Tooltip(
-              message: 'Broadcast Announcement',
-              child: ElevatedButton.icon(
-                onPressed: () => BroadcastMessageModal.show(context),
+            const SizedBox(width: 8),
+            if (isWide)
+              ElevatedButton.icon(
+                onPressed: () => _showNewMessageDialog(isTwoPane: isTwoPane),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: TeacherArcticPalette.primaryTeal,
                   foregroundColor: Colors.white,
                   elevation: 0,
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    horizontal: 14,
+                    vertical: 9,
                   ),
                 ),
-                icon: const Icon(AppIcons.campaign, size: 16),
+                icon: const Icon(AppIcons.add, size: 17),
                 label: const Text(
-                  'Broadcast',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                  'New Message',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                 ),
               ),
-            ),
-            const SizedBox(width: 4),
-            IconButton(
-              onPressed: () => _loadConversations(showLoading: true),
-              icon: const Icon(AppIcons.refresh, size: 21),
-              color: AppColors.primary,
-              tooltip: 'Refresh',
-            ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody() {
-    if (_isLoading) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(color: AppColors.primary),
-            SizedBox(height: 14),
-            Text(
-              'Loading student conversations...',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                AppIcons.errorOutline,
-                color: AppColors.error,
-                size: 40,
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Unable to Load Messages',
-                style: AppTextStyles.sectionTitle,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: AppTextStyles.supporting,
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => _loadConversations(showLoading: true),
-                icon: const Icon(AppIcons.refresh, size: 18),
-                label: const Text('Retry'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+          floatingActionButton: isWide
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () => _showNewMessageDialog(isTwoPane: false),
+                  backgroundColor: TeacherArcticPalette.primaryTeal,
                   foregroundColor: Colors.white,
+                  icon: const Icon(AppIcons.add),
+                  label: const Text(
+                    'New Chat',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_conversations.isEmpty) {
-      return Center(
-        child: AppEmptyState(
-          icon: AppIcons.chatUnreadOutline,
-          title: 'No student messages yet',
-          message:
-              'Messages from students you teach appear here in real time. '
-              'You can also start a conversation with any assigned student.',
-          action: OutlinedButton.icon(
-            onPressed: _showNewMessageDialog,
-            icon: const Icon(AppIcons.send, size: 17),
-            label: const Text('Start New Conversation'),
-          ),
-        ),
-      );
-    }
-
-    return ListView.separated(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 80),
-      itemCount: _conversations.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final conv = _conversations[index];
-        return _buildConversationCard(conv);
+          body: _isLoading
+              ? const Center(
+                  child: CircularProgressIndicator(
+                    color: TeacherArcticPalette.primaryTeal,
+                  ),
+                )
+              : isTwoPane
+              ? _buildTwoPaneWorkspace()
+              : _buildMobileList(),
+        );
       },
     );
   }
 
-  Widget _buildConversationCard(ChatConversation conv) {
-    final hasUnread = conv.hasUnread;
+  List<ChatConversation> get _filteredConversations {
+    if (_searchQuery.isEmpty) return _conversations;
+    final q = _searchQuery.toLowerCase();
+    return _conversations
+        .where(
+          (c) =>
+              c.otherUserName.toLowerCase().contains(q) ||
+              c.displaySubtitle.toLowerCase().contains(q) ||
+              c.cleanLastMessageText.toLowerCase().contains(q),
+        )
+        .toList();
+  }
 
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: hasUnread
-                ? AppColors.primary.withValues(alpha: 0.12)
-                : Colors.black.withValues(alpha: 0.04),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+  Widget _buildTwoPaneWorkspace() {
+    final filtered = _filteredConversations;
+    final currentUserId = widget.skipInitialLoad
+        ? ''
+        : (_supabase.currentUser?.id ?? '');
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Left conversation list pane
+          Container(
+            width: 340,
+            decoration: BoxDecoration(
+              color: TeacherArcticPalette.cardBackground,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: TeacherArcticPalette.cardBorder),
+              boxShadow: TeacherArcticPalette.cardShadow,
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                    decoration: TeacherArcticPalette.inputDecoration(
+                      hintText: 'Search students...',
+                      prefixIcon: AppIcons.search,
+                    ),
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  color: TeacherArcticPalette.rowDivider,
+                ),
+                Expanded(
+                  child: filtered.isEmpty
+                      ? const TeacherEmptyStatePanel(
+                          icon: AppIcons.chatOutline,
+                          title: 'No conversations',
+                          message: 'Start a chat or broadcast to your class.',
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.all(8),
+                          itemCount: filtered.length,
+                          separatorBuilder: (context, index) =>
+                              const SizedBox(height: 6),
+                          itemBuilder: (context, i) => _buildConversationCard(
+                            filtered[i],
+                            isTwoPane: true,
+                            isSelected:
+                                _selectedConversation?.id == filtered[i].id,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          // Right active chat pane
+          Expanded(
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.cardBackground,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: TeacherArcticPalette.cardBorder),
+                boxShadow: TeacherArcticPalette.cardShadow,
+              ),
+              child: _selectedConversation == null
+                  ? TeacherEmptyStatePanel(
+                      icon: AppIcons.chatOutline,
+                      title: 'Select a Conversation',
+                      message:
+                          'Choose a student from the left to view history, share tests, or send messages.',
+                      actionLabel: 'Broadcast Announcement',
+                      onAction: () => BroadcastMessageModal.show(context),
+                    )
+                  : ChatScreen(
+                      key: ValueKey(_selectedConversation!.id),
+                      conversationId: _selectedConversation!.id,
+                      teacherId: currentUserId,
+                      studentId: _selectedConversation!.studentId,
+                      otherUserName: _selectedConversation!.otherUserName,
+                      otherUserRole: 'student',
+                      otherUserSubtitle: _selectedConversation!.displaySubtitle,
+                      otherUserEmail: _selectedConversation!.otherUserEmail,
+                    ),
+            ),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () => _openConversation(conv),
-            borderRadius: BorderRadius.circular(18),
-            child: Ink(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                gradient: LinearGradient(
-                  colors: hasUnread
-                      ? [
-                          Colors.white.withValues(alpha: 0.92),
-                          Colors.white.withValues(alpha: 0.75),
-                        ]
-                      : [
-                          Colors.white.withValues(alpha: 0.68),
-                          Colors.white.withValues(alpha: 0.42),
-                        ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                border: Border.all(
-                  color: hasUnread
-                      ? AppColors.primary.withValues(alpha: 0.4)
-                      : Colors.white.withValues(alpha: 0.65),
-                  width: hasUnread ? 1.5 : 1,
-                ),
-              ),
-              padding: const EdgeInsets.all(14),
-              child: Row(
-                children: [
-                  // Avatar
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: const LinearGradient(
-                        colors: AppColors.primaryGradient,
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withValues(alpha: 0.25),
-                          blurRadius: 8,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      conv.initials,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
+    );
+  }
+
+  Widget _buildMobileList() {
+    final filtered = _filteredConversations;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+          child: TextField(
+            controller: _searchCtrl,
+            onChanged: (v) => setState(() => _searchQuery = v.trim()),
+            decoration: TeacherArcticPalette.inputDecoration(
+              hintText: 'Search student conversations...',
+              prefixIcon: AppIcons.search,
+            ),
+          ),
+        ),
+        Expanded(
+          child: filtered.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: TeacherEmptyStatePanel(
+                    icon: AppIcons.chatOutline,
+                    title: 'No student messages yet',
+                    message:
+                        'Tap New Chat to message a student or Broadcast to announce to a class.',
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadConversations,
+                  color: TeacherArcticPalette.primaryTeal,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+                    itemCount: filtered.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 10),
+                    itemBuilder: (context, i) => _buildConversationCard(
+                      filtered[i],
+                      isTwoPane: false,
                     ),
                   ),
-                  const SizedBox(width: 14),
-                  // Content
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConversationCard(
+    ChatConversation conv, {
+    required bool isTwoPane,
+    bool isSelected = false,
+  }) {
+    final hasUnread = conv.hasUnread;
+
+    return Material(
+      color: isSelected
+          ? TeacherArcticPalette.selectedBg
+          : TeacherArcticPalette.cardBackground,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: () => _openConversation(conv, isTwoPane: isTwoPane),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected
+                  ? TeacherArcticPalette.primaryTeal
+                  : TeacherArcticPalette.cardBorder,
+              width: isSelected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 21,
+                backgroundColor: hasUnread
+                    ? TeacherArcticPalette.primaryTeal
+                    : TeacherArcticPalette.lightCyan,
+                child: Text(
+                  conv.initials,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    color: hasUnread
+                        ? Colors.white
+                        : TeacherArcticPalette.primaryNavy,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                conv.otherUserName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 15.5,
-                                  fontWeight: hasUnread
-                                      ? FontWeight.w900
-                                      : FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
+                        Expanded(
+                          child: Text(
+                            conv.otherUserName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w800,
+                              color: TeacherArcticPalette.primaryText,
                             ),
-                            if (conv.lastMessageAt != null)
-                              Text(
-                                conv.formattedLastMessageTime,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: hasUnread
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: hasUnread
-                                      ? AppColors.primary
-                                      : AppColors.textMuted,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          conv.displaySubtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.primaryDark,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                conv.cleanLastMessageText.isNotEmpty
-                                    ? conv.cleanLastMessageText
-                                    : 'Tap to chat with this student',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: hasUnread
-                                      ? AppColors.textPrimary
-                                      : AppColors.textSecondary,
-                                  fontWeight: hasUnread
-                                      ? FontWeight.w700
-                                      : FontWeight.w400,
-                                ),
-                              ),
+                        if (conv.lastMessageAt != null)
+                          Text(
+                            conv.formattedLastMessageTime,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: TeacherArcticPalette.secondaryText,
                             ),
-                            if (hasUnread)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${conv.unreadCount}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
+                          ),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      conv.displaySubtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: TeacherArcticPalette.primaryTeal,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            conv.cleanLastMessageText.isNotEmpty
+                                ? conv.cleanLastMessageText
+                                : 'Tap to message student',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: hasUnread
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: hasUnread
+                                  ? TeacherArcticPalette.primaryText
+                                  : TeacherArcticPalette.secondaryText,
+                            ),
+                          ),
+                        ),
+                        if (hasUnread) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: TeacherArcticPalette.primaryTeal,
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '${conv.unreadCount}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -530,22 +544,18 @@ class _TeacherMessagesScreenState extends State<TeacherMessagesScreen> {
   }
 }
 
-/// Modal allowing teacher to select from ONLY their authorized students
 class _NewMessageModal extends StatefulWidget {
-  final void Function(AppUser student) onSelectStudent;
-  const _NewMessageModal({required this.onSelectStudent});
+  final bool asDialog;
+  const _NewMessageModal({this.asDialog = false});
 
   @override
   State<_NewMessageModal> createState() => _NewMessageModalState();
 }
 
 class _NewMessageModalState extends State<_NewMessageModal> {
-  final SupabaseService _supabase = SupabaseService();
-  final TextEditingController _searchCtrl = TextEditingController();
-
-  List<AppUser> _authorizedStudents = [];
+  final _supabase = SupabaseService();
+  List<AppUser> _students = [];
   bool _isLoading = true;
-  String? _errorMessage;
   String _query = '';
 
   @override
@@ -554,229 +564,148 @@ class _NewMessageModalState extends State<_NewMessageModal> {
     _loadStudents();
   }
 
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
   Future<void> _loadStudents() async {
-    setState(() => _isLoading = true);
     try {
       final list = await _supabase.getAuthorizedStudentsForCurrentTeacher();
       if (mounted) {
         setState(() {
-          _authorizedStudents = list;
+          _students = list;
           _isLoading = false;
         });
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _errorMessage = e.toString();
-          _isLoading = false;
-        });
-      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _authorizedStudents.where((s) {
-      if (_query.isEmpty) return true;
+    final filtered = _students.where((s) {
       final q = _query.toLowerCase();
-      final name = (s.name ?? '').toLowerCase();
-      final email = s.email.toLowerCase();
-      final roll = (s.rollNo ?? '').toLowerCase();
-      return name.contains(q) || email.contains(q) || roll.contains(q);
+      return (s.name ?? '').toLowerCase().contains(q) ||
+          s.email.toLowerCase().contains(q);
     }).toList();
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75,
-      minChildSize: 0.4,
-      maxChildSize: 0.92,
-      builder: (_, scrollCtrl) {
-        return Container(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            border: Border.all(color: AppColors.border),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 28,
-                offset: const Offset(0, -6),
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.8,
+      ),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: widget.asDialog
+            ? BorderRadius.circular(20)
+            : const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.dialogShadow,
+      ),
+      child: Column(
+        children: [
+          if (!widget.asDialog)
+            Container(
+              width: 38,
+              height: 4,
+              margin: const EdgeInsets.only(top: 10, bottom: 8),
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.cardBorder,
+                borderRadius: BorderRadius.circular(2),
               ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            child: Column(
+            ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(18, widget.asDialog ? 16 : 6, 12, 8),
+            child: Row(
               children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 10, bottom: 6),
-                  width: 44,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 10),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Select Authorized Student',
-                            style: AppTextStyles.sectionTitle,
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Only students in your teaching scope',
-                            style: AppTextStyles.caption,
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(AppIcons.close),
-                        color: AppColors.textSecondary,
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  child: TextField(
-                    controller: _searchCtrl,
-                    onChanged: (val) => setState(() => _query = val.trim()),
-                    decoration: InputDecoration(
-                      hintText: 'Search by student name or roll no...',
-                      hintStyle: const TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.textMuted,
-                      ),
-                      prefixIcon: const Icon(
-                        AppIcons.search,
-                        size: 20,
-                        color: AppColors.primary,
-                      ),
-                      filled: true,
-                      fillColor: Colors.white,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: AppColors.border.withValues(alpha: 0.8),
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: AppColors.border.withValues(alpha: 0.8),
-                        ),
-                      ),
+                const Expanded(
+                  child: Text(
+                    'New Student Message',
+                    style: TextStyle(
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      color: TeacherArcticPalette.primaryText,
                     ),
                   ),
                 ),
-                const Divider(height: 12),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.primary,
-                          ),
-                        )
-                      : _errorMessage != null
-                      ? Center(
-                          child: Text(
-                            'Error: $_errorMessage',
-                            style: const TextStyle(color: AppColors.error),
-                          ),
-                        )
-                      : filtered.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text(
-                              'No matching authorized students found.',
-                              style: TextStyle(color: AppColors.textSecondary),
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          controller: scrollCtrl,
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final student = filtered[index];
-                            final cleanName =
-                                (student.name != null &&
-                                    student.name!.isNotEmpty)
-                                ? student.name!
-                                : student.email.split('@').first;
-                            final initial = cleanName[0].toUpperCase();
-
-                            return ListTile(
-                              onTap: () => widget.onSelectStudent(student),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: BorderSide(
-                                  color: AppColors.border.withValues(
-                                    alpha: 0.7,
-                                  ),
-                                ),
-                              ),
-                              tileColor: Colors.white,
-                              leading: CircleAvatar(
-                                radius: 20,
-                                backgroundColor: AppColors.primarySoft,
-                                child: Text(
-                                  initial,
-                                  style: const TextStyle(
-                                    color: AppColors.primary,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                              title: Text(
-                                cleanName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14.5,
-                                ),
-                              ),
-                              subtitle: Text(
-                                'Std ${student.studentClass ?? "11"}-${student.division ?? "A"} • Roll ${student.rollNo ?? "–"}',
-                                style: AppTextStyles.caption,
-                              ),
-                              trailing: const Icon(
-                                AppIcons.chatOutline,
-                                color: AppColors.primary,
-                                size: 19,
-                              ),
-                            );
-                          },
-                        ),
+                IconButton(
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: TeacherArcticPalette.secondaryText,
+                  ),
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
           ),
-        );
-      },
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v.trim()),
+              decoration: TeacherArcticPalette.inputDecoration(
+                hintText: 'Search student by name or email...',
+                prefixIcon: AppIcons.search,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(
+                      color: TeacherArcticPalette.primaryTeal,
+                    ),
+                  )
+                : filtered.isEmpty
+                ? const TeacherEmptyStatePanel(
+                    icon: AppIcons.groups,
+                    title: 'No students found',
+                    message: 'No authorized students match your search.',
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    itemCount: filtered.length,
+                    separatorBuilder: (context, index) => const Divider(
+                      height: 1,
+                      color: TeacherArcticPalette.rowDivider,
+                    ),
+                    itemBuilder: (context, i) {
+                      final s = filtered[i];
+                      final name = (s.name != null && s.name!.trim().isNotEmpty)
+                          ? s.name!.trim()
+                          : s.email;
+                      return ListTile(
+                        onTap: () => Navigator.pop(context, s),
+                        leading: CircleAvatar(
+                          backgroundColor: TeacherArcticPalette.lightCyan,
+                          child: Text(
+                            name[0].toUpperCase(),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: TeacherArcticPalette.primaryNavy,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: TeacherArcticPalette.primaryText,
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Std ${s.studentClass ?? "11"}-${s.division ?? "A"} • ${s.email}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: TeacherArcticPalette.secondaryText,
+                          ),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: TeacherArcticPalette.secondaryText,
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

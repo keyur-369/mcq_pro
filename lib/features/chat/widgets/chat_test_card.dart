@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/student/screens/test_taking_screen.dart';
@@ -73,7 +73,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
             Text('Test code $code copied to clipboard!'),
           ],
         ),
-        backgroundColor: AppColors.success,
+        backgroundColor: TeacherArcticPalette.successGreen,
         duration: const Duration(seconds: 2),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -107,7 +107,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
             content: Text(
               '⚠️ This test is for Std $tClass, but your enrolled standard is Std $sClass.',
             ),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -135,7 +135,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
               content: Text(
                 '⚠️ This test is assigned to Division $tDiv, but your division is $sDiv.',
               ),
-              backgroundColor: AppColors.error,
+              backgroundColor: TeacherArcticPalette.errorRed,
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -163,7 +163,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: const Text('You have already submitted this test.'),
-              backgroundColor: AppColors.warning,
+              backgroundColor: TeacherArcticPalette.warningAmber,
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -187,7 +187,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
               content: Text(
                 '⏳ This test is scheduled for ${TestScheduleHelper.formatDateTime(test.scheduledAt!)}. You can start it at that time.',
               ),
-              backgroundColor: AppColors.secondary,
+              backgroundColor: TeacherArcticPalette.primaryBlue,
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -213,7 +213,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Could not launch test: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -251,7 +251,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.18),
+            color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.18),
             blurRadius: 18,
             offset: const Offset(0, 6),
           ),
@@ -262,7 +262,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
           ),
         ],
         border: Border.all(
-          color: AppColors.primary.withValues(alpha: 0.28),
+          color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.28),
           width: 1.5,
         ),
       ),
@@ -276,7 +276,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: AppColors.primaryGradient,
+                  colors: [TeacherArcticPalette.primaryNavy, TeacherArcticPalette.primaryTeal],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -359,7 +359,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
-                            color: AppColors.textPrimary,
+                            color: TeacherArcticPalette.primaryText,
                             letterSpacing: -0.2,
                           ),
                           maxLines: 1,
@@ -372,7 +372,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                           vertical: 2.5,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 0.12),
+                          color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.12),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -380,7 +380,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.primaryDark,
+                            color: TeacherArcticPalette.primaryNavy,
                           ),
                         ),
                       ),
@@ -392,7 +392,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary.withValues(alpha: 0.9),
+                      color: TeacherArcticPalette.secondaryText.withValues(alpha: 0.9),
                       height: 1.25,
                     ),
                     maxLines: 2,
@@ -409,10 +409,10 @@ class _ChatTestCardState extends State<ChatTestCard> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.background.withValues(alpha: 0.7),
+                        color: TeacherArcticPalette.softSurface.withValues(alpha: 0.7),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.2),
+                          color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.2),
                           width: 1,
                         ),
                       ),
@@ -421,7 +421,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                           const Icon(
                             AppIcons.key,
                             size: 14,
-                            color: AppColors.textSecondary,
+                            color: TeacherArcticPalette.secondaryText,
                           ),
                           const SizedBox(width: 6),
                           const Text(
@@ -434,7 +434,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                               fontSize: 13,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 1.2,
-                              color: AppColors.primaryDark,
+                              color: TeacherArcticPalette.primaryNavy,
                             ),
                           ),
                           const Spacer(),
@@ -453,8 +453,8 @@ class _ChatTestCardState extends State<ChatTestCard> {
                                     _copied ? AppIcons.check : AppIcons.copy,
                                     size: 13,
                                     color: _copied
-                                        ? AppColors.success
-                                        : AppColors.primary,
+                                        ? TeacherArcticPalette.successGreen
+                                        : TeacherArcticPalette.primaryTeal,
                                   ),
                                   const SizedBox(width: 3),
                                   Text(
@@ -463,8 +463,8 @@ class _ChatTestCardState extends State<ChatTestCard> {
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.w700,
                                       color: _copied
-                                          ? AppColors.success
-                                          : AppColors.primary,
+                                          ? TeacherArcticPalette.successGreen
+                                          : TeacherArcticPalette.primaryTeal,
                                     ),
                                   ),
                                 ],
@@ -483,10 +483,10 @@ class _ChatTestCardState extends State<ChatTestCard> {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.08),
+                        color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AppColors.primary.withValues(alpha: 0.2),
+                          color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.2),
                         ),
                       ),
                       child: Row(
@@ -495,7 +495,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                           const Icon(
                             AppIcons.send,
                             size: 14,
-                            color: AppColors.primary,
+                            color: TeacherArcticPalette.primaryTeal,
                           ),
                           const SizedBox(width: 6),
                           Text(
@@ -503,7 +503,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
+                              color: TeacherArcticPalette.primaryTeal,
                             ),
                           ),
                         ],
@@ -514,10 +514,10 @@ class _ChatTestCardState extends State<ChatTestCard> {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(
-                        color: AppColors.success.withValues(alpha: 0.12),
+                        color: TeacherArcticPalette.successGreen.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AppColors.success.withValues(alpha: 0.35),
+                          color: TeacherArcticPalette.successGreen.withValues(alpha: 0.35),
                         ),
                       ),
                       child: const Row(
@@ -526,7 +526,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                           Icon(
                             AppIcons.checkCircle,
                             size: 16,
-                            color: AppColors.success,
+                            color: TeacherArcticPalette.successGreen,
                           ),
                           SizedBox(width: 6),
                           Text(
@@ -534,7 +534,7 @@ class _ChatTestCardState extends State<ChatTestCard> {
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.success,
+                              color: TeacherArcticPalette.successGreen,
                             ),
                           ),
                         ],
@@ -554,14 +554,14 @@ class _ChatTestCardState extends State<ChatTestCard> {
                       child: Ink(
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
-                            colors: AppColors.primaryGradient,
+                            colors: [TeacherArcticPalette.primaryNavy, TeacherArcticPalette.primaryTeal],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           borderRadius: BorderRadius.circular(14),
                           boxShadow: [
                             BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.35),
+                              color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.35),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             ),

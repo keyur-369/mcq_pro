@@ -2,18 +2,15 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/services/google_drive_upload_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_card.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/study_material.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 class TeacherAddEditMaterialScreen extends StatefulWidget {
   final StudyMaterial? material;
@@ -129,7 +126,7 @@ class _TeacherAddEditMaterialScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to load teaching assignments: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
           ),
         );
       }
@@ -270,7 +267,10 @@ class _TeacherAddEditMaterialScreenState
             return AlertDialog(
               title: Row(
                 children: [
-                  const Icon(AppIcons.peopleAlt, color: AppColors.primary),
+                  const Icon(
+                    AppIcons.peopleAlt,
+                    color: TeacherArcticPalette.primaryTeal,
+                  ),
                   const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
@@ -283,7 +283,10 @@ class _TeacherAddEditMaterialScreenState
                   ),
                   Text(
                     '${_selectedStudentIds.length} chosen',
-                    style: AppTextStyles.caption,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: TeacherArcticPalette.secondaryText,
+                    ),
                   ),
                 ],
               ),
@@ -342,7 +345,10 @@ class _TeacherAddEditMaterialScreenState
                         ),
                         Text(
                           'Total: ${_eligibleStudents.length}',
-                          style: AppTextStyles.caption,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: TeacherArcticPalette.secondaryText,
+                          ),
                         ),
                       ],
                     ),
@@ -352,7 +358,10 @@ class _TeacherAddEditMaterialScreenState
                           ? const Center(
                               child: Text(
                                 'No enrolled students found matching this section.',
-                                style: AppTextStyles.supporting,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: TeacherArcticPalette.secondaryText,
+                                ),
                               ),
                             )
                           : ListView.builder(
@@ -399,7 +408,7 @@ class _TeacherAddEditMaterialScreenState
                 ElevatedButton(
                   onPressed: () => Navigator.pop(ctx),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: TeacherArcticPalette.primaryTeal,
                     foregroundColor: Colors.white,
                   ),
                   child: const Text('Done'),
@@ -430,7 +439,7 @@ class _TeacherAddEditMaterialScreenState
               content: Text(
                 'Could not read the selected file. Please try another file.',
               ),
-              backgroundColor: AppColors.error,
+              backgroundColor: TeacherArcticPalette.errorRed,
             ),
           );
         }
@@ -444,7 +453,7 @@ class _TeacherAddEditMaterialScreenState
               content: Text(
                 'File is too large (${GoogleDriveUploadService.formatFileSize(bytes.length)}). Maximum allowed size is 35 MB.',
               ),
-              backgroundColor: AppColors.error,
+              backgroundColor: TeacherArcticPalette.errorRed,
             ),
           );
         }
@@ -470,7 +479,7 @@ class _TeacherAddEditMaterialScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to pick file: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
           ),
         );
       }
@@ -500,7 +509,7 @@ class _TeacherAddEditMaterialScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Invalid Drive URL'),
-          backgroundColor: AppColors.error,
+          backgroundColor: TeacherArcticPalette.errorRed,
         ),
       );
       return;
@@ -515,7 +524,7 @@ class _TeacherAddEditMaterialScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Could not open the file in browser'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
           ),
         );
       }
@@ -524,7 +533,7 @@ class _TeacherAddEditMaterialScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Could not open file: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
           ),
         );
       }
@@ -546,7 +555,7 @@ class _TeacherAddEditMaterialScreenState
           content: Text(
             'Please select a file (PDF, DOC, Image, etc.) to upload to Google Drive',
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: TeacherArcticPalette.errorRed,
         ),
       );
       return;
@@ -561,7 +570,7 @@ class _TeacherAddEditMaterialScreenState
           content: Text(
             'Please select an assigned Subject, Standard, Division, and Medium',
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: TeacherArcticPalette.errorRed,
         ),
       );
       return;
@@ -573,7 +582,7 @@ class _TeacherAddEditMaterialScreenState
           content: Text(
             'You selected "Specific Students" but haven\'t chosen any students yet.',
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: TeacherArcticPalette.errorRed,
         ),
       );
       return;
@@ -668,7 +677,7 @@ class _TeacherAddEditMaterialScreenState
                   ? 'Material updated successfully'
                   : 'File uploaded to Google Drive & shared with students!',
             ),
-            backgroundColor: AppColors.success,
+            backgroundColor: TeacherArcticPalette.successGreen,
           ),
         );
         Navigator.pop(context, true);
@@ -678,7 +687,7 @@ class _TeacherAddEditMaterialScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to upload/save: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
           ),
         );
       }
@@ -694,163 +703,108 @@ class _TeacherAddEditMaterialScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _isEditing ? 'Edit Study Material' : 'Upload Study Material',
-        ),
-        actions: [
-          if (!_isSaving && !_isLoadingAssignments && _assignments.isNotEmpty)
-            TextButton.icon(
-              onPressed: _save,
-              icon: const Icon(AppIcons.check, color: Colors.white),
-              label: const Text(
-                'Save',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+    return TeacherPageScaffold(
+      title: _isEditing ? 'Edit Study Material' : 'Upload Study Material',
+      subtitle: 'Upload to Google Drive & target assigned students',
+      headerIcon: AppIcons.cloudUpload,
+      maxContentWidth: 960,
+      actions: [
+        if (!_isSaving && !_isLoadingAssignments && _assignments.isNotEmpty)
+          TextButton.icon(
+            onPressed: _save,
+            icon: const Icon(AppIcons.check, size: 17),
+            label: const Text(
+              'Save',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+      ],
+      body: _isLoadingAssignments
+          ? const Center(
+              child: SpinKitFadingCircle(
+                color: TeacherArcticPalette.primaryTeal,
+                size: 44,
+              ),
+            )
+          : _assignments.isEmpty
+          ? _buildNoAssignmentsView()
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildFileUploadCard(),
+                    const SizedBox(height: 16),
+                    _buildDetailsCard(),
+                    const SizedBox(height: 16),
+                    _buildAssignedScopeCard(),
+                    const SizedBox(height: 16),
+                    _buildStudentTargetCard(),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _isSaving ? null : _save,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: TeacherArcticPalette.primaryTeal,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: _isSaving
+                            ? Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  const SpinKitThreeBounce(
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    _isUploadingToDrive
+                                        ? 'Uploading to Google Drive...'
+                                        : 'Saving material...',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Text(
+                                _isEditing
+                                    ? 'Update Study Material'
+                                    : 'Upload to Drive & Share',
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                  ],
                 ),
               ),
             ),
-        ],
-      ),
-      body: AppGradientBackground(
-        child: AnimatedPage(
-          child: _isLoadingAssignments
-              ? const Center(
-                  child: SpinKitFadingCircle(
-                    color: AppColors.primary,
-                    size: 44,
-                  ),
-                )
-              : _assignments.isEmpty
-              ? _buildNoAssignmentsView()
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        // File Upload to Google Drive Card
-                        _buildFileUploadCard(),
-
-                        const SizedBox(height: 16),
-
-                        // Material Details Card
-                        _buildDetailsCard(),
-
-                        const SizedBox(height: 16),
-
-                        // Assigned Teaching Scope Card (Strictly assigned by admin)
-                        _buildAssignedScopeCard(),
-
-                        const SizedBox(height: 16),
-
-                        // Student Targeting Card (All in section vs Specific students)
-                        _buildStudentTargetCard(),
-
-                        const SizedBox(height: 24),
-
-                        // Save Button
-                        SizedBox(
-                          width: double.infinity,
-                          height: 52,
-                          child: ElevatedButton(
-                            onPressed: _isSaving ? null : _save,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            child: _isSaving
-                                ? Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const SpinKitThreeBounce(
-                                        color: Colors.white,
-                                        size: 18,
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Text(
-                                        _isUploadingToDrive
-                                            ? 'Uploading to Google Drive...'
-                                            : 'Saving material...',
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                : Text(
-                                    _isEditing
-                                        ? 'Update Study Material'
-                                        : 'Upload to Drive & Share',
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 32),
-                      ],
-                    ),
-                  ),
-                ),
-        ),
-      ),
     );
   }
 
+  Widget _arcticCard({required Widget child, EdgeInsetsGeometry padding = const EdgeInsets.all(16)}) { return Container(padding: padding, decoration: BoxDecoration(color: TeacherArcticPalette.cardBackground, borderRadius: BorderRadius.circular(16), border: Border.all(color: TeacherArcticPalette.cardBorder), boxShadow: TeacherArcticPalette.cardShadow), child: child); }
+
   Widget _buildNoAssignmentsView() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: AppCard(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  AppIcons.assignmentLate,
-                  size: 48,
-                  color: AppColors.warning,
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                'No Teaching Assignments Found',
-                style: AppTextStyles.screenTitle,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'You can only upload and share study materials for subjects, standards, and divisions assigned to you by the Admin.\n\nPlease contact the administrator to configure your teaching assignments.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textSecondary,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Back to Dashboard'),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return TeacherEmptyStatePanel(
+      icon: AppIcons.assignmentLate,
+      title: 'No Teaching Assignments Found',
+      message:
+          'You can only upload and share study materials for subjects, standards, and divisions assigned to you by the Admin.',
+      actionLabel: 'Back to Dashboard',
+      onAction: () => Navigator.pop(context),
     );
   }
 
@@ -883,7 +837,7 @@ class _TeacherAddEditMaterialScreenState
     if (['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg'].contains(ext)) {
       return Colors.green;
     }
-    return AppColors.primary;
+    return TeacherArcticPalette.primaryTeal;
   }
 
   Widget _buildFileUploadCard() {
@@ -893,7 +847,7 @@ class _TeacherAddEditMaterialScreenState
         _existingDriveUrl != null &&
         _existingDriveUrl!.trim().isNotEmpty;
 
-    return AppCard(
+    return _arcticCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -903,12 +857,12 @@ class _TeacherAddEditMaterialScreenState
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   AppIcons.cloudUpload,
-                  color: AppColors.primary,
+                  color: TeacherArcticPalette.primaryTeal,
                 ),
               ),
               const SizedBox(width: 12),
@@ -925,7 +879,7 @@ class _TeacherAddEditMaterialScreenState
                     ),
                     Text(
                       'Upload PDF, DOC, Image, PPT, etc. to Google Drive',
-                      style: AppTextStyles.caption,
+                      style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
                     ),
                   ],
                 ),
@@ -960,23 +914,23 @@ class _TeacherAddEditMaterialScreenState
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.warning.withValues(alpha: 0.12),
+                color: TeacherArcticPalette.warningAmber.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: AppColors.warning.withValues(alpha: 0.5),
+                  color: TeacherArcticPalette.warningAmber.withValues(alpha: 0.5),
                 ),
               ),
               child: const Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(AppIcons.warning, color: AppColors.warning, size: 18),
+                  Icon(AppIcons.warning, color: TeacherArcticPalette.warningAmber, size: 18),
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       'Google Drive Web App URL is not configured yet. Deploy supabase/google_drive_upload_script.gs and paste its URL into GoogleDriveUploadService.scriptWebAppUrl.',
                       style: TextStyle(
                         fontSize: 11.5,
-                        color: AppColors.textPrimary,
+                        color: TeacherArcticPalette.primaryText,
                       ),
                     ),
                   ),
@@ -1027,13 +981,13 @@ class _TeacherAddEditMaterialScreenState
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 14,
-                            color: AppColors.textPrimary,
+                            color: TeacherArcticPalette.primaryText,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           '${GoogleDriveUploadService.formatFileSize(_selectedFileSize ?? 0)} • Ready to upload to Drive',
-                          style: AppTextStyles.caption,
+                          style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
                         ),
                       ],
                     ),
@@ -1041,13 +995,13 @@ class _TeacherAddEditMaterialScreenState
                   IconButton(
                     icon: const Icon(
                       AppIcons.swapHoriz,
-                      color: AppColors.primary,
+                      color: TeacherArcticPalette.primaryTeal,
                     ),
                     tooltip: 'Change File',
                     onPressed: _isSaving ? null : _pickFile,
                   ),
                   IconButton(
-                    icon: const Icon(AppIcons.close, color: AppColors.error),
+                    icon: const Icon(AppIcons.close, color: TeacherArcticPalette.errorRed),
                     tooltip: 'Remove File',
                     onPressed: _isSaving ? null : _clearSelectedFile,
                   ),
@@ -1091,7 +1045,7 @@ class _TeacherAddEditMaterialScreenState
                         SizedBox(height: 2),
                         Text(
                           'Keep current file or tap Replace to upload a new one',
-                          style: AppTextStyles.caption,
+                          style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
                         ),
                       ],
                     ),
@@ -1119,10 +1073,10 @@ class _TeacherAddEditMaterialScreenState
                   horizontal: 16,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.04),
+                  color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.04),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.35),
+                    color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.35),
                     width: 1.5,
                   ),
                 ),
@@ -1131,12 +1085,12 @@ class _TeacherAddEditMaterialScreenState
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withValues(alpha: 0.1),
+                        color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
                         AppIcons.uploadFile,
-                        color: AppColors.primary,
+                        color: TeacherArcticPalette.primaryTeal,
                         size: 32,
                       ),
                     ),
@@ -1146,14 +1100,14 @@ class _TeacherAddEditMaterialScreenState
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
-                        color: AppColors.primary,
+                        color: TeacherArcticPalette.primaryTeal,
                       ),
                     ),
                     const SizedBox(height: 4),
                     const Text(
                       'PDF, DOC, DOCX, PPT, XLS, Images (JPG, PNG) • Max 35 MB',
                       textAlign: TextAlign.center,
-                      style: AppTextStyles.caption,
+                      style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
                     ),
                   ],
                 ),
@@ -1163,7 +1117,7 @@ class _TeacherAddEditMaterialScreenState
           const SizedBox(height: 8),
           const Text(
             'Tip: Selected files are uploaded directly to Google Drive and shared with your students.',
-            style: AppTextStyles.caption,
+            style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
           ),
         ],
       ),
@@ -1171,7 +1125,7 @@ class _TeacherAddEditMaterialScreenState
   }
 
   Widget _buildDetailsCard() {
-    return AppCard(
+    return _arcticCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1222,7 +1176,7 @@ class _TeacherAddEditMaterialScreenState
     final divisions = _assignedDivisions;
     final mediums = _assignedMediums;
 
-    return AppCard(
+    return _arcticCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1231,7 +1185,7 @@ class _TeacherAddEditMaterialScreenState
             children: [
               const Icon(
                 AppIcons.verifiedUser,
-                color: AppColors.primary,
+                color: TeacherArcticPalette.primaryTeal,
                 size: 20,
               ),
               const SizedBox(width: 8),
@@ -1248,13 +1202,13 @@ class _TeacherAddEditMaterialScreenState
                     vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.1),
+                    color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     _selectedInstitution!,
                     style: const TextStyle(
-                      color: AppColors.primary,
+                      color: TeacherArcticPalette.primaryTeal,
                       fontSize: 11,
                       fontWeight: FontWeight.bold,
                     ),
@@ -1265,7 +1219,7 @@ class _TeacherAddEditMaterialScreenState
           const SizedBox(height: 6),
           const Text(
             'Options are restricted strictly to your assigned teaching classes.',
-            style: AppTextStyles.caption,
+            style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
           ),
           const SizedBox(height: 16),
 
@@ -1519,7 +1473,7 @@ class _TeacherAddEditMaterialScreenState
   }
 
   Widget _buildStudentTargetCard() {
-    return AppCard(
+    return _arcticCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1531,7 +1485,7 @@ class _TeacherAddEditMaterialScreenState
           const SizedBox(height: 6),
           const Text(
             'Choose whether all enrolled students in this section receive this material, or only selected individuals.',
-            style: AppTextStyles.caption,
+            style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
           ),
           const SizedBox(height: 14),
           SegmentedButton<bool>(
@@ -1562,10 +1516,10 @@ class _TeacherAddEditMaterialScreenState
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.06),
+                color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.2),
+                  color: TeacherArcticPalette.primaryTeal.withValues(alpha: 0.2),
                 ),
               ),
               child: Row(
@@ -1581,7 +1535,7 @@ class _TeacherAddEditMaterialScreenState
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: AppColors.textPrimary,
+                            color: TeacherArcticPalette.primaryText,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -1589,7 +1543,7 @@ class _TeacherAddEditMaterialScreenState
                           _isLoadingStudents
                               ? 'Loading student list...'
                               : 'Total ${_eligibleStudents.length} students enrolled in this section',
-                          style: AppTextStyles.caption,
+                          style: TextStyle(fontSize: 12, color: TeacherArcticPalette.secondaryText),
                         ),
                       ],
                     ),
@@ -1601,7 +1555,7 @@ class _TeacherAddEditMaterialScreenState
                     icon: const Icon(AppIcons.checklist, size: 16),
                     label: const Text('Pick Students'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
+                      backgroundColor: TeacherArcticPalette.primaryTeal,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,

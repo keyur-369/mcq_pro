@@ -6,24 +6,30 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_spinkit/flutter_spinkit.dart';
-import 'package:mcq_test_app/core/constants/app_colors.dart';
 import 'package:mcq_test_app/core/providers/api_key_provider.dart';
 import 'package:mcq_test_app/core/services/ai_generator_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
-import 'package:mcq_test_app/core/widgets/animated_page.dart';
-import 'package:mcq_test_app/core/widgets/app_gradient_background.dart';
-import 'package:mcq_test_app/core/widgets/glass_card.dart';
+import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/features/teacher/screens/question_preview_screen.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/question.dart';
 import 'package:mcq_test_app/models/teacher_assignment.dart';
 import 'package:mcq_test_app/models/test.dart';
-import 'package:mcq_test_app/core/theme/app_text_styles.dart';
-import 'package:mcq_test_app/core/theme/app_icons.dart';
 
 enum GenerationMode { topic, pdf }
 
 class CreateTestScreen extends ConsumerStatefulWidget {
-  const CreateTestScreen({super.key});
+  final bool skipInitialLoad;
+  final List<TeacherAssignment>? initialAssignments;
+  final int initialStep;
+
+  const CreateTestScreen({
+    super.key,
+    this.skipInitialLoad = false,
+    this.initialAssignments,
+    this.initialStep = 0,
+  });
 
   @override
   ConsumerState<CreateTestScreen> createState() => _CreateTestScreenState();
@@ -77,6 +83,7 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
   @override
   void initState() {
     super.initState();
+    _currentStep = widget.initialStep.clamp(0, 1);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -86,7 +93,29 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    _loadTeacherScope();
+    if (widget.initialAssignments != null &&
+        widget.initialAssignments!.isNotEmpty) {
+      _rawAssignments = widget.initialAssignments!;
+      _allowedStandards =
+          _rawAssignments.map((a) => a.standard).toSet().toList();
+      _allowedMediums = _rawAssignments.map((a) => a.medium).toSet().toList();
+      _allowedSubjects =
+          _rawAssignments.map((a) => a.subject).toSet().toList();
+      _allowedDivisions =
+          _rawAssignments.map((a) => a.division).toSet().toList();
+      if (_allowedStandards.isNotEmpty) {
+        selectedClass = _allowedStandards.first;
+      }
+      if (_allowedMediums.isNotEmpty) {
+        selectedMedium = _allowedMediums.first;
+      }
+      if (_allowedSubjects.isNotEmpty) {
+        selectedSubject = _allowedSubjects.first;
+      }
+    }
+    if (!widget.skipInitialLoad) {
+      _loadTeacherScope();
+    }
   }
 
   void _loadTeacherScope() async {
@@ -352,7 +381,7 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
             content: Text(
               'Only ${questions.length} unique questions possible for this topic. Please use a broader topic or reduce the count.',
             ),
-            backgroundColor: AppColors.warning,
+            backgroundColor: TeacherArcticPalette.warningAmber,
             duration: const Duration(seconds: 5),
           ),
         );
@@ -379,7 +408,7 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
         messenger.showSnackBar(
           SnackBar(
             content: Text('Generation error: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: TeacherArcticPalette.errorRed,
             duration: const Duration(seconds: 5),
             action: SnackBarAction(
               label: 'Retry',
@@ -404,199 +433,49 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
-        children: [
-          AppGradientBackground(
-            child: Stack(
-              children: [
-                // Ambient colour blobs so the glass has something to refract.
-                _ambientBlob(
-                  top: -60,
-                  left: -70,
-                  size: 260,
-                  color: AppColors.primary,
-                  opacity: 0.35,
-                ),
-                _ambientBlob(
-                  top: 320,
-                  right: -90,
-                  size: 260,
-                  color: AppColors.secondary,
-                  opacity: 0.26,
-                ),
-                _ambientBlob(
-                  bottom: 30,
-                  left: -80,
-                  size: 240,
-                  color: AppColors.accent,
-                  opacity: 0.26,
-                ),
-                SafeArea(
-                  child: AnimatedPage(
-                    child: Column(
-                      children: [
-                        _buildHeader(),
-                        _buildStepper(),
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 280),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  transitionBuilder: (child, anim) =>
-                                      FadeTransition(
-                                        opacity: anim,
-                                        child: SlideTransition(
-                                          position: Tween<Offset>(
-                                            begin: const Offset(0, 0.03),
-                                            end: Offset.zero,
-                                          ).animate(anim),
-                                          child: child,
-                                        ),
-                                      ),
-                                  child: KeyedSubtree(
-                                    key: ValueKey(_currentStep),
-                                    child: _currentStep == 0
-                                        ? _buildStepOne()
-                                        : _buildStepTwo(),
-                                  ),
-                                ),
-                                const SizedBox(height: 28),
-                                _buildNavigationButtons(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+    return Stack(
+      children: [
+        TeacherPageScaffold(
+          title: 'Create AI Test',
+          subtitle: _currentStep == 0
+              ? 'Step 1 of 2 • Target class, medium & exam subject'
+              : 'Step 2 of 2 • Source material, question count & AI model',
+          headerIcon: AppIcons.autoAwesome,
+          maxContentWidth: 1140,
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.only(bottom: TeacherArcticPalette.s32),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 820;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildStepper(),
+                    const SizedBox(height: TeacherArcticPalette.s16),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      child: KeyedSubtree(
+                        key: ValueKey(_currentStep),
+                        child: _currentStep == 0
+                            ? _buildStepOne(isWide)
+                            : _buildStepTwo(isWide),
+                      ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_isLoading) _buildLoadingOverlay(),
-        ],
-      ),
-    );
-  }
-
-  Widget _ambientBlob({
-    double? top,
-    double? bottom,
-    double? left,
-    double? right,
-    required double size,
-    required Color color,
-    required double opacity,
-  }) {
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: IgnorePointer(
-        child: Container(
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: RadialGradient(
-              colors: [
-                color.withValues(alpha: opacity),
-                color.withValues(alpha: 0.0),
-              ],
+                    const SizedBox(height: TeacherArcticPalette.s20),
+                    _buildNavigationButtons(isWide),
+                  ],
+                );
+              },
             ),
           ),
         ),
-      ),
+        if (_isLoading) _buildLoadingOverlay(),
+      ],
     );
   }
 
-  // ── Header ───────────────────────────────────────────────────────────────
-
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
-      child: GlassCard(
-        radius: 26,
-        blur: 26,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Tooltip(
-              message: 'Back',
-              child: GlassCard(
-                radius: 15,
-                blur: 12,
-                padding: const EdgeInsets.all(10),
-                onTap: () => Navigator.pop(context),
-                child: const Icon(
-                  AppIcons.backChevron,
-                  size: 18,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    'Create New Test',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.3,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
-                  Text(
-                    _currentStep == 0
-                        ? 'Step 1 of 2 · Configure'
-                        : 'Step 2 of 2 · Generate',
-                    style: AppTextStyles.captionStrong,
-                  ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: AppColors.primaryGradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.35),
-                    blurRadius: 12,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                AppIcons.autoAwesome,
-                color: Colors.white,
-                size: 18,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ── Loading overlay ──────────────────────────────────────────────────────
+  // ── Centered AI Generation Progress Dialog ──────────────────────────────
 
   Widget _buildLoadingOverlay() {
     final isPdfMode = genMode == GenerationMode.pdf;
@@ -609,7 +488,6 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
               : (_generatedCount / _targetCount).clamp(0.0, 1.0));
     final percent = (progress * 100).round();
 
-    // Dynamic status message based on progress
     final String statusMsg;
     if (isPdfMode) {
       if (_totalPdfPages == 0) {
@@ -638,100 +516,95 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
     final done = progress >= 1.0;
 
     return Positioned.fill(
-      child: Container(
-        color: Colors.white.withValues(alpha: 0.40),
+      child: Material(
+        color: TeacherArcticPalette.primaryNavy.withValues(alpha: 0.48),
         child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: GlassCard(
-              radius: 34,
-              blur: 26,
-              padding: const EdgeInsets.fromLTRB(26, 30, 26, 26),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: TeacherArcticPalette.cardBackground,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: TeacherArcticPalette.cardBorder),
+                boxShadow: TeacherArcticPalette.dialogShadow,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Spinner / done check
                   SizedBox(
-                    height: 64,
+                    height: 60,
                     child: done
                         ? TweenAnimationBuilder<double>(
                             tween: Tween(begin: 0.0, end: 1.0),
-                            duration: const Duration(milliseconds: 500),
+                            duration: const Duration(milliseconds: 450),
                             curve: Curves.elasticOut,
                             builder: (context, value, child) =>
                                 Transform.scale(scale: value, child: child),
                             child: const Icon(
                               AppIcons.checkCircle,
-                              color: AppColors.success,
-                              size: 60,
+                              color: TeacherArcticPalette.successGreen,
+                              size: 56,
                             ),
                           )
                         : ScaleTransition(
                             scale: _pulseAnimation,
                             child: const SpinKitCubeGrid(
-                              color: AppColors.primary,
-                              size: 56,
+                              color: TeacherArcticPalette.primaryTeal,
+                              size: 50,
                             ),
                           ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 18),
                   Text(
                     isPdfMode
                         ? 'Extracting MCQs from PDF...'
                         : 'AI is crafting your questions...',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.3,
-                      color: AppColors.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                      color: TeacherArcticPalette.primaryText,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 400),
+                    duration: const Duration(milliseconds: 300),
                     child: Text(
                       statusMsg,
                       key: ValueKey(statusMsg),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                        color: AppColors.textSecondary,
+                        color: TeacherArcticPalette.secondaryText,
                         fontSize: 13.5,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 26),
-
-                  // Glass progress track
+                  const SizedBox(height: 20),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0.0, end: progress),
-                    duration: const Duration(milliseconds: 600),
+                    duration: const Duration(milliseconds: 500),
                     curve: Curves.easeOutCubic,
                     builder: (context, value, _) {
                       return Container(
-                        height: 12,
+                        height: 10,
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.8),
-                          ),
+                          color: TeacherArcticPalette.lightCyan,
+                          borderRadius: BorderRadius.circular(999),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: BorderRadius.circular(999),
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: FractionallySizedBox(
                               widthFactor: value.clamp(0.0, 1.0),
                               child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: value >= 1.0
-                                        ? [AppColors.success, AppColors.success]
-                                        : AppColors.primaryGradient,
-                                  ),
-                                ),
+                                color: value >= 1.0
+                                    ? TeacherArcticPalette.successGreen
+                                    : TeacherArcticPalette.primaryTeal,
                               ),
                             ),
                           ),
@@ -739,55 +612,26 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                       );
                     },
                   ),
-                  const SizedBox(height: 16),
-
-                  // Percentage — animated number flip
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    transitionBuilder: (child, animation) => SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.5),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: FadeTransition(opacity: animation, child: child),
-                    ),
-                    child: Text(
-                      '$percent%',
-                      key: ValueKey(percent),
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.5,
-                        color: done ? AppColors.success : AppColors.primary,
-                      ),
+                  const SizedBox(height: 14),
+                  Text(
+                    '$percent%',
+                    style: TextStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                      color: done
+                          ? TeacherArcticPalette.successGreen
+                          : TeacherArcticPalette.primaryTeal,
                     ),
                   ),
-                  const SizedBox(height: 6),
-
-                  // Real question count — animated number flip
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 350),
-                    transitionBuilder: (child, animation) => SlideTransition(
-                      position:
-                          Tween<Offset>(
-                            begin: const Offset(0, 0.6),
-                            end: Offset.zero,
-                          ).animate(
-                            CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOut,
-                            ),
-                          ),
-                      child: FadeTransition(opacity: animation, child: child),
-                    ),
-                    child: Text(
-                      countLabel,
-                      key: ValueKey(countLabel),
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
+                  const SizedBox(height: 4),
+                  Text(
+                    countLabel,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: TeacherArcticPalette.secondaryText,
                     ),
                   ),
                 ],
@@ -799,693 +643,755 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
     );
   }
 
-  // ── Stepper ──────────────────────────────────────────────────────────────
+  // ── Horizontal Stepper ──────────────────────────────────────────────────
 
   Widget _buildStepper() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(44, 16, 44, 12),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
+      ),
       child: Row(
         children: [
-          _buildStepIndicator(0, 'Configure', AppIcons.settings),
           Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 22, left: 10, right: 10),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 350),
-                height: 4,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                  gradient: LinearGradient(
-                    colors: _currentStep == 1
-                        ? AppColors.primaryGradient
-                        : [
-                            Colors.white.withValues(alpha: 0.7),
-                            Colors.white.withValues(alpha: 0.45),
-                          ],
-                  ),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.5),
-                  ),
-                ),
-              ),
+            child: _buildStepIndicator(
+              step: 0,
+              title: 'Configure Class',
+              subtitle: 'Standard, Division & Subject',
+              icon: AppIcons.school,
+              onTap: () => setState(() => _currentStep = 0),
             ),
           ),
-          _buildStepIndicator(1, 'Generate', AppIcons.autoAwesome),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Container(
+              width: 34,
+              height: 2,
+              color: _currentStep == 1
+                  ? TeacherArcticPalette.primaryTeal
+                  : TeacherArcticPalette.cardBorder,
+            ),
+          ),
+          Expanded(
+            child: _buildStepIndicator(
+              step: 1,
+              title: 'Source & Generate',
+              subtitle: 'Topic or PDF & Settings',
+              icon: AppIcons.autoAwesome,
+              onTap: () => setState(() => _currentStep = 1),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildStepIndicator(int step, String label, IconData icon) {
+  Widget _buildStepIndicator({
+    required int step,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
     final isActive = _currentStep == step;
     final isCompleted = _currentStep > step;
-    final filled = isActive || isCompleted;
 
-    return Column(
-      children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: filled
-                ? const LinearGradient(
-                    colors: AppColors.primaryGradient,
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : LinearGradient(
-                    colors: [
-                      Colors.white.withValues(alpha: 0.70),
-                      Colors.white.withValues(alpha: 0.30),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: filled ? 0.85 : 0.7),
-              width: 1.6,
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: isCompleted
+                    ? TeacherArcticPalette.successGreen
+                    : (isActive
+                          ? TeacherArcticPalette.primaryTeal
+                          : TeacherArcticPalette.lightCyan),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                isCompleted ? AppIcons.check : icon,
+                size: 18,
+                color: (isActive || isCompleted)
+                    ? Colors.white
+                    : TeacherArcticPalette.primaryBlue,
+              ),
             ),
-            boxShadow: [
-              BoxShadow(
-                color: (filled ? AppColors.primary : Colors.black).withValues(
-                  alpha: filled ? 0.35 : 0.06,
-                ),
-                blurRadius: filled ? 16 : 8,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: Icon(
-            isCompleted ? AppIcons.check : icon,
-            color: filled ? Colors.white : AppColors.textMuted,
-            size: 21,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
-            color: isActive ? AppColors.primary : AppColors.textMuted,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Step 1 ───────────────────────────────────────────────────────────────
-
-  Widget _buildStepOne() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionTitle('Target Students', 'Select class and medium'),
-        const SizedBox(height: 14),
-        GlassCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildChoiceGroup(
-                'Standard',
-                AppIcons.school,
-                _allowedStandards,
-                selectedClass,
-                (val) => setState(() {
-                  selectedClass = val;
-                  final stdDivs = _currentAllowedDivisions;
-                  selectedDivisions.removeWhere((d) => !stdDivs.contains(d));
-                }),
-              ),
-              if (_currentAllowedDivisions.isNotEmpty) ...[
-                _glassDivider(),
-                _buildDivisionSelector(),
-              ],
-              _glassDivider(),
-              _buildChoiceGroup(
-                'Medium',
-                AppIcons.translate,
-                _allowedMediums,
-                selectedMedium,
-                (val) => setState(() => selectedMedium = val),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 28),
-        _buildSectionTitle('Exam Details', 'Choose level and subject'),
-        const SizedBox(height: 14),
-        GlassCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildLabel('Competition Level'),
-              _buildSegmentedButton(
-                const ['Boards / GUJCET', 'NEET', 'JEE'],
-                selectedLevel,
-                _onLevelChanged,
-              ),
-              const SizedBox(height: 22),
-              _buildLabel('Subject'),
-              DropdownButtonFormField<String>(
-                value: selectedSubject,
-                dropdownColor: Colors.white.withValues(alpha: 0.96),
-                borderRadius: BorderRadius.circular(20),
-                icon: const Icon(AppIcons.arrowDropDown),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-                decoration: _fieldDecoration(icon: AppIcons.book),
-                items: _getAvailableSubjects(selectedLevel)
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                    .toList(),
-                onChanged: (val) => setState(() => selectedSubject = val),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Step 2 ───────────────────────────────────────────────────────────────
-
-  Widget _buildStepTwo() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildSectionTitle(
-          'Source Material',
-          'How should AI generate questions?',
-        ),
-        const SizedBox(height: 14),
-        GlassCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildLabel('Generation Mode'),
-              _buildSegmentedButton(
-                const ['By Topic', 'By PDF'],
-                genMode == GenerationMode.topic ? 'By Topic' : 'By PDF',
-                (val) => setState(
-                  () => genMode = val == 'By Topic'
-                      ? GenerationMode.topic
-                      : GenerationMode.pdf,
-                ),
-              ),
-              const SizedBox(height: 22),
-              _buildLabel('Test Title'),
-              TextField(
-                controller: _titleController,
-                decoration: _fieldDecoration(
-                  hint: 'e.g. Weekly Test - 1, Unit Assessment',
-                  icon: AppIcons.title,
-                ),
-              ),
-              const SizedBox(height: 22),
-              if (genMode == GenerationMode.topic) ...[
-                _buildLabel('Main Topic'),
-                TextField(
-                  controller: _topicController,
-                  minLines: 3,
-                  maxLines: 5,
-                  keyboardType: TextInputType.multiline,
-                  decoration: _fieldDecoration(
-                    hint:
-                        "e.g. Newton's Laws of Motion, or enter/paste detailed topics & sub-topics here...",
-                    icon: AppIcons.topic,
-                  ),
-                ),
-              ] else ...[
-                _buildLabel('Upload MCQ PDF'),
-                _buildPdfPicker(),
-                const SizedBox(height: 10),
-                const Text(
-                  'All MCQs found in the uploaded PDF will be extracted automatically.',
-                  style: AppTextStyles.caption,
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: 28),
-        _buildSectionTitle('Test Parameters', 'Set quantity and time limit'),
-        const SizedBox(height: 14),
-        GlassCard(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (genMode == GenerationMode.topic) ...[
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildLabel('Question Count'),
-                          TextField(
-                            controller: _mcqCountController,
-                            keyboardType: TextInputType.number,
-                            decoration: _fieldDecoration(
-                              hint: '10',
-                              icon: AppIcons.numbers,
-                            ),
-                          ),
-                        ],
-                      ),
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      color: isActive
+                          ? TeacherArcticPalette.primaryNavy
+                          : TeacherArcticPalette.primaryText,
                     ),
-                    const SizedBox(width: 14),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildLabel('Duration (min)'),
-                        TextField(
-                          controller: _durationController,
-                          keyboardType: TextInputType.number,
-                          decoration: _fieldDecoration(
-                            hint: '30',
-                            icon: AppIcons.timer,
-                          ),
-                        ),
-                      ],
+                  ),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: TeacherArcticPalette.secondaryText,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: SwitchListTile(
-                  value: _shuffleQuestions,
-                  onChanged: (val) => setState(() => _shuffleQuestions = val),
-                  activeColor: AppColors.primary,
-                  secondary: const Icon(
-                    AppIcons.shuffle,
-                    color: AppColors.primary,
-                  ),
-                  title: const Text(
-                    'Shuffle Questions & Options',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Step 1: Target Students + Exam Details ──────────────────────────────
+
+  Widget _buildStepOne(bool isWide) {
+    final targetCard = _arcticSectionCard(
+      icon: AppIcons.groups,
+      title: 'Target Students',
+      subtitle: 'Scoped to your assigned standards, divisions & medium',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildChoiceGroup(
+            'Standard',
+            AppIcons.school,
+            _allowedStandards,
+            selectedClass,
+            (val) => setState(() {
+              selectedClass = val;
+              final stdDivs = _currentAllowedDivisions;
+              selectedDivisions.removeWhere((d) => !stdDivs.contains(d));
+            }),
+          ),
+          if (_currentAllowedDivisions.isNotEmpty) ...[
+            const Divider(height: 26, color: TeacherArcticPalette.rowDivider),
+            _buildDivisionSelector(),
+          ],
+          const Divider(height: 26, color: TeacherArcticPalette.rowDivider),
+          _buildChoiceGroup(
+            'Medium',
+            AppIcons.translate,
+            _allowedMediums,
+            selectedMedium,
+            (val) => setState(() => selectedMedium = val),
+          ),
+        ],
+      ),
+    );
+
+    final examCard = _arcticSectionCard(
+      icon: AppIcons.menuBook,
+      title: 'Exam Details',
+      subtitle: 'Select examination pattern and subject',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildLabel('Competition Level'),
+          _buildSegmentedButton(
+            const ['Boards / GUJCET', 'NEET', 'JEE'],
+            selectedLevel,
+            _onLevelChanged,
+          ),
+          const SizedBox(height: TeacherArcticPalette.s20),
+          _buildLabel('Subject'),
+          DropdownButtonFormField<String>(
+            key: ValueKey('${selectedLevel ?? ''}_${selectedSubject ?? ''}'),
+            initialValue: selectedSubject,
+            isExpanded: true,
+            icon: const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: TeacherArcticPalette.primaryBlue,
+            ),
+            decoration: TeacherArcticPalette.inputDecoration(
+              hintText: 'Select Subject',
+              prefixIcon: AppIcons.book,
+            ),
+            items: _getAvailableSubjects(selectedLevel)
+                .map(
+                  (e) => DropdownMenuItem(
+                    value: e,
+                    child: Text(
+                      e,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: TeacherArcticPalette.primaryText,
+                      ),
                     ),
                   ),
-                  subtitle: const Text(
-                    'Each student gets a different MCQ & option order',
-                    style: AppTextStyles.caption,
+                )
+                .toList(),
+            onChanged: (val) => setState(() => selectedSubject = val),
+          ),
+          const SizedBox(height: TeacherArcticPalette.s16),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: TeacherArcticPalette.softSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: TeacherArcticPalette.cardBorder),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  AppIcons.infoOutline,
+                  size: 16,
+                  color: TeacherArcticPalette.primaryTeal,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Active Class: Std ${selectedClass ?? '-'} • Div ${formattedSelectedDivision ?? 'All'} • ${selectedMedium ?? 'English'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: TeacherArcticPalette.primaryBlue,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 22),
-              _buildLabel('AI Engine'),
-              DropdownButtonFormField<String>(
-                value: selectedModel,
-                isExpanded: true,
-                dropdownColor: Colors.white.withValues(alpha: 0.96),
-                borderRadius: BorderRadius.circular(20),
-                icon: const Icon(AppIcons.arrowDropDown),
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-                decoration: _fieldDecoration(icon: AppIcons.psychology),
-                items:
-                    [
-                          {
-                            'name':
-                                'Gemini 2.5 Flash (Google - Fast & Recommended)',
-                            'id': 'gemini-2.5-flash',
-                          },
-                          {
-                            'name': 'Gemini 2.5 Flash Lite (Google - Light)',
-                            'id': 'gemini-2.5-flash-lite',
-                          },
-                        ]
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e['id'],
-                            child: Text(e['name']!),
-                          ),
-                        )
-                        .toList(),
-                onChanged: (val) => setState(() => selectedModel = val!),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
+      ),
+    );
+
+    if (isWide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: targetCard),
+          const SizedBox(width: TeacherArcticPalette.s16),
+          Expanded(child: examCard),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        targetCard,
+        const SizedBox(height: TeacherArcticPalette.s16),
+        examCard,
       ],
     );
   }
 
-  // ── PDF picker ───────────────────────────────────────────────────────────
+  // ── Step 2: Source Material + Test Parameters ───────────────────────────
 
-  Widget _buildPdfPicker() {
-    final picked = selectedPdf != null;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: _pickPdf,
-          borderRadius: BorderRadius.circular(20),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: picked
-                    ? [
-                        AppColors.primary.withValues(alpha: 0.18),
-                        AppColors.primary.withValues(alpha: 0.06),
-                      ]
-                    : [
-                        Colors.white.withValues(alpha: 0.60),
-                        Colors.white.withValues(alpha: 0.28),
-                      ],
-              ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: picked
-                    ? AppColors.primary.withValues(alpha: 0.7)
-                    : Colors.white.withValues(alpha: 0.85),
-                width: picked ? 1.6 : 1.2,
+  Widget _buildStepTwo(bool isWide) {
+    final sourceCard = _arcticSectionCard(
+      icon: AppIcons.topic,
+      title: 'Source Material',
+      subtitle: 'Choose Topic synthesis or PDF extraction',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildLabel('Generation Mode'),
+          _buildSegmentedButton(
+            const ['By Topic', 'By PDF'],
+            genMode == GenerationMode.topic ? 'By Topic' : 'By PDF',
+            (val) => setState(
+              () => genMode = val == 'By Topic'
+                  ? GenerationMode.topic
+                  : GenerationMode.pdf,
+            ),
+          ),
+          const SizedBox(height: TeacherArcticPalette.s16),
+          _buildLabel('Test Title'),
+          TextField(
+            controller: _titleController,
+            decoration: TeacherArcticPalette.inputDecoration(
+              hintText: 'e.g. Weekly Test - 1, Unit Assessment',
+              prefixIcon: AppIcons.title,
+            ),
+          ),
+          const SizedBox(height: TeacherArcticPalette.s16),
+          if (genMode == GenerationMode.topic) ...[
+            _buildLabel('Main Topic / Syllabus Prompt'),
+            TextField(
+              controller: _topicController,
+              minLines: 3,
+              maxLines: 5,
+              keyboardType: TextInputType.multiline,
+              decoration: TeacherArcticPalette.inputDecoration(
+                hintText:
+                    "e.g. Newton's Laws of Motion, or enter/paste detailed topics & sub-topics...",
+                prefixIcon: AppIcons.topic,
               ),
             ),
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  padding: const EdgeInsets.all(11),
-                  decoration: BoxDecoration(
-                    gradient: picked
-                        ? const LinearGradient(
-                            colors: AppColors.primaryGradient,
-                          )
-                        : null,
-                    color: picked ? null : Colors.white.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.8),
-                    ),
-                  ),
-                  child: Icon(
-                    AppIcons.pdf,
-                    color: picked ? Colors.white : AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(width: 14),
+          ] else ...[
+            _buildLabel('Upload MCQ PDF'),
+            _buildPdfPicker(),
+            const SizedBox(height: 8),
+            const Text(
+              'All MCQs found in the uploaded PDF will be extracted automatically.',
+              style: TextStyle(
+                fontSize: 12,
+                color: TeacherArcticPalette.secondaryText,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final parametersCard = _arcticSectionCard(
+      icon: AppIcons.tune,
+      title: 'Test Parameters',
+      subtitle: 'Set question count, timing, shuffle & Gemini engine',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (genMode == GenerationMode.topic) ...[
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        selectedPdf?.name ?? 'Select PDF File',
-                        style: TextStyle(
-                          color: picked
-                              ? AppColors.textPrimary
-                              : AppColors.textMuted,
-                          fontWeight: picked
-                              ? FontWeight.w800
-                              : FontWeight.w600,
+                      _buildLabel('Question Count'),
+                      TextField(
+                        controller: _mcqCountController,
+                        keyboardType: TextInputType.number,
+                        decoration: TeacherArcticPalette.inputDecoration(
+                          hintText: '10',
+                          prefixIcon: AppIcons.numbers,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        picked
-                            ? '${(selectedPdf!.size / 1024 / 1024).toStringAsFixed(2)} MB'
-                            : 'Tap to browse your files',
-                        style: AppTextStyles.caption,
                       ),
                     ],
                   ),
                 ),
-                Icon(
-                  picked ? AppIcons.checkCircle : AppIcons.uploadFile,
-                  color: picked ? AppColors.primary : AppColors.textMuted,
-                ),
+                const SizedBox(width: TeacherArcticPalette.s12),
               ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildLabel('Duration (min)'),
+                    TextField(
+                      controller: _durationController,
+                      keyboardType: TextInputType.number,
+                      decoration: TeacherArcticPalette.inputDecoration(
+                        hintText: '30',
+                        prefixIcon: AppIcons.timer,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: TeacherArcticPalette.s16),
+          Container(
+            decoration: BoxDecoration(
+              color: TeacherArcticPalette.softSurface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: TeacherArcticPalette.cardBorder),
             ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+              child: SwitchListTile(
+              value: _shuffleQuestions,
+              onChanged: (val) => setState(() => _shuffleQuestions = val),
+              activeThumbColor: TeacherArcticPalette.primaryTeal,
+              secondary: const Icon(
+                AppIcons.shuffle,
+                color: TeacherArcticPalette.primaryTeal,
+              ),
+              title: const Text(
+                'Shuffle Questions & Options',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: TeacherArcticPalette.primaryText,
+                ),
+              ),
+              subtitle: const Text(
+                'Each student receives a randomized MCQ & option sequence',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: TeacherArcticPalette.secondaryText,
+                ),
+              ),
+              ),
+            ),
+          ),
+          const SizedBox(height: TeacherArcticPalette.s16),
+          _buildLabel('AI Engine'),
+          DropdownButtonFormField<String>(
+            initialValue: selectedModel,
+            isExpanded: true,
+            icon: const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: TeacherArcticPalette.primaryBlue,
+            ),
+            decoration: TeacherArcticPalette.inputDecoration(
+              hintText: 'Select Gemini Model',
+              prefixIcon: AppIcons.psychology,
+            ),
+            items: const [
+              DropdownMenuItem(
+                value: 'gemini-2.5-flash',
+                child: Text(
+                  'Gemini 2.5 Flash (Fast & Recommended)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+              ),
+              DropdownMenuItem(
+                value: 'gemini-2.5-flash-lite',
+                child: Text(
+                  'Gemini 2.5 Flash Lite (Light)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: TeacherArcticPalette.primaryText,
+                  ),
+                ),
+              ),
+            ],
+            onChanged: (val) {
+              if (val != null) setState(() => selectedModel = val);
+            },
+          ),
+        ],
+      ),
+    );
+
+    if (isWide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: sourceCard),
+          const SizedBox(width: TeacherArcticPalette.s16),
+          Expanded(child: parametersCard),
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        sourceCard,
+        const SizedBox(height: TeacherArcticPalette.s16),
+        parametersCard,
+      ],
+    );
+  }
+
+  // ── PDF Picker Box ──────────────────────────────────────────────────────
+
+  Widget _buildPdfPicker() {
+    final picked = selectedPdf != null;
+
+    return Material(
+      color: picked
+          ? TeacherArcticPalette.lightCyan
+          : TeacherArcticPalette.softSurface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: _pickPdf,
+        borderRadius: BorderRadius.circular(14),
+        mouseCursor: SystemMouseCursors.click,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: picked
+                  ? TeacherArcticPalette.primaryTeal
+                  : TeacherArcticPalette.cardBorder,
+              width: picked ? 1.5 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: picked
+                      ? TeacherArcticPalette.primaryTeal
+                      : TeacherArcticPalette.cardBackground,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: TeacherArcticPalette.cardBorder),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  AppIcons.pdf,
+                  size: 22,
+                  color: picked
+                      ? Colors.white
+                      : TeacherArcticPalette.primaryBlue,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selectedPdf?.name ?? 'Select PDF File',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: picked
+                            ? TeacherArcticPalette.primaryNavy
+                            : TeacherArcticPalette.primaryText,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      picked
+                          ? '${(selectedPdf!.size / 1024 / 1024).toStringAsFixed(2)} MB • Ready to scan'
+                          : 'Tap to browse a question paper PDF',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: TeacherArcticPalette.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                picked ? AppIcons.checkCircle : AppIcons.uploadFile,
+                color: picked
+                    ? TeacherArcticPalette.successGreen
+                    : TeacherArcticPalette.primaryTeal,
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  // ── Navigation buttons ───────────────────────────────────────────────────
+  // ── Footer Navigation Buttons ───────────────────────────────────────────
 
-  Widget _buildNavigationButtons() {
+  Widget _buildNavigationButtons(bool isWide) {
     final isFirst = _currentStep == 0;
 
     return Row(
+      mainAxisAlignment:
+          isWide ? MainAxisAlignment.end : MainAxisAlignment.center,
       children: [
         if (!isFirst) ...[
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Material(
-                color: Colors.white.withValues(alpha: 0.45),
-                child: InkWell(
-                  onTap: () => setState(() => _currentStep = 0),
-                  child: Container(
-                    height: 56,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        width: 1.2,
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          AppIcons.arrowBack,
-                          size: 18,
-                          color: AppColors.textPrimary,
-                        ),
-                        SizedBox(width: 8),
-                        Text('Back', style: AppTextStyles.itemTitle),
-                      ],
-                    ),
+          if (isWide)
+            SizedBox(
+              width: 150,
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _currentStep = 0),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: TeacherArcticPalette.primaryNavy,
+                  backgroundColor: TeacherArcticPalette.cardBackground,
+                  side: const BorderSide(
+                    color: TeacherArcticPalette.cardBorder,
                   ),
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(AppIcons.arrowBack, size: 17),
+                label: const Text(
+                  'Back',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            )
+          else
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _currentStep = 0),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: TeacherArcticPalette.primaryNavy,
+                  backgroundColor: TeacherArcticPalette.cardBackground,
+                  side: const BorderSide(
+                    color: TeacherArcticPalette.cardBorder,
+                  ),
+                  minimumSize: const Size(0, 48),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(AppIcons.arrowBack, size: 17),
+                label: const Text(
+                  'Back',
+                  style: TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
         ],
-        Expanded(
-          flex: 2,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: const LinearGradient(
-                colors: AppColors.primaryGradient,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.38),
-                  blurRadius: 22,
-                  offset: const Offset(0, 10),
+        if (isWide)
+          SizedBox(
+            width: 240,
+            child: ElevatedButton.icon(
+              onPressed: isFirst
+                  ? () => setState(() => _currentStep = 1)
+                  : _generateQuestions,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: TeacherArcticPalette.primaryTeal,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              ],
+              ),
+              icon: Icon(
+                isFirst ? AppIcons.arrowForward : AppIcons.autoAwesome,
+                size: 18,
+              ),
+              label: Text(
+                isFirst ? 'Continue' : 'Generate Test',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                ),
+              ),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Stack(
-                children: [
-                  // top sheen
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    top: 0,
-                    height: 28,
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.white.withValues(alpha: 0.28),
-                              Colors.white.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: isFirst
-                          ? () => setState(() => _currentStep = 1)
-                          : _generateQuestions,
-                      child: SizedBox(
-                        height: 56,
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              isFirst ? 'Continue' : 'Generate Test',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15.5,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Icon(
-                              isFirst
-                                  ? AppIcons.arrowForward
-                                  : AppIcons.autoAwesome,
-                              size: 18,
-                              color: Colors.white,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+          )
+        else
+          Expanded(
+            flex: 2,
+            child: ElevatedButton.icon(
+              onPressed: isFirst
+                  ? () => setState(() => _currentStep = 1)
+                  : _generateQuestions,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: TeacherArcticPalette.primaryTeal,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                minimumSize: const Size(0, 48),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: Icon(
+                isFirst ? AppIcons.arrowForward : AppIcons.autoAwesome,
+                size: 18,
+              ),
+              label: Text(
+                isFirst ? 'Continue' : 'Generate Test',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }
 
-  // ── Shared UI helpers ────────────────────────────────────────────────────
+  // ── Shared Arctic Helpers ───────────────────────────────────────────────
 
-  InputDecoration _fieldDecoration({String? hint, required IconData icon}) {
-    OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide(color: c, width: w),
-    );
-
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
-      prefixIcon: Icon(icon, color: AppColors.primary.withValues(alpha: 0.75)),
-      filled: true,
-      fillColor: Colors.white.withValues(alpha: 0.55),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-      border: border(Colors.white.withValues(alpha: 0.85), 1.2),
-      enabledBorder: border(Colors.white.withValues(alpha: 0.85), 1.2),
-      focusedBorder: border(AppColors.primary, 1.6),
-    );
-  }
-
-  Widget _glassDivider() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Container(
-        height: 1,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Colors.white.withValues(alpha: 0.0),
-              Colors.white.withValues(alpha: 0.9),
-              Colors.white.withValues(alpha: 0.0),
-            ],
-          ),
-        ),
+  Widget _arcticSectionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Widget child,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.cardBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+        boxShadow: TeacherArcticPalette.cardShadow,
       ),
-    );
-  }
-
-  Widget _buildSectionTitle(String title, String subtitle) {
-    return Row(
-      children: [
-        Container(
-          width: 5,
-          height: 34,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [AppColors.primary, AppColors.primaryLight],
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.35),
-                blurRadius: 8,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
-                  color: AppColors.textPrimary,
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: TeacherArcticPalette.lightCyan,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: TeacherArcticPalette.cardBorder),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  icon,
+                  size: 19,
+                  color: TeacherArcticPalette.primaryTeal,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        color: TeacherArcticPalette.primaryText,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: TeacherArcticPalette.secondaryText,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-      ],
+          const SizedBox(height: TeacherArcticPalette.s16),
+          child,
+        ],
+      ),
     );
   }
 
   Widget _buildLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4),
+      padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         text,
         style: const TextStyle(
           fontWeight: FontWeight.w800,
-          color: AppColors.textSecondary,
+          color: TeacherArcticPalette.primaryText,
           fontSize: 13,
         ),
       ),
     );
   }
 
-  /// Multiple division selector with "All" and individual selectable pills (A, B, C, etc.)
+  /// Multiple division selector with "All" and individual selectable pills.
   Widget _buildDivisionSelector() {
     final isAllSelected =
         selectedDivisions.isEmpty ||
@@ -1501,77 +1407,56 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
             const Icon(
               AppIcons.meetingRoom,
               size: 16,
-              color: AppColors.primary,
+              color: TeacherArcticPalette.primaryTeal,
             ),
             const SizedBox(width: 8),
-            const Text('Division', style: AppTextStyles.itemTitle),
+            const Text(
+              'Division',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: TeacherArcticPalette.primaryText,
+              ),
+            ),
             const Spacer(),
             if (!isAllSelected && selectedDivisions.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 3,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: AppColors.primary.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: Text(
-                  selectedDivisions.length == 1
-                      ? 'Div ${sortedSelected.first}'
-                      : 'Div ${sortedSelected.join(', ')}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
+              TeacherStatusBadge(
+                label: selectedDivisions.length == 1
+                    ? 'Div ${sortedSelected.first}'
+                    : 'Div ${sortedSelected.join(', ')}',
+                foreground: TeacherArcticPalette.primaryTeal,
+                background: TeacherArcticPalette.lightCyan,
               ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Wrap(
-          spacing: 10,
-          runSpacing: 10,
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            // "All" option
-            _buildDivisionChip(
+            TeacherChoiceChip(
               label: 'All',
-              isSelected: isAllSelected,
-              showCheck: false,
-              onTap: () {
-                setState(() {
-                  selectedDivisions.clear();
-                });
-              },
+              selected: isAllSelected,
+              onTap: () => setState(() => selectedDivisions.clear()),
             ),
-            // Individual division pills (A, B, C...)
             ..._currentAllowedDivisions.map((div) {
               final isSelected =
                   !isAllSelected && selectedDivisions.contains(div);
-              return _buildDivisionChip(
+              return TeacherChoiceChip(
                 label: div,
-                isSelected: isSelected,
-                showCheck: isSelected,
+                selected: isSelected,
+                icon: isSelected ? AppIcons.check : null,
                 onTap: () {
                   setState(() {
                     if (isAllSelected) {
-                      // Switching from All to a specific division
                       selectedDivisions = {div};
+                    } else if (selectedDivisions.contains(div)) {
+                      selectedDivisions.remove(div);
                     } else {
-                      if (selectedDivisions.contains(div)) {
-                        selectedDivisions.remove(div);
-                        // If everything deselected, automatically defaults to All
-                      } else {
-                        selectedDivisions.add(div);
-                        // If all divisions selected individually, clear to All
-                        if (selectedDivisions.length ==
-                            _currentAllowedDivisions.length) {
-                          selectedDivisions.clear();
-                        }
+                      selectedDivisions.add(div);
+                      if (selectedDivisions.length ==
+                          _currentAllowedDivisions.length) {
+                        selectedDivisions.clear();
                       }
                     }
                   });
@@ -1584,76 +1469,6 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
     );
   }
 
-  Widget _buildDivisionChip({
-    required String label,
-    required bool isSelected,
-    required bool showCheck,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          gradient: isSelected
-              ? const LinearGradient(
-                  colors: AppColors.primaryGradient,
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                )
-              : LinearGradient(
-                  colors: [
-                    Colors.white.withValues(alpha: 0.62),
-                    Colors.white.withValues(alpha: 0.28),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: isSelected ? 0.8 : 0.75),
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.35),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ]
-              : [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showCheck) ...[
-              const Icon(AppIcons.check, size: 14, color: Colors.white),
-              const SizedBox(width: 4),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                fontSize: 14,
-                color: isSelected ? Colors.white : AppColors.textPrimary,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Label (with icon) on top, glass pill options wrapping underneath.
-  /// Wrapping avoids overflow when there are many divisions / mediums.
   Widget _buildChoiceGroup(
     String label,
     IconData icon,
@@ -1666,68 +1481,31 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
       children: [
         Row(
           children: [
-            Icon(icon, size: 16, color: AppColors.primary),
+            Icon(icon, size: 16, color: TeacherArcticPalette.primaryTeal),
             const SizedBox(width: 8),
-            Text(label, style: AppTextStyles.itemTitle),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: TeacherArcticPalette.primaryText,
+              ),
+            ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: options.map((opt) {
-            final isSelected = opt == selected;
-            return GestureDetector(
-              onTap: () => onSelect(opt),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 10,
+          spacing: 8,
+          runSpacing: 8,
+          children: options
+              .map(
+                (opt) => TeacherChoiceChip(
+                  label: opt,
+                  selected: opt == selected,
+                  onTap: () => onSelect(opt),
                 ),
-                decoration: BoxDecoration(
-                  gradient: isSelected
-                      ? const LinearGradient(
-                          colors: AppColors.primaryGradient,
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : LinearGradient(
-                          colors: [
-                            Colors.white.withValues(alpha: 0.62),
-                            Colors.white.withValues(alpha: 0.28),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(
-                      alpha: isSelected ? 0.8 : 0.75,
-                    ),
-                  ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.35),
-                            blurRadius: 12,
-                            offset: const Offset(0, 5),
-                          ),
-                        ]
-                      : [],
-                ),
-                child: Text(
-                  opt,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                    color: isSelected ? Colors.white : AppColors.textPrimary,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
+              )
+              .toList(),
         ),
       ],
     );
@@ -1738,67 +1516,41 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
     String? selected,
     Function(String) onSelect,
   ) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Colors.white.withValues(alpha: 0.55),
-              Colors.white.withValues(alpha: 0.22),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.8)),
-        ),
-        child: Row(
-          children: options.map((opt) {
-            final isSelected = opt == selected;
-            return Expanded(
-              child: GestureDetector(
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: TeacherArcticPalette.softSurface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: TeacherArcticPalette.cardBorder),
+      ),
+      child: Row(
+        children: options.map((opt) {
+          final isSelected = opt == selected;
+          return Expanded(
+            child: Material(
+              color: isSelected
+                  ? TeacherArcticPalette.primaryTeal
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(9),
+              child: InkWell(
                 onTap: () => onSelect(opt),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 250),
+                borderRadius: BorderRadius.circular(9),
+                mouseCursor: SystemMouseCursors.click,
+                child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 4,
+                    vertical: 10,
+                    horizontal: 6,
                   ),
-                  decoration: BoxDecoration(
-                    gradient: isSelected
-                        ? const LinearGradient(
-                            colors: AppColors.primaryGradient,
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          )
-                        : null,
-                    borderRadius: BorderRadius.circular(14),
-                    border: isSelected
-                        ? Border.all(color: Colors.white.withValues(alpha: 0.6))
-                        : null,
-                    boxShadow: isSelected
-                        ? [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.35),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ]
-                        : [],
-                  ),
-                  alignment: Alignment.center,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       opt,
                       maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: 13,
                         color: isSelected
                             ? Colors.white
-                            : AppColors.textSecondary,
+                            : TeacherArcticPalette.secondaryText,
                         fontWeight: isSelected
                             ? FontWeight.w800
                             : FontWeight.w600,
@@ -1807,9 +1559,9 @@ class _CreateTestScreenState extends ConsumerState<CreateTestScreen>
                   ),
                 ),
               ),
-            );
-          }).toList(),
-        ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
