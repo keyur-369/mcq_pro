@@ -139,9 +139,10 @@ void main() {
             findsOneWidget,
           );
 
-          // Students must not see teacher-only actions
+          // Students must not see teacher-only PDF download, but MUST see Review Questions & Explanations
           expect(find.text('Download Test with Solutions'), findsNothing);
-          expect(find.text('Review Questions'), findsNothing);
+          expect(find.text('Review Questions'), findsOneWidget);
+          expect(find.text('Explanation & Solution'), findsAtLeastNWidgets(1));
 
           final totalRect = tester.getRect(find.text('Total Questions'));
           final correctRect = tester.getRect(find.text('Correct Answers'));
@@ -191,9 +192,9 @@ void main() {
         );
 
         expect(find.byType(ResultSubmissionBanner), findsNothing);
-        expect(find.text('5'), findsOneWidget); // Total Questions
-        expect(find.text('1'), findsOneWidget); // Correct Answers
-        expect(find.text('2'), findsOneWidget); // Incorrect Answers (NOT 4)
+        expect(find.descendant(of: find.byType(ResultStatsGrid), matching: find.text('5')), findsOneWidget); // Total Questions
+        expect(find.descendant(of: find.byType(ResultStatsGrid), matching: find.text('1')), findsOneWidget); // Correct Answers
+        expect(find.descendant(of: find.byType(ResultStatsGrid), matching: find.text('2')), findsOneWidget); // Incorrect Answers (NOT 4)
         expect(find.text('20%'), findsOneWidget);
         expect(find.text('2 questions unanswered'), findsOneWidget);
       },
