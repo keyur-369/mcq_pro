@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/test.dart';
@@ -34,8 +35,20 @@ class SupabaseService {
   // Backend API Base URL (Default to local server or configured host)
   static const String backendBaseUrl = 'http://localhost:3000';
 
+  static const String _sessionTokenPrefKey = 'mcq_pro_session_token';
+
   static Future<void> initialize() async {
     await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _instance._currentSessionToken = prefs.getString(_sessionTokenPrefKey);
+      final session = _instance.supabase.auth.currentSession;
+      if (session != null && session.isExpired) {
+        await _instance.supabase.auth.refreshSession();
+      }
+    } catch (e) {
+      debugPrint('Notice: session restore check skipped: $e');
+    }
   }
 
   // ── Auth ───────────────────────────────────────────────────────────────────
@@ -107,6 +120,10 @@ class SupabaseService {
     final token =
         '${DateTime.now().microsecondsSinceEpoch}_${math.Random().nextInt(999999)}';
     _currentSessionToken = token;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_sessionTokenPrefKey, token);
+    } catch (_) {}
 
     try {
       await supabase.auth.signOut(scope: SignOutScope.others);
@@ -171,6 +188,10 @@ class SupabaseService {
 
   Future<void> logout() async {
     _currentSessionToken = null;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_sessionTokenPrefKey);
+    } catch (_) {}
     await supabase.auth.signOut();
   }
 
@@ -3140,11 +3161,14 @@ class SupabaseService {
         if (isAcc != sIsAcc) return false;
         if (!isAcc && sInst != institution.toLowerCase()) return false;
 
-        if ((s.studentClass ?? '').trim() != cleanStd) return false;
+        if (cleanStd.toLowerCase() != 'all' &&
+            (s.studentClass ?? '').trim() != cleanStd) {
+          return false;
+        }
 
         var sDiv = (s.division ?? '').trim().toUpperCase();
         if (sDiv.startsWith('DIV ')) sDiv = sDiv.substring(4).trim();
-        if (!isAcc && sDiv != cleanDiv) return false;
+        if (!isAcc && cleanDiv != 'ALL' && sDiv != cleanDiv) return false;
 
         final sMed = (s.medium ?? 'English').trim().toLowerCase();
         if (sMed != cleanMed) return false;

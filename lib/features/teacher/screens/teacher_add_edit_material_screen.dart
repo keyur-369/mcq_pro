@@ -14,8 +14,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 class TeacherAddEditMaterialScreen extends StatefulWidget {
   final StudyMaterial? material;
+  final String? initialMaterialType;
 
-  const TeacherAddEditMaterialScreen({super.key, this.material});
+  const TeacherAddEditMaterialScreen({
+    super.key,
+    this.material,
+    this.initialMaterialType,
+  });
 
   @override
   State<TeacherAddEditMaterialScreen> createState() =>
@@ -29,6 +34,8 @@ class _TeacherAddEditMaterialScreenState
 
   late TextEditingController _titleController;
   late TextEditingController _descriptionController;
+  late TextEditingController _youtubeUrlController;
+  late String _materialType; // 'drive' | 'youtube'
 
   // Selected local file to upload to Google Drive
   Uint8List? _selectedFileBytes;
@@ -61,9 +68,15 @@ class _TeacherAddEditMaterialScreenState
     final m = widget.material;
     _titleController = TextEditingController(text: m?.title ?? '');
     _descriptionController = TextEditingController(text: m?.description ?? '');
+    _materialType = m != null
+        ? (m.isYouTube ? 'youtube' : 'drive')
+        : (widget.initialMaterialType == 'youtube' ? 'youtube' : 'drive');
+    _youtubeUrlController = TextEditingController(
+      text: (m != null && m.isYouTube) ? m.url : '',
+    );
 
     if (m != null) {
-      _existingDriveUrl = m.url;
+      _existingDriveUrl = m.isDrive ? m.url : null;
       _selectedSubject = m.subject;
       _selectedStandard = m.standard;
       _selectedDivision = m.division;
@@ -83,6 +96,7 @@ class _TeacherAddEditMaterialScreenState
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _youtubeUrlController.dispose();
     super.dispose();
   }
 
@@ -152,36 +166,42 @@ class _TeacherAddEditMaterialScreenState
 
   List<String> get _assignedStandards {
     if (_selectedSubject == null) return [];
-    return _assignments
+    final stds = _assignments
         .where((a) => a.subject == _selectedSubject)
         .map((a) => a.standard)
         .toSet()
         .toList();
+    if (stds.isEmpty) return [];
+    return ['all', ...stds];
   }
 
   List<String> get _assignedDivisions {
     if (_selectedSubject == null || _selectedStandard == null) return [];
-    return _assignments
+    final divs = _assignments
         .where(
           (a) =>
-              a.subject == _selectedSubject && a.standard == _selectedStandard,
+              a.subject == _selectedSubject &&
+              (_selectedStandard == 'all' || a.standard == _selectedStandard),
         )
         .map((a) => a.division)
         .toSet()
         .toList();
+    if (divs.isEmpty) return [];
+    return ['all', ...divs];
   }
 
   List<String> get _assignedMediums {
     if (_selectedSubject == null ||
         _selectedStandard == null ||
-        _selectedDivision == null)
+        _selectedDivision == null) {
       return [];
+    }
     return _assignments
         .where(
           (a) =>
               a.subject == _selectedSubject &&
-              a.standard == _selectedStandard &&
-              a.division == _selectedDivision,
+              (_selectedStandard == 'all' || a.standard == _selectedStandard) &&
+              (_selectedDivision == 'all' || a.division == _selectedDivision),
         )
         .map((a) => a.medium)
         .toSet()
@@ -193,8 +213,8 @@ class _TeacherAddEditMaterialScreenState
     final matching = _assignments.firstWhere(
       (a) =>
           a.subject == _selectedSubject &&
-          a.standard == _selectedStandard &&
-          a.division == _selectedDivision &&
+          (_selectedStandard == 'all' || a.standard == _selectedStandard) &&
+          (_selectedDivision == 'all' || a.division == _selectedDivision) &&
           a.medium == _selectedMedium,
       orElse: () => _assignments.isNotEmpty
           ? _assignments.first
@@ -543,13 +563,26 @@ class _TeacherAddEditMaterialScreenState
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
+    final isYouTube = _materialType == 'youtube';
+    final rawYouTubeUrl = _youtubeUrlController.text.trim();
     final hasNewFile = _selectedFileBytes != null && _selectedFileName != null;
     final hasExistingFile =
         _isEditing &&
+        widget.material!.isDrive &&
         _existingDriveUrl != null &&
         _existingDriveUrl!.trim().isNotEmpty;
 
-    if (!hasNewFile && !hasExistingFile) {
+    if (isYouTube) {
+      if (rawYouTubeUrl.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please enter a YouTube video or playlist link'),
+            backgroundColor: TeacherArcticPalette.errorRed,
+          ),
+        );
+        return;
+      }
+    } else if (!hasNewFile && !hasExistingFile) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -600,23 +633,29 @@ class _TeacherAddEditMaterialScreenState
 
     setState(() {
       _isSaving = true;
-      _isUploadingToDrive = hasNewFile;
+      _isUploadingToDrive = !isYouTube && hasNewFile;
     });
 
     try {
-      String finalDriveUrl;
-      if (hasNewFile) {
+      String finalUrl;
+      if (isYouTube) {
+        finalUrl = rawYouTubeUrl;
+        if (!finalUrl.startsWith('http://') &&
+            !finalUrl.startsWith('https://')) {
+          finalUrl = 'https://$finalUrl';
+        }
+      } else if (hasNewFile) {
         final driveResult = await GoogleDriveUploadService.uploadFile(
           bytes: _selectedFileBytes!,
           fileName: _selectedFileName!,
           folderName: '$_selectedSubject - Std $_selectedStandard',
         );
-        finalDriveUrl = driveResult.webViewLink;
+        finalUrl = driveResult.webViewLink;
         if (mounted) {
           setState(() => _isUploadingToDrive = false);
         }
       } else {
-        finalDriveUrl = _existingDriveUrl!.trim();
+        finalUrl = _existingDriveUrl!.trim();
       }
 
       final teacherName =
@@ -634,8 +673,8 @@ class _TeacherAddEditMaterialScreenState
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
-          url: finalDriveUrl,
-          materialType: 'drive',
+          url: finalUrl,
+          materialType: isYouTube ? 'youtube' : 'drive',
           subject: _selectedSubject!,
           standard: _selectedStandard!,
           medium: _selectedMedium!,
@@ -653,8 +692,8 @@ class _TeacherAddEditMaterialScreenState
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
-          url: finalDriveUrl,
-          materialType: 'drive',
+          url: finalUrl,
+          materialType: isYouTube ? 'youtube' : 'drive',
           subject: _selectedSubject!,
           teacherId: user.id,
           teacherName: teacherName,
@@ -675,7 +714,9 @@ class _TeacherAddEditMaterialScreenState
             content: Text(
               _isEditing
                   ? 'Material updated successfully'
-                  : 'File uploaded to Google Drive & shared with students!',
+                  : (isYouTube
+                      ? 'YouTube link shared with students!'
+                      : 'File uploaded to Google Drive & shared with students!'),
             ),
             backgroundColor: TeacherArcticPalette.successGreen,
           ),
@@ -704,9 +745,13 @@ class _TeacherAddEditMaterialScreenState
   @override
   Widget build(BuildContext context) {
     return TeacherPageScaffold(
-      title: _isEditing ? 'Edit Study Material' : 'Upload Study Material',
-      subtitle: 'Upload to Google Drive & target assigned students',
-      headerIcon: AppIcons.cloudUpload,
+      title: _isEditing ? 'Edit Study Material' : 'Add Study Material',
+      subtitle: _materialType == 'youtube'
+          ? 'Share YouTube video links & target assigned students'
+          : 'Upload to Google Drive & target assigned students',
+      headerIcon: _materialType == 'youtube'
+          ? AppIcons.playCircleFill
+          : AppIcons.cloudUpload,
       maxContentWidth: 960,
       actions: [
         if (!_isSaving && !_isLoadingAssignments && _assignments.isNotEmpty)
@@ -735,7 +780,12 @@ class _TeacherAddEditMaterialScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _buildFileUploadCard(),
+                    _buildSourceTypeSelector(),
+                    const SizedBox(height: 16),
+                    if (_materialType == 'youtube')
+                      _buildYouTubeLinkCard()
+                    else
+                      _buildFileUploadCard(),
                     const SizedBox(height: 16),
                     _buildDetailsCard(),
                     const SizedBox(height: 16),
@@ -779,7 +829,9 @@ class _TeacherAddEditMaterialScreenState
                             : Text(
                                 _isEditing
                                     ? 'Update Study Material'
-                                    : 'Upload to Drive & Share',
+                                    : (_materialType == 'youtube'
+                                        ? 'Share YouTube Link'
+                                        : 'Upload to Drive & Share'),
                                 style: const TextStyle(
                                   fontSize: 15.5,
                                   fontWeight: FontWeight.w800,
@@ -838,6 +890,239 @@ class _TeacherAddEditMaterialScreenState
       return Colors.green;
     }
     return TeacherArcticPalette.primaryTeal;
+  }
+
+  Widget _buildSourceTypeSelector() {
+    final isDrive = _materialType == 'drive';
+    final isYouTube = _materialType == 'youtube';
+
+    return _arcticCard(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Material Source',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+              color: TeacherArcticPalette.primaryText,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _isSaving
+                      ? null
+                      : () => setState(() => _materialType = 'drive'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDrive
+                          ? TeacherArcticPalette.primaryBlue.withValues(alpha: 0.1)
+                          : TeacherArcticPalette.softSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isDrive
+                            ? TeacherArcticPalette.primaryBlue
+                            : TeacherArcticPalette.cardBorder,
+                        width: isDrive ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          AppIcons.addToDrive,
+                          size: 18,
+                          color: isDrive
+                              ? TeacherArcticPalette.primaryBlue
+                              : TeacherArcticPalette.secondaryText,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Google Drive',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: isDrive
+                                ? TeacherArcticPalette.primaryBlue
+                                : TeacherArcticPalette.primaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _isSaving
+                      ? null
+                      : () => setState(() => _materialType = 'youtube'),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isYouTube
+                          ? const Color(0xFFEF4444).withValues(alpha: 0.1)
+                          : TeacherArcticPalette.softSurface,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isYouTube
+                            ? const Color(0xFFEF4444)
+                            : TeacherArcticPalette.cardBorder,
+                        width: isYouTube ? 1.5 : 1,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          AppIcons.playCircleFill,
+                          size: 18,
+                          color: isYouTube
+                              ? const Color(0xFFEF4444)
+                              : TeacherArcticPalette.secondaryText,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'YouTube Link',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: isYouTube
+                                ? const Color(0xFFEF4444)
+                                : TeacherArcticPalette.primaryText,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildYouTubeLinkCard() {
+    const ytRed = Color(0xFFEF4444);
+
+    return _arcticCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: ytRed.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  AppIcons.playCircleFill,
+                  color: ytRed,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'YouTube Video Link',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    Text(
+                      'Paste a YouTube video or playlist URL for your students',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: TeacherArcticPalette.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: ytRed.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: ytRed),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(AppIcons.playCircleFill, color: ytRed, size: 14),
+                    SizedBox(width: 4),
+                    Text(
+                      'YouTube',
+                      style: TextStyle(
+                        color: ytRed,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _youtubeUrlController,
+            keyboardType: TextInputType.url,
+            onChanged: (_) => setState(() {}),
+            decoration: TeacherArcticPalette.inputDecoration(
+              labelText: 'YouTube URL *',
+              hintText: 'https://www.youtube.com/watch?v=...',
+              prefixIcon: AppIcons.link,
+              suffixIcon: _youtubeUrlController.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(AppIcons.close, size: 18),
+                      tooltip: 'Clear Link',
+                      onPressed: () {
+                        _youtubeUrlController.clear();
+                        setState(() {});
+                      },
+                    )
+                  : null,
+            ),
+            validator: (val) {
+              if (_materialType != 'youtube') return null;
+              final raw = (val ?? '').trim();
+              if (raw.isEmpty) {
+                return 'Please enter a YouTube URL';
+              }
+              final lower = raw.toLowerCase();
+              if (!lower.contains('youtube.com') &&
+                  !lower.contains('youtu.be')) {
+                return 'Please enter a valid YouTube link (youtube.com or youtu.be)';
+              }
+              return null;
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildFileUploadCard() {
@@ -1303,7 +1588,7 @@ class _TeacherAddEditMaterialScreenState
                         (s) => DropdownMenuItem(
                           value: s,
                           child: Text(
-                            'Std $s',
+                            s == 'all' ? 'All Std' : 'Std $s',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -1400,7 +1685,7 @@ class _TeacherAddEditMaterialScreenState
                         (d) => DropdownMenuItem(
                           value: d,
                           child: Text(
-                            'Div $d',
+                            d == 'all' ? 'All Div' : 'Div $d',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),

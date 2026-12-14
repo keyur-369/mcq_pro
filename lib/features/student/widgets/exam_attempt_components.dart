@@ -190,7 +190,7 @@ class ExamHeader extends StatelessWidget {
         children: [
           _buildMobileTopBar(tokens),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: _buildMobileInfoCard(tokens),
           ),
         ],
@@ -446,15 +446,15 @@ class ExamHeader extends StatelessWidget {
   Widget _buildMobileInfoCard(ExamThemeTokens tokens) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: tokens.softCyanCard,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: tokens.border),
       ),
       child: Wrap(
-        spacing: 14,
-        runSpacing: 6,
+        spacing: 12,
+        runSpacing: 4,
         alignment: WrapAlignment.start,
         children: [
           _InlineMetaLabel(
@@ -1483,8 +1483,8 @@ class ExamNavigationFooter extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: previousButton),
-                const SizedBox(width: 12),
-                Expanded(flex: 12, child: nextButton),
+                const SizedBox(width: 10),
+                Expanded(child: nextButton),
               ],
             ),
           ),

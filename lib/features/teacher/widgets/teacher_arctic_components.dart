@@ -1224,23 +1224,29 @@ class TeacherPageScaffold extends StatelessWidget {
             ],
           ),
         ),
-        if (onRefresh != null && TeacherWebShellScope.maybeOf(context) != null)
-          OutlinedButton.icon(
-            onPressed: onRefresh,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: TeacherArcticPalette.primaryBlue,
-              backgroundColor: TeacherArcticPalette.cardBackground,
-              side: const BorderSide(color: TeacherArcticPalette.cardBorder),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(11),
+        if (TeacherWebShellScope.maybeOf(context) != null) ...[
+          if (onRefresh != null)
+            OutlinedButton.icon(
+              onPressed: onRefresh,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: TeacherArcticPalette.primaryBlue,
+                backgroundColor: TeacherArcticPalette.cardBackground,
+                side: const BorderSide(color: TeacherArcticPalette.cardBorder),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              icon: const Icon(AppIcons.refresh, size: 17),
+              label: const Text(
+                'Refresh',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
-            icon: const Icon(AppIcons.refresh, size: 17),
-            label: const Text(
-              'Refresh',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
+          for (final action in actions) ...[
+            const SizedBox(width: 8),
+            action,
+          ],
+        ],
       ],
     );
   }

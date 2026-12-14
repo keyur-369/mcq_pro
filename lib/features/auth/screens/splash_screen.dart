@@ -382,17 +382,20 @@ class _SplashScreenState extends State<SplashScreen>
 
     try {
       final supabase = SupabaseService();
-      final user = supabase.currentUser;
+      var user = supabase.currentUser;
+      if (user == null && supabase.supabase.auth.currentSession != null) {
+        try {
+          final refreshed = await supabase.supabase.auth.refreshSession();
+          user = refreshed.user ?? supabase.currentUser;
+        } catch (_) {}
+      }
 
       if (user == null) {
         return const SplashResolution(destination: LoginScreen());
       }
 
-      final profile = await supabase.getUserProfile(user.id);
-      if (profile == null) {
-        await supabase.logout();
-        return const SplashResolution(destination: LoginScreen());
-      }
+      var profile = await supabase.getUserProfile(user.id);
+      profile ??= supabase.getFallbackUserProfileFromAuth(user);
 
       if (!profile.isActive) {
         await supabase.logout();

@@ -718,7 +718,7 @@ class _UpcomingTestTile extends StatelessWidget {
                   ],
                 ),
               ),
-              if (countdownText.isNotEmpty) ...[
+              if (countdownText.isNotEmpty || !test.isScheduledInFuture) ...[
                 const SizedBox(width: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -726,15 +726,19 @@ class _UpcomingTestTile extends StatelessWidget {
                     vertical: 5,
                   ),
                   decoration: BoxDecoration(
-                    color: StudentArcticPalette.lightCyan,
+                    color: test.isScheduledInFuture
+                        ? StudentArcticPalette.lightCyan
+                        : StudentArcticPalette.successBackground,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    countdownText,
-                    style: const TextStyle(
+                    countdownText.isNotEmpty ? countdownText : 'Start Now',
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontWeight: FontWeight.w800,
-                      color: StudentArcticPalette.primaryNavy,
+                      color: test.isScheduledInFuture
+                          ? StudentArcticPalette.primaryNavy
+                          : StudentArcticPalette.successGreen,
                     ),
                   ),
                 ),

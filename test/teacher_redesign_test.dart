@@ -11,6 +11,8 @@ import 'package:mcq_test_app/features/teacher/screens/teacher_profile_screen.dar
 import 'package:mcq_test_app/features/teacher/screens/teacher_results_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_students_screen.dart';
 import 'package:mcq_test_app/features/teacher/screens/teacher_tests_screen.dart';
+import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
+import 'package:mcq_test_app/features/teacher/widgets/teacher_arctic_components.dart';
 import 'package:mcq_test_app/models/api_key.dart';
 import 'package:mcq_test_app/models/app_user.dart';
 import 'package:mcq_test_app/models/chat_conversation.dart';
@@ -410,6 +412,30 @@ void main() {
 
     expect(find.text('Study Materials'), findsOneWidget);
     expect(find.text('Electrostatics Lecture 1'), findsOneWidget);
+    expect(find.text('Add Material'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TeacherMaterialsScreen shows Add Material when embedded in web shell', (
+    tester,
+  ) async {
+    await pumpAtSize(
+      tester,
+      const Size(1280, 800),
+      Scaffold(
+        body: TeacherWebShellScope(
+          activeDestination: TeacherWebDestination.materials,
+          onSelectDestination: (_) {},
+          child: const TeacherMaterialsScreen(
+            skipInitialLoad: true,
+            initialMaterials: [],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Study Materials'), findsOneWidget);
+    expect(find.text('Add Material'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -1,13 +1,14 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
+import 'package:mcq_test_app/core/services/test_progress_service.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/core/widgets/app_content_width.dart';
+import 'package:mcq_test_app/core/widgets/cached_base64_image.dart';
 import 'package:mcq_test_app/features/student/screens/result_screen.dart';
 import 'package:mcq_test_app/features/student/widgets/exam_attempt_components.dart';
 import 'package:mcq_test_app/features/student/widgets/student_dashboard_components.dart';
@@ -58,7 +59,8 @@ class TestTakingScreen extends StatefulWidget {
   State<TestTakingScreen> createState() => _TestTakingScreenState();
 }
 
-class _TestTakingScreenState extends State<TestTakingScreen> {
+class _TestTakingScreenState extends State<TestTakingScreen>
+    with WidgetsBindingObserver {
   static const double _mobileMaxWidth = 600.0;
   static const double _desktopMinWidth = 1024.0;
   static const double _maxWorkspaceWidth = 1200.0;
@@ -71,15 +73,31 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
   final Map<String, String> _selectedAnswers = {};
   List<Question> _questions = [];
   bool _isLoading = true;
+  bool _hasSubmitted = false;
   String? _questionsLoadError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _remainingSeconds =
         widget.initialRemainingSecondsOverride ?? (widget.test.duration * 60);
     _loadQuestions();
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _persistProgress();
+    }
+  }
+
+  bool get _useProgressPersistence =>
+      widget.loadQuestionsOverride == null &&
+      widget.submitAttemptOverride == null;
 
   String _safeCurrentUserId() {
     if (widget.currentUserIdOverride != null) {
@@ -121,17 +139,71 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
           ? await widget.loadQuestionsOverride!()
           : await SupabaseService().getTestQuestions(widget.test.id);
       final questions = List<Question>.from(fetched);
+      final studentId = _safeCurrentUserId();
       if (widget.test.shuffleQuestions && questions.length > 1) {
-        final studentId = _safeCurrentUserId();
         final seed = _deterministicHash('${widget.test.id}_$studentId');
         questions.shuffle(Random(seed));
       }
+
+      TestProgressData? savedProgress;
+      if (_useProgressPersistence &&
+          questions.isNotEmpty &&
+          studentId.isNotEmpty &&
+          widget.initialRemainingSecondsOverride == null) {
+        savedProgress = await TestProgressService.loadProgress(
+          studentId: studentId,
+          testId: widget.test.id,
+        );
+      }
+
       if (mounted) {
+        var restoredIndex = 0;
+        var restoredSeconds = _remainingSeconds;
+        final restoredAnswers = <String, String>{};
+        var didResume = false;
+
+        if (savedProgress != null && questions.isNotEmpty) {
+          final validIds = questions.map((q) => q.id).toSet();
+          for (final entry in savedProgress.selectedAnswers.entries) {
+            if (validIds.contains(entry.key)) {
+              restoredAnswers[entry.key] = entry.value;
+            }
+          }
+          restoredIndex = savedProgress.currentQuestionIndex.clamp(
+            0,
+            questions.length - 1,
+          );
+          final maxSeconds = max(1, widget.test.duration * 60);
+          restoredSeconds = savedProgress.remainingSeconds.clamp(1, maxSeconds);
+          didResume =
+              restoredAnswers.isNotEmpty ||
+              restoredIndex > 0 ||
+              restoredSeconds < maxSeconds;
+        }
+
         setState(() {
           _questions = questions;
+          if (didResume) {
+            _selectedAnswers
+              ..clear()
+              ..addAll(restoredAnswers);
+            _currentQuestionIndex = restoredIndex;
+            _remainingSeconds = restoredSeconds;
+          }
           _isLoading = false;
           _questionsLoadError = null;
         });
+        if (didResume) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Resumed test from Q ${_currentQuestionIndex + 1} (${_selectedAnswers.length} answered)',
+              ),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
         if (questions.isNotEmpty && _timer == null) {
           _startTimer();
         }
@@ -148,9 +220,36 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
     }
   }
 
+  Future<void> _persistProgress() async {
+    if (!_useProgressPersistence || _hasSubmitted || _questions.isEmpty) {
+      return;
+    }
+    final studentId = _safeCurrentUserId();
+    if (studentId.isEmpty) return;
+    await TestProgressService.saveProgress(
+      TestProgressData(
+        testId: widget.test.id,
+        studentId: studentId,
+        testTitle: _resolvedTestTitle(),
+        currentQuestionIndex: _currentQuestionIndex,
+        remainingSeconds: _remainingSeconds,
+        selectedAnswers: Map<String, String>.from(_selectedAnswers),
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  void _selectOption(String questionId, String key) {
+    HapticFeedback.selectionClick();
+    setState(() => _selectedAnswers[questionId] = key);
+    _persistProgress();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _persistProgress();
     _questionScrollController.dispose();
     super.dispose();
   }
@@ -164,6 +263,9 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
       }
       if (_remainingSeconds > 0) {
         setState(() => _remainingSeconds--);
+        if (_remainingSeconds % 2 == 0) {
+          _persistProgress();
+        }
       } else {
         _submitTest();
       }
@@ -178,7 +280,11 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
     try {
       int score = 0;
       for (final q in _questions) {
-        if (_selectedAnswers[q.id] == q.correctAnswer) score++;
+        final selected = _selectedAnswers[q.id]?.trim().toUpperCase();
+        final correct = q.correctAnswer.trim().toUpperCase();
+        if (selected != null && selected.isNotEmpty && selected == correct) {
+          score++;
+        }
       }
 
       if (widget.submitAttemptOverride != null) {
@@ -188,6 +294,14 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
           testId: widget.test.id,
           score: score,
           selectedAnswers: _selectedAnswers,
+        );
+      }
+
+      _hasSubmitted = true;
+      if (_useProgressPersistence) {
+        await TestProgressService.clearProgress(
+          studentId: _safeCurrentUserId(),
+          testId: widget.test.id,
         );
       }
 
@@ -233,6 +347,7 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
     if (index < 0 || index >= _questions.length) return;
     if (_currentQuestionIndex == index) return;
     setState(() => _currentQuestionIndex = index);
+    _persistProgress();
     if (_questionScrollController.hasClients) {
       _questionScrollController.jumpTo(0);
     }
@@ -673,10 +788,7 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
                 currentQuestion.imageUrl,
                 tokens: tokens,
               ),
-              onSelectOption: (key) {
-                HapticFeedback.selectionClick();
-                setState(() => _selectedAnswers[currentQuestion.id] = key);
-              },
+              onSelectOption: (key) => _selectOption(currentQuestion.id, key),
             ),
           ),
         ),
@@ -748,13 +860,8 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
                                   currentQuestion.imageUrl,
                                   tokens: tokens,
                                 ),
-                                onSelectOption: (key) {
-                                  HapticFeedback.selectionClick();
-                                  setState(
-                                    () => _selectedAnswers[currentQuestion.id] =
-                                        key,
-                                  );
-                                },
+                                onSelectOption: (key) =>
+                                    _selectOption(currentQuestion.id, key),
                               ),
                             ),
                           ),
@@ -795,15 +902,19 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
     if (imageSource == null || imageSource.trim().isEmpty) return null;
     Widget imgWidget;
     final trimmed = imageSource.trim();
-    if (trimmed.startsWith('data:image')) {
-      final commaIdx = trimmed.indexOf(',');
-      final b64 = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
-      try {
-        final bytes = base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
-        imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (_) {
+    if (trimmed.startsWith('data:image') ||
+        (trimmed.length > 50 &&
+            !trimmed.contains(' ') &&
+            !trimmed.startsWith('http://') &&
+            !trimmed.startsWith('https://'))) {
+      if (CachedBase64Image.decodeAndCache(trimmed) == null) {
         return null;
       }
+      imgWidget = CachedBase64Image(
+        key: ValueKey(trimmed.hashCode),
+        source: trimmed,
+        fit: BoxFit.contain,
+      );
     } else if (trimmed.startsWith('http://') ||
         trimmed.startsWith('https://')) {
       imgWidget = CachedNetworkImage(
@@ -820,13 +931,6 @@ class _TestTakingScreenState extends State<TestTakingScreen> {
           color: tokens.secondaryText,
         ),
       );
-    } else if (trimmed.length > 50 && !trimmed.contains(' ')) {
-      try {
-        final bytes = base64Decode(trimmed);
-        imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (_) {
-        return null;
-      }
     } else {
       return null;
     }

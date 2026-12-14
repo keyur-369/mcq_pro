@@ -1303,11 +1303,11 @@ The "questions" array must contain exactly $currentBatchSize items.
       throw 'A Gemini API key is required to extract MCQs from PDF pages.';
     }
 
-    // 1. Rasterize all PDF pages into PNG images (120 DPI balances clarity and upload speed)
+    // 1. Rasterize all PDF pages into PNG images (180 DPI for crisp Gujarati matras & math)
     final pageImages = <Uint8List>[];
     await for (final page in Printing.raster(
       Uint8List.fromList(pdfBytes),
-      dpi: 120,
+      dpi: 180,
     )) {
       pageImages.add(await page.toPng());
     }
@@ -1344,11 +1344,11 @@ The "questions" array must contain exactly $currentBatchSize items.
 Analyze this PDF page image and extract EVERY MCQ and any Answer Key while preserving ORIGINAL CONTENT, LANGUAGE ($medium / Gujarati / English), MATHEMATICAL STRUCTURE, AND VISUAL ARRANGEMENT. Do NOT simplify, rewrite, translate, or modify questions/options.
 
 RULES:
-1. Extract ALL MCQs in order with "question_number" (integer, e.g. 75, or null if unnumbered).
-2. Preserve exact original text, Gujarati Unicode spelling (જોડણી), punctuation, and blank lines (______).
+1. ONE MCQ PER ITEM: Extract EVERY MCQ separately in order with "question_number" (integer, e.g. 75, or null if unnumbered). NEVER merge or combine multiple questions into a single item.
+2. SCRIPT FIDELITY: Preserve exact original text, Gujarati Unicode spelling (જોડણી), punctuation, and blank lines (______). If the source text is Gujarati (ગુજરાતી), output ONLY Gujarati Unicode characters (\\u0A80-\\u0AFF) and English/math symbols — NEVER output Devanagari/Hindi characters (हिन्दी) or translate Gujarati words into Hindi.
 3. MATHEMATICAL FORMULA PRESERVATION: Represent math expressions in "math" segments using valid LaTeX (\\frac{a}{b}, \\dfrac{a}{b}, \\left(...\\right), x^{2}, H_{2}O, \\sqrt{x}, \\rightarrow, \\text{...}). Never flatten stacked fractions into plain text. Do not put ordinary Gujarati/English sentences inside "math" segments.
 4. SEGMENT TYPES: "text", "math", "line_break", "table". Every segment must appear in exact visual order.
-5. OPTIONS: Extract every option (A, B, C, D, etc.) preserving its own segments. Do not infer "correct_answer" from option content. Set "correct_answer" to "A"-"D" ONLY if explicitly marked on this page, else null.
+5. OPTIONS & CORRECT ANSWER & SOLUTION: Extract every option (A, B, C, D — normalize 1/2/3/4 or અ/બ/ક/ડ to A/B/C/D) preserving its own segments. If the correct answer is explicitly marked on this page (tick, bold, highlight, or answer shown), set "correct_answer" to that "A"-"D". Otherwise, CAREFULLY SOLVE the MCQ yourself and set "correct_answer" to the verified right option ("A", "B", "C", or "D"), and provide a concise step-by-step "explanation" (solution) in $medium!
 6. ANSWER KEY: If this page contains an Answer Key / Solutions / ઉત્તરવહી / જવાબ list or table (e.g. at the end of a PDF or bottom of a page), extract EVERY entry into "answer_key": [{"question_number": 1, "answer": "A"}]. Otherwise "answer_key": [].
 7. DIAGRAMS: Set "has_diagram": true ONLY if the question has an actual drawn picture, geometry figure, circuit, graph/plot, ray diagram, or 2D chemical bond-line structure that cannot be represented as text/LaTeX, and set "diagram_box": [ymin, xmin, ymax, xmax] (0-1000 normalized, tightly framing ONLY that figure, excluding question/option text). NEVER set "has_diagram": true for plain text, blanks (____), or math fractions. Otherwise "has_diagram": false, "diagram_box": null.
 
@@ -1364,8 +1364,8 @@ Return ONLY valid JSON (no markdown, no code fences):
       "options": [
         {"label": "A", "segments": [{"type": "text", "content": "Option text"}]}
       ],
-      "correct_answer": null,
-      "explanation": "",
+      "correct_answer": "A",
+      "explanation": "Step-by-step solution in $medium",
       "has_diagram": false,
       "diagram_box": null,
       "needs_review": false,
@@ -1453,10 +1453,10 @@ Return ONLY valid JSON (no markdown, no code fences):
           final qNum = rawNum is num
               ? rawNum.toInt()
               : int.tryParse('$rawNum'.trim());
-          final rawAns = (keyEntry['answer'] ?? '').toString().toUpperCase();
-          final ansMatch = RegExp(r'[A-D]').firstMatch(rawAns);
-          if (qNum != null && ansMatch != null) {
-            pageAnswerKeys[pageIdx][qNum] = ansMatch.group(0)!;
+          final rawAns = (keyEntry['answer'] ?? '').toString().trim();
+          final normAns = _normalizeOptionLetter(rawAns);
+          if (qNum != null && normAns != null) {
+            pageAnswerKeys[pageIdx][qNum] = normAns;
           }
         }
 
@@ -1577,7 +1577,8 @@ Return ONLY valid JSON (no markdown, no code fences):
     if (rawOpts is List) {
       for (final o in rawOpts) {
         if (o is! Map) continue;
-        final label = (o['label'] ?? '').toString().trim().toUpperCase();
+        final rawLabel = (o['label'] ?? '').toString().trim();
+        final label = _normalizeOptionLetter(rawLabel) ?? rawLabel.toUpperCase();
         final text = o['segments'] is List
             ? _segmentsToText(o['segments'] as List)
             : (o['text'] ?? o['content'] ?? '').toString();
@@ -1603,12 +1604,8 @@ Return ONLY valid JSON (no markdown, no code fences):
       optD = (rawOpts['D'] ?? rawOpts['d'] ?? '').toString();
     }
 
-    final rawAns = (item['correct_answer'] ?? item['answer'] ?? 'A')
-        .toString()
-        .trim()
-        .toUpperCase();
-    final ansMatch = RegExp(r'[A-D]').firstMatch(rawAns);
-    final answer = ansMatch != null ? ansMatch.group(0)! : 'A';
+    final rawAns = (item['correct_answer'] ?? item['answer'] ?? '').toString();
+    final answer = _normalizeOptionLetter(rawAns) ?? 'A';
     final expl = (item['explanation'] ?? '').toString().trim();
 
     return Question(
@@ -1622,6 +1619,18 @@ Return ONLY valid JSON (no markdown, no code fences):
       correctAnswer: answer,
       explanation: expl,
     );
+  }
+
+  static String? _normalizeOptionLetter(String raw) {
+    final cleaned = raw.trim().toUpperCase();
+    if (cleaned.isEmpty) return null;
+    final letterMatch = RegExp(r'[A-D]').firstMatch(cleaned);
+    if (letterMatch != null) return letterMatch.group(0);
+    if (cleaned.contains('1') || cleaned.contains('અ')) return 'A';
+    if (cleaned.contains('2') || cleaned.contains('બ')) return 'B';
+    if (cleaned.contains('3') || cleaned.contains('ક')) return 'C';
+    if (cleaned.contains('4') || cleaned.contains('ડ')) return 'D';
+    return null;
   }
 
   /// Reconstructs ordered segments (`text`, `math`, `line_break`, `table`)

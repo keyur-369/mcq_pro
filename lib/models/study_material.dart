@@ -62,8 +62,8 @@ class StudyMaterial {
       assignedStudentIds != null && assignedStudentIds!.isNotEmpty;
 
   String get scopeDisplay {
-    final stdText = 'Std $standard';
-    final divText = 'Div $division';
+    final stdText = standard == 'all' ? 'All Std' : 'Std $standard';
+    final divText = division == 'all' ? 'All Div' : 'Div $division';
     final medText = ' • $medium';
     final grpText = (studentGroup == 'all' || studentGroup.isEmpty)
         ? ''

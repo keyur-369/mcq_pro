@@ -12,6 +12,7 @@ import 'package:mcq_test_app/core/services/pdf_export_service.dart';
 import 'package:mcq_test_app/core/services/reaction_diagram_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/widgets/cached_base64_image.dart';
 import 'package:mcq_test_app/core/widgets/formula_text.dart';
 import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/teacher/theme/teacher_arctic_palette.dart';
@@ -1346,15 +1347,19 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
   Widget _buildQuestionImage(String imageSource) {
     Widget imgWidget;
     final trimmed = imageSource.trim();
-    if (trimmed.startsWith('data:image')) {
-      final commaIdx = trimmed.indexOf(',');
-      final b64 = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
-      try {
-        final bytes = base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
-        imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (e) {
+    if (trimmed.startsWith('data:image') ||
+        (trimmed.length > 50 &&
+            !trimmed.contains(' ') &&
+            !trimmed.startsWith('http://') &&
+            !trimmed.startsWith('https://'))) {
+      if (CachedBase64Image.decodeAndCache(trimmed) == null) {
         return const SizedBox.shrink();
       }
+      imgWidget = CachedBase64Image(
+        key: ValueKey(trimmed.hashCode),
+        source: trimmed,
+        fit: BoxFit.contain,
+      );
     } else if (trimmed.startsWith('http://') ||
         trimmed.startsWith('https://')) {
       imgWidget = CachedNetworkImage(
@@ -1371,13 +1376,6 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
           color: TeacherArcticPalette.secondaryText,
         ),
       );
-    } else if (trimmed.length > 50 && !trimmed.contains(' ')) {
-      try {
-        final bytes = base64Decode(trimmed);
-        imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (_) {
-        return const SizedBox.shrink();
-      }
     } else {
       return const SizedBox.shrink();
     }
@@ -1401,7 +1399,7 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
     if (pages == null || pages.isEmpty) return;
 
     int selectedPage = 0;
-    Rect? normSelection; // normalized 0..1 coordinates on the displayed image
+    final selectionNotifier = ValueNotifier<Rect?>(null);
     Offset? dragStart;
     bool isCropping = false;
 
@@ -1448,9 +1446,9 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                           ),
                           onChanged: (val) {
                             if (val != null) {
+                              selectionNotifier.value = null;
                               setDialogState(() {
                                 selectedPage = val;
-                                normSelection = null;
                               });
                             }
                           },
@@ -1477,10 +1475,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                   1.0,
                                 ),
                               );
-                              setDialogState(() {
-                                dragStart = pt;
-                                normSelection = Rect.fromPoints(pt, pt);
-                              });
+                              dragStart = pt;
+                              selectionNotifier.value = Rect.fromPoints(pt, pt);
                             },
                             onPanUpdate: (d) {
                               if (dragStart == null) return;
@@ -1494,51 +1490,63 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                                   1.0,
                                 ),
                               );
-                              setDialogState(() {
-                                normSelection = Rect.fromPoints(dragStart!, pt);
-                              });
+                              selectionNotifier.value = Rect.fromPoints(
+                                dragStart!,
+                                pt,
+                              );
                             },
                             child: Stack(
                               children: [
-                                Image.memory(pageBytes, fit: BoxFit.contain),
-                                if (normSelection != null)
-                                  Positioned.fill(
-                                    child: LayoutBuilder(
-                                      builder: (_, imgConstraints) {
-                                        final w = imgConstraints.maxWidth;
-                                        final h = imgConstraints.maxHeight;
-                                        final r = normSelection!;
-                                        return Stack(
-                                          children: [
-                                            Positioned(
-                                              left: r.left * w,
-                                              top: r.top * h,
-                                              width: (r.width * w).clamp(
-                                                2.0,
-                                                w,
-                                              ),
-                                              height: (r.height * h).clamp(
-                                                2.0,
-                                                h,
-                                              ),
-                                              child: Container(
-                                                decoration: BoxDecoration(
-                                                  color: TeacherArcticPalette
-                                                      .primaryTeal
-                                                      .withValues(alpha: 0.18),
-                                                  border: Border.all(
+                                Image.memory(
+                                  pageBytes,
+                                  key: ValueKey('crop_page_$selectedPage'),
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                ),
+                                Positioned.fill(
+                                  child: ValueListenableBuilder<Rect?>(
+                                    valueListenable: selectionNotifier,
+                                    builder: (_, r, _) {
+                                      if (r == null) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return LayoutBuilder(
+                                        builder: (_, imgConstraints) {
+                                          final w = imgConstraints.maxWidth;
+                                          final h = imgConstraints.maxHeight;
+                                          return Stack(
+                                            children: [
+                                              Positioned(
+                                                left: r.left * w,
+                                                top: r.top * h,
+                                                width: (r.width * w).clamp(
+                                                  2.0,
+                                                  w,
+                                                ),
+                                                height: (r.height * h).clamp(
+                                                  2.0,
+                                                  h,
+                                                ),
+                                                child: Container(
+                                                  decoration: BoxDecoration(
                                                     color: TeacherArcticPalette
-                                                        .primaryTeal,
-                                                    width: 2,
+                                                        .primaryTeal
+                                                        .withValues(alpha: 0.18),
+                                                    border: Border.all(
+                                                      color: TeacherArcticPalette
+                                                          .primaryTeal,
+                                                      width: 2,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
-                                        );
-                                      },
-                                    ),
+                                            ],
+                                          );
+                                        },
+                                      );
+                                    },
                                   ),
+                                ),
                               ],
                             ),
                           );
@@ -1555,68 +1563,71 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
                         child: const Text('Cancel'),
                       ),
                       const SizedBox(width: 8),
-                      ElevatedButton(
-                        onPressed: (isCropping ||
-                                normSelection == null ||
-                                normSelection!.width < 0.02 ||
-                                normSelection!.height < 0.02)
-                            ? null
-                            : () async {
-                                setDialogState(() => isCropping = true);
-                                ui.Image? srcImg;
-                                ui.Image? outImg;
-                                try {
-                                  final codec = await ui.instantiateImageCodec(
-                                    pageBytes,
-                                  );
-                                  final frame = await codec.getNextFrame();
-                                  srcImg = frame.image;
-                                  final imgW = srcImg.width.toDouble();
-                                  final imgH = srcImg.height.toDouble();
-                                  final r = normSelection!;
-                                  final srcRect = Rect.fromLTWH(
-                                    r.left * imgW,
-                                    r.top * imgH,
-                                    (r.width * imgW).clamp(8.0, imgW),
-                                    (r.height * imgH).clamp(8.0, imgH),
-                                  );
-                                  final recorder = ui.PictureRecorder();
-                                  final canvas = Canvas(recorder);
-                                  canvas.drawImageRect(
-                                    srcImg,
-                                    srcRect,
-                                    Rect.fromLTWH(
-                                      0,
-                                      0,
-                                      srcRect.width,
-                                      srcRect.height,
-                                    ),
-                                    Paint(),
-                                  );
-                                  final pic = recorder.endRecording();
-                                  outImg = await pic.toImage(
-                                    srcRect.width.round(),
-                                    srcRect.height.round(),
-                                  );
-                                  final bd = await outImg.toByteData(
-                                    format: ui.ImageByteFormat.png,
-                                  );
-                                  if (bd != null && ctx.mounted) {
-                                    final b64 =
-                                        'data:image/png;base64,${base64Encode(bd.buffer.asUint8List())}';
-                                    Navigator.pop(ctx, b64);
+                      ValueListenableBuilder<Rect?>(
+                        valueListenable: selectionNotifier,
+                        builder: (_, normSelection, _) => ElevatedButton(
+                          onPressed: (isCropping ||
+                                  normSelection == null ||
+                                  normSelection.width < 0.02 ||
+                                  normSelection.height < 0.02)
+                              ? null
+                              : () async {
+                                  setDialogState(() => isCropping = true);
+                                  ui.Image? srcImg;
+                                  ui.Image? outImg;
+                                  try {
+                                    final codec = await ui.instantiateImageCodec(
+                                      pageBytes,
+                                    );
+                                    final frame = await codec.getNextFrame();
+                                    srcImg = frame.image;
+                                    final imgW = srcImg.width.toDouble();
+                                    final imgH = srcImg.height.toDouble();
+                                    final r = normSelection;
+                                    final srcRect = Rect.fromLTWH(
+                                      r.left * imgW,
+                                      r.top * imgH,
+                                      (r.width * imgW).clamp(8.0, imgW),
+                                      (r.height * imgH).clamp(8.0, imgH),
+                                    );
+                                    final recorder = ui.PictureRecorder();
+                                    final canvas = Canvas(recorder);
+                                    canvas.drawImageRect(
+                                      srcImg,
+                                      srcRect,
+                                      Rect.fromLTWH(
+                                        0,
+                                        0,
+                                        srcRect.width,
+                                        srcRect.height,
+                                      ),
+                                      Paint(),
+                                    );
+                                    final pic = recorder.endRecording();
+                                    outImg = await pic.toImage(
+                                      srcRect.width.round(),
+                                      srcRect.height.round(),
+                                    );
+                                    final bd = await outImg.toByteData(
+                                      format: ui.ImageByteFormat.png,
+                                    );
+                                    if (bd != null && ctx.mounted) {
+                                      final b64 =
+                                          'data:image/png;base64,${base64Encode(bd.buffer.asUint8List())}';
+                                      Navigator.pop(ctx, b64);
+                                    }
+                                  } catch (_) {
+                                    if (ctx.mounted) {
+                                      setDialogState(() => isCropping = false);
+                                    }
+                                  } finally {
+                                    srcImg?.dispose();
+                                    outImg?.dispose();
                                   }
-                                } catch (_) {
-                                  if (ctx.mounted) {
-                                    setDialogState(() => isCropping = false);
-                                  }
-                                } finally {
-                                  srcImg?.dispose();
-                                  outImg?.dispose();
-                                }
-                              },
-                        child: Text(
-                          isCropping ? 'Cropping...' : 'Crop & Attach',
+                                },
+                          child: Text(
+                            isCropping ? 'Cropping...' : 'Crop & Attach',
+                          ),
                         ),
                       ),
                     ],
@@ -1628,6 +1639,8 @@ class _QuestionPreviewScreenState extends State<QuestionPreviewScreen>
         },
       ),
     );
+
+    selectionNotifier.dispose();
 
     if (croppedUri != null && mounted) {
       setState(() {

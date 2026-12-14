@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -8,6 +7,7 @@ import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/pdf_export_service.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
+import 'package:mcq_test_app/core/widgets/cached_base64_image.dart';
 import 'package:mcq_test_app/core/widgets/formula_text.dart';
 import 'package:mcq_test_app/features/admin/screens/admin_dashboard.dart';
 import 'package:mcq_test_app/features/student/navigation/student_web_navigation.dart';
@@ -127,8 +127,9 @@ class _ResultScreenState extends State<ResultScreen> {
     }
     int incorrect = 0;
     for (final q in widget.questions) {
-      final ans = (widget.selectedAnswers[q.id] ?? '').trim();
-      if (ans.isNotEmpty && ans != q.correctAnswer) {
+      final ans = (widget.selectedAnswers[q.id] ?? '').trim().toUpperCase();
+      final correct = q.correctAnswer.trim().toUpperCase();
+      if (ans.isNotEmpty && ans != correct) {
         incorrect++;
       }
     }
@@ -513,7 +514,7 @@ class _ResultScreenState extends State<ResultScreen> {
           isNavigating: _isNavigatingBack,
           onPressed: _handleBackToDashboard,
         ),
-        if (effectiveIsTeacher && widget.questions.isNotEmpty) ...[
+        if (widget.questions.isNotEmpty) ...[
           const SizedBox(height: 28),
           Row(
             children: [
@@ -570,9 +571,10 @@ class _ResultScreenState extends State<ResultScreen> {
     required Question question,
     required int questionNumber,
   }) {
-    final userAnswer = widget.selectedAnswers[question.id];
-    final isCorrect = userAnswer == question.correctAnswer;
+    final userAnswer = widget.selectedAnswers[question.id]?.trim().toUpperCase();
+    final correctAnswer = question.correctAnswer.trim().toUpperCase();
     final isUnanswered = userAnswer == null || userAnswer.isEmpty;
+    final isCorrect = !isUnanswered && userAnswer == correctAnswer;
 
     final Color statusColor = isCorrect
         ? tokens.correctGreen
@@ -747,8 +749,9 @@ class _ResultScreenState extends State<ResultScreen> {
     String correct,
     String? user,
   ) {
-    final isCorrect = key == correct;
-    final isSelected = key == user;
+    final normKey = key.trim().toUpperCase();
+    final isCorrect = normKey == correct.trim().toUpperCase();
+    final isSelected = normKey == (user ?? '').trim().toUpperCase();
 
     Color bgColor = tokens.softBlueSurface;
     Color borderColor = tokens.border;
@@ -827,15 +830,19 @@ class _ResultScreenState extends State<ResultScreen> {
   }) {
     Widget imgWidget;
     final trimmed = imageSource.trim();
-    if (trimmed.startsWith('data:image')) {
-      final commaIdx = trimmed.indexOf(',');
-      final b64 = commaIdx != -1 ? trimmed.substring(commaIdx + 1) : trimmed;
-      try {
-        final bytes = base64Decode(b64.replaceAll(RegExp(r'\s+'), ''));
-        imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (_) {
+    if (trimmed.startsWith('data:image') ||
+        (trimmed.length > 50 &&
+            !trimmed.contains(' ') &&
+            !trimmed.startsWith('http://') &&
+            !trimmed.startsWith('https://'))) {
+      if (CachedBase64Image.decodeAndCache(trimmed) == null) {
         return const SizedBox.shrink();
       }
+      imgWidget = CachedBase64Image(
+        key: ValueKey(trimmed.hashCode),
+        source: trimmed,
+        fit: BoxFit.contain,
+      );
     } else if (trimmed.startsWith('http://') ||
         trimmed.startsWith('https://')) {
       imgWidget = CachedNetworkImage(
@@ -852,13 +859,6 @@ class _ResultScreenState extends State<ResultScreen> {
           color: tokens.secondaryText,
         ),
       );
-    } else if (trimmed.length > 50 && !trimmed.contains(' ')) {
-      try {
-        final bytes = base64Decode(trimmed);
-        imgWidget = Image.memory(bytes, fit: BoxFit.contain);
-      } catch (_) {
-        return const SizedBox.shrink();
-      }
     } else {
       return const SizedBox.shrink();
     }

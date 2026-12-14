@@ -156,7 +156,11 @@ class _TeacherMaterialsScreenState extends State<TeacherMaterialsScreen> {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => TeacherAddEditMaterialScreen(material: material),
+        builder: (_) => TeacherAddEditMaterialScreen(
+          material: material,
+          initialMaterialType:
+              material == null && _selectedType == 'youtube' ? 'youtube' : null,
+        ),
       ),
     );
     if (result == true && mounted) {

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mcq_test_app/core/navigation/app_router.dart';
 import 'package:mcq_test_app/core/services/supabase_service.dart';
+import 'package:mcq_test_app/core/services/test_progress_service.dart';
 import 'package:mcq_test_app/core/theme/app_icons.dart';
 import 'package:mcq_test_app/core/widgets/test_schedule_dialog.dart';
 import 'package:mcq_test_app/features/auth/screens/login_screen.dart';
@@ -244,9 +245,18 @@ class _StudentDashboardState extends State<StudentDashboard>
         medium: p.medium ?? 'English',
         studentGroup: p.studentGroup,
       );
-      final upcoming =
-          available.where((t) => t.isScheduledInFuture).toList()
-            ..sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
+      final upcoming = List<Test>.from(available)
+        ..sort((a, b) {
+          if (a.isScheduledInFuture != b.isScheduledInFuture) {
+            return a.isScheduledInFuture ? 1 : -1;
+          }
+          if (a.scheduledAt != null && b.scheduledAt != null) {
+            return a.scheduledAt!.compareTo(b.scheduledAt!);
+          }
+          return (b.createdAt ?? DateTime(2000)).compareTo(
+            a.createdAt ?? DateTime(2000),
+          );
+        });
 
       if (!mounted) return;
       if (notifyNew && _initialUpcomingLoaded) {
@@ -255,10 +265,13 @@ class _StudentDashboardState extends State<StudentDashboard>
             .toList();
         if (newlyScheduled.isNotEmpty) {
           final t = newlyScheduled.first;
+          final whenNote = t.scheduledAt != null
+              ? ' at ${TestScheduleHelper.formatDateTime(t.scheduledAt!)}'
+              : ' (Available Now)';
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                'New test scheduled: ${t.subject} (${t.topic}) at ${TestScheduleHelper.formatDateTime(t.scheduledAt!)}',
+                'New test available: ${t.subject} (${t.topic})$whenNote',
               ),
               backgroundColor: StudentArcticPalette.primaryBlue,
               behavior: SnackBarBehavior.floating,
@@ -401,8 +414,18 @@ class _StudentDashboardState extends State<StudentDashboard>
           medium: profile.medium ?? 'English',
           studentGroup: profile.studentGroup,
         );
-        upcoming = available.where((t) => t.isScheduledInFuture).toList()
-          ..sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
+        upcoming = List<Test>.from(available)
+          ..sort((a, b) {
+            if (a.isScheduledInFuture != b.isScheduledInFuture) {
+              return a.isScheduledInFuture ? 1 : -1;
+            }
+            if (a.scheduledAt != null && b.scheduledAt != null) {
+              return a.scheduledAt!.compareTo(b.scheduledAt!);
+            }
+            return (b.createdAt ?? DateTime(2000)).compareTo(
+              a.createdAt ?? DateTime(2000),
+            );
+          });
         _knownUpcomingIds
           ..clear()
           ..addAll(upcoming.map((t) => t.id));
@@ -435,6 +458,10 @@ class _StudentDashboardState extends State<StudentDashboard>
           _isChatLoading = false;
           _errorMessage = null;
         });
+        if (!_checkedPendingResume) {
+          _checkedPendingResume = true;
+          _checkAndPromptResumeTest(currentUser.id);
+        }
       }
     } catch (e) {
       debugPrint('Error loading student dashboard: $e');
@@ -539,9 +566,84 @@ class _StudentDashboardState extends State<StudentDashboard>
     }
   }
 
+  bool _checkedPendingResume = false;
+
+  Future<void> _checkAndPromptResumeTest(String studentId) async {
+    final pending =
+        await TestProgressService.findLatestProgressForStudent(studentId);
+    if (pending == null || !mounted) return;
+
+    final alreadyAttempted = await _supabase.hasAttemptedTest(pending.testId);
+    if (alreadyAttempted) {
+      await TestProgressService.clearProgress(
+        studentId: studentId,
+        testId: pending.testId,
+      );
+      return;
+    }
+
+    final test = await _supabase.getTestById(pending.testId);
+    if (test == null || test.isScheduledInFuture || !mounted) return;
+
+    final mins = pending.remainingSeconds ~/ 60;
+    final secs = pending.remainingSeconds % 60;
+    final timeLeft =
+        '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+
+    final shouldResume = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Resume Incomplete Test?'),
+        content: Text(
+          'Your test "${pending.testTitle}" was interrupted at Question ${pending.currentQuestionIndex + 1} '
+          '(${pending.selectedAnswers.length} answered, $timeLeft remaining).\n\n'
+          'Would you like to continue from where you left off?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Discard'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Resume Test'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) return;
+    if (shouldResume == true) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => TestTakingScreen(test: test)),
+      );
+      if (mounted) {
+        _loadDashboardData(showLoading: false);
+      }
+    } else {
+      await TestProgressService.clearProgress(
+        studentId: studentId,
+        testId: pending.testId,
+      );
+    }
+  }
+
   Future<void> _confirmAndStartTest(Test test) async {
-    final shouldStart = await TestInstructionsDialog.show(context, test);
-    if (!shouldStart || !mounted) return;
+    final uid = _supabase.currentUser?.id ?? '';
+    final existingProgress = uid.isNotEmpty
+        ? await TestProgressService.loadProgress(
+            studentId: uid,
+            testId: test.id,
+          )
+        : null;
+    if (!mounted) return;
+
+    if (existingProgress == null) {
+      final shouldStart = await TestInstructionsDialog.show(context, test);
+      if (!shouldStart || !mounted) return;
+    }
 
     await Navigator.push(
       context,
